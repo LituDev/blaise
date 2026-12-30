@@ -33,9 +33,13 @@ V get(const void* p) {
   return v;
 }
 
+// One assignment, as g++ makes two halves of a memcpy, by way of the stack.
 template <class V>
 void set(void* p, V v) {
-  std::memcpy(p, &v, sizeof v);
+  struct [[gnu::packed, gnu::may_alias]] Loose {
+    V v;
+  };
+  static_cast<Loose*>(p)->v = v;
 }
 
 // What was built for any processor of its kind asks once, before main, what this one

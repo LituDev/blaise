@@ -449,6 +449,10 @@ g++ wrote them one at a time and loaded two at once, for each run of literals. L
 decoded at 0.32 to 0.45 of liblz4's speed. `append` is now always inlined, as clang had
 it, and the record is never made: 0.83 to 0.89. On `bench/std` nothing changed.
 
+**The same in AES.** `simd::set` put a register of 16 bytes in memory by `memcpy`. g++ wrote it
+to the stack, loaded one half back and stored two halves, and each block of CBC waits for the
+one before: 1,258 MB/s in place of 1,450. It is one assignment now, and 1,450 again.
+
 **Where else.** Every load and store of a run was printed (valgrind's `lackey`) and each
 load counted that overlaps one of the last stores without lying in it. Over `bench/std`
 and the ports of `bench/libs`, cJSON, picohttpparser and LZ4, built with g++:
