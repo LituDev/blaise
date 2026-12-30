@@ -152,6 +152,7 @@ func (c *checker) resolveType(x ctx, t ast.Type) types.Type {
 	c.viewOK = false // for the types inside this one
 	rt := c.resolveType1(x, t)
 	c.refuseBare(x.f, t.TypeSpan(), rt)
+	c.written = append(c.written, written{rt, x.f, t.TypeSpan()})
 	if types.Lent(rt) && !viewOK {
 		c.errorf(diag.CheckType, x.f, t.TypeSpan(), "a View can only be a parameter, read or inout; it does not outlive the call")
 	}

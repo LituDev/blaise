@@ -1,0 +1,7 @@
+table rows: Row[max 16777216] {
+  a: Array[Array[U8, 16777216], 1000]
+}
+
+fn count() -> U32 {
+  return rows.len
+}

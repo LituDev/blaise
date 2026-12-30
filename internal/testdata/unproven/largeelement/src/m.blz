@@ -1,0 +1,3 @@
+fn f(xs: List[Array[Array[Array[U8, 16777216], 16777216], 16777216]]) -> Bool {
+  return xs.len == 0
+}

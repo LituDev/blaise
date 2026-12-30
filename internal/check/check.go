@@ -321,6 +321,7 @@ type checker struct {
 	// past the declarations is checked, since walking such a type never
 	// ends (sizeOf, holdsTask and the rest assume it does).
 	selfContained  bool
+	written        []written              // every type written, for checkSizes
 	bareSaid       map[string]bool        // what checkBare and refuseBare reported
 	lits           map[*ast.FnLit][]*Func // the functions made of each literal
 	openLits       []*Func                // those in generic functions, for every type at once
@@ -525,6 +526,7 @@ func (c *checker) program() *Program {
 	c.checkCallbacks()
 	c.checkTasks()
 	c.checkParallels()
+	c.checkSizes()
 	c.checkRecursion()
 	c.checkBare(all)
 	uses := c.prog.Uses()

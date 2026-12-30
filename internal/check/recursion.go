@@ -206,6 +206,47 @@ func (fc *fnCtx) builtInPlace(e ast.Expr, from, to types.Type) {
 // sizeOf estimates the bytes a value of type t occupies.
 func sizeOf(t types.Type) int64 { return SizeOf(t) }
 
+// addressSpace is what a program can have addresses for, on x86-64 and on ARM.
+const addressSpace = 1 << 47
+
+// times is n * size, or more than addressSpace when that is: it does not overflow.
+func times(n, size int64) int64 {
+	if size > addressSpace/n {
+		return addressSpace + 1
+	}
+	return n * size
+}
+
+// checkSizes refuses a type, or a table, larger than the address space. The sizes of the
+// C++ would begin again at 0. It reports the first, as others are often made of it.
+func (c *checker) checkSizes() {
+	const tooLarge = "%s is larger than the address space"
+	for _, w := range c.written {
+		if sizeOf(w.t) > addressSpace {
+			c.errorf(diag.CheckDecl, w.file, w.span, tooLarge, w.t)
+			return
+		}
+	}
+	for _, m := range c.prog.Mods {
+		for _, to := range m.Tables {
+			if to.Decl != nil && rows(to.T) > addressSpace {
+				c.errorf(diag.CheckDecl, to.File, to.Decl.Name.Span, tooLarge, "table "+to.Decl.Name.Name)
+			}
+		}
+	}
+}
+
+// written is a type where the program has it.
+type written struct {
+	t    types.Type
+	file *project.SourceFile
+	span ast.Span
+}
+
+// rows is the bytes of a table: each row, its generation, its used flag and its
+// free-list entry.
+func rows(t *types.Table) int64 { return times(t.Cap, sizeOf(t.Row)+9) }
+
 // SizeOf is sizeOf, for the emitter.
 func SizeOf(t types.Type) int64 {
 	switch x := t.(type) {
@@ -223,7 +264,7 @@ func SizeOf(t types.Type) int64 {
 		if x.Grow {
 			return 24 // where it is, its length and its room: the elements are on the heap
 		}
-		return 8 + x.Cap*sizeOf(x.Elem)
+		return 8 + times(x.Cap, sizeOf(x.Elem))
 	case *types.Text:
 		return 8 + x.Max
 	case *types.Record:
@@ -258,8 +299,7 @@ func SizeOf(t types.Type) int64 {
 func Reserved(p *Program) (tables, states int64) {
 	for _, m := range p.Mods {
 		for _, to := range m.Tables {
-			// A row, its generation, its used flag and its free-list entry.
-			tables += to.T.Cap * (sizeOf(to.T.Row) + 9)
+			tables += rows(to.T)
 		}
 		for _, so := range m.States {
 			if so.Type != nil {

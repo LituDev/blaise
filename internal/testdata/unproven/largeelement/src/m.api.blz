@@ -1,0 +1,2 @@
+/// The elements of a growable list are too large for it to count their bytes.
+fn f(xs: List[Array[Array[Array[U8, 16777216], 16777216], 16777216]]) -> Bool

@@ -144,7 +144,8 @@ memory they take, and which function's take the most each, and for what (13.2).
 
 Tables and state together may take as much as a program can reach from its
 code: 2 GB on Windows and on a Mac with an Intel processor, 4 GB on ARM. The
-build fails beyond that. On x86-64 Linux there is no such limit.
+build fails beyond that. On x86-64 Linux there is no such limit. Nowhere may a type or
+a table be larger than the address space, 128 TB (`C016`).
 
 `net_max` is the size of the socket table (12.1), part of static memory.
 `task_max` and `light_max` size the tables of tasks (13.2) and `chan_max` each

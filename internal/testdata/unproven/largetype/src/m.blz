@@ -1,0 +1,9 @@
+type Cube {
+  a: Array[Array[Array[U64, 16777216], 16777216], 16777216]
+}
+
+state big: Cube = Cube { a: filled(filled(filled(0))) }
+
+fn first() -> U64 {
+  return big.a[0][0][0]
+}

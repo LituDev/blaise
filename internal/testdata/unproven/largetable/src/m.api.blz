@@ -1,0 +1,3 @@
+/// No type is too large, and the table is.
+fn count() -> U32
+  reads rows
