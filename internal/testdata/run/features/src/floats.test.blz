@@ -1,0 +1,72 @@
+use std.math
+use std.math32
+
+fn close(a: F64, b: F64) -> Bool {
+  return abs(a - b) < 0.000000001
+}
+
+test "sqrt, floor and pow" {
+  expect length(3.0, y: 4.0) == 5.0
+  expect length32(3.0, y: 4.0) == 5.0
+  expect math.sqrt(2.25) == 1.5
+  expect floor(2.75) == 2.0
+  expect floor(-2.25) == -3.0
+  expect math.pow(2.0, y: 10.0) == 1024.0
+  expect close(math.pow(0.5, y: 0.4), b: 0.757858283255199)
+  let whole: I32 = to_int(floor(length(1.0, y: 1.0) * 100.0)) else fail
+  expect whole == 141
+}
+
+test "sin, cos and atan2" {
+  expect math.sin(0.0) == 0.0
+  expect math.cos(0.0) == 1.0
+  let quarter = math.atan2(1.0, x: 1.0)
+  expect close(quarter * 4.0, b: 3.141592653589793)
+  expect close(math.sin(quarter) - math.cos(quarter), b: 0.0)
+  let x: F32 = 0.0
+  expect math32.cos(x) == 1.0
+}
+
+test "min, max, abs and clamp take floats" {
+  let a = 1.5
+  let b = -2.5
+  expect min(a, b) == -2.5
+  expect max(a, b) == 1.5
+  expect min(a, b: 1.0) == 1.0
+  expect max(0.25, b: a) == 1.5
+  expect abs(b) == 2.5
+  expect abs(-0.5) == 0.5
+  expect clamp(a, lo: 0.0, hi: 1.0) == 1.0
+  expect clamp(b, lo: 0.0, hi: 1.0) == 0.0
+  expect clamp(0.5, lo: 0.0, hi: 1.0) == 0.5
+  let f: F32 = 3.5
+  expect min(f, b: 2.0) == 2.0
+  expect clamp(f, lo: 0, hi: 1) == 1.0
+  expect min(3, b: 4) == 3
+}
+
+test "a result that does not exist is a NaN" {
+  let n = math.sqrt(-1.0)
+  expect n != n
+  let lost: I32 = to_int(n) else |e| {
+    expect e == OutOfRange
+    -7
+  }
+  expect lost == -7
+  expect min(1.0, b: n) != min(1.0, b: n)
+  expect min(n, b: 1.0) == 1.0
+}
+
+test "floats convert to each other" {
+  let narrow_one: F32 = 0.5
+  let wide = to_f64(narrow_one)
+  expect wide == 0.5
+  let back = to_f32(wide + 0.25) else fail
+  expect back == 0.75
+  let huge: F64 = math.pow(10.0, y: 50.0)
+  let lost = to_f32(huge) else -1.0
+  expect lost == -1.0
+  let inf = to_f32(math.pow(huge, y: 50.0)) else -1.0
+  expect inf > 1000000.0
+  expect to_f64(3) == 3.0
+}

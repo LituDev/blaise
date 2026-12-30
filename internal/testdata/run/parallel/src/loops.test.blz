@@ -1,0 +1,149 @@
+fn numbers(n: Int in 0..=64) -> List[U32, max 64] {
+  var xs: List[U32, max 64] = []
+  for i in 0..n {
+    if xs.len < 64 { xs.push(i) else return xs }
+  }
+  return xs
+}
+
+test "every part is changed, the short last one too" {
+  for n in 0..=64 {
+    for size in 1..=9 {
+      var xs = numbers(n)
+      double(xs, size)
+      expect xs.len == n
+      for i in 0..xs.len { expect xs[i] == 2 * i }
+    }
+  }
+  var one = numbers(5)
+  double(one, size: 4_294_967_295)
+  expect one == [0, 2, 4, 6, 8]
+}
+
+test "the second block has the parts in order" {
+  expect order(0, size: 4) == []
+  expect order(1, size: 4) == [1]
+  expect order(8, size: 4) == [4, 44]
+  expect order(9, size: 4) == [4, 44, 81]
+  expect order(3, size: 1) == [1, 11, 21]
+}
+
+test "a sum of floats is that of its parts, in order" {
+  let xs: Array[F64, 6] = [10_000_000_000_000_000.0, 1.0, -10_000_000_000_000_000.0, 1.0, 1.0, 1.0]
+  expect total(xs, size: 1) == 3.0
+  expect total(xs, size: 2) == 2.0
+  expect total(xs, size: 3) == 3.0
+  expect total([], size: 3) == 0.0
+}
+
+test "lists of a state are cut at the same places" {
+  for i in 0..7 {
+    world.x.push(to_f64(i)) else fail
+    world.dx.push(0.5) else fail
+  }
+  expect step()
+  expect world.x == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+  expect world.hits == 7
+}
+
+test "every part ends, and the first failure in order is given" {
+  var xs = numbers(18)
+  fails(xs, bad: [4, 2, 3]) else |e| {
+    expect e == At(2)
+    expect line.parts == [0, 1]
+    for i in 0..xs.len { expect xs[i] == i + 1 }
+    return
+  }
+  fail
+}
+
+test "no failure" {
+  var xs = numbers(18)
+  fails(xs, bad: []) else fail
+  expect line.parts == [0, 1, 2, 3, 4]
+}
+
+test "when the second block fails, it is not run again and every part ends" {
+  var xs = numbers(18)
+  let _ = late(xs, at: 1) else |e| {
+    expect e == Late(1)
+    expect line.parts == [0]
+    for i in 0..xs.len { expect xs[i] == i + 1 }
+    return
+  }
+  fail
+}
+
+test "ranges" {
+  expect last_numbers() == 332
+  expect below(-7, to: 6) == -7 - 2 + 3
+  expect below(3, to: 3) == 0
+  expect below(5, to: -5) == 0
+}
+
+test "a loop in a loop" {
+  expect squares(10) == 45 * 45
+}
+
+test "a loop over a list sees it as it was" {
+  expect walk_and_change() == 1234
+}
+
+test "a list with a name given" {
+  var xs: Array[U32, 5] = filled(0)
+  swap_in([9, 8, 7, 6, 5], xs)
+  expect xs == [9, 8, 7, 6, 5]
+}
+
+test "a growable list" {
+  let top = heaped(100) else fail
+  expect top == 198
+}
+
+test "a table is read" {
+  mark(1) else fail
+  mark(1) else fail
+  mark(3) else fail
+  expect counted() == ((0 * 2 + 2) * 2 + 0) * 2 + 1
+}
+
+test "a function written in a part" {
+  expect nearest([4, 90, 31, 28, 77], to: 30) == some(31)
+  expect nearest([], to: 30) == none
+}
+
+test "the second block in a test can fail it, and need not" {
+  var n: U32 = 0
+  parallel for part in split(0..10, size: 3) {
+    part.number
+  } in order |k| {
+    expect k == n
+    if n < 10 { n = n + 1 }
+  }
+  expect n == 4
+}
+
+test "the libraries of std that only compute" {
+  expect zeros(0) == 0
+  expect zeros(9) == 71
+  var xs: Array[U8, 100] = filled(7)
+  xs[40] = 1
+  xs[99] = 1
+  expect equal_to(xs, b: 1) == 1
+  expect equal_to(xs, b: 7) == 95
+  expect digits(10) == 16
+}
+
+test "in a task that waits" {
+  let asks: Chan[U32, max 4] = chan() else fail
+  let answers: Chan[U32, max 4] = chan() else fail
+  let w = go light waiter(asks, answers) else fail
+  asks.send(1, within: 5000) else fail
+  asks.send(10, within: 5000) else fail
+  let a = answers.recv(within: 5000) else fail
+  let b = answers.recv(within: 5000) else fail
+  asks.close()
+  w.join(within: 5000) else fail
+  expect a == (5 * 3 + 10) * 3 + 7
+  expect b == ((a * 3 + 15) * 3 + 20) * 3 + 17
+}

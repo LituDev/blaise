@@ -1,0 +1,23 @@
+use input
+
+// Juliet: CWE400_Resource_Exhaustion__fgets_for_loop_01.c
+fn cwe400_fgets_for_loop_01_bad(line: Text[max 14]) -> U32 {
+  let data = input.atoi(line)
+  var printed: U32 = 0
+  // FLAW: nothing bounds the count
+  for _i in 0..data {
+    printed = printed + 1
+  }
+  return printed
+}
+
+// Juliet: CWE400_Resource_Exhaustion__rand_fwrite_01.c
+fn cwe400_rand_fwrite_01_bad(seed: U32) -> U32 {
+  let data = input.rand_i32(seed)
+  var printed: U32 = 0
+  // FLAW: nothing bounds the count
+  for _i in 0..data {
+    printed = printed + 1
+  }
+  return printed
+}

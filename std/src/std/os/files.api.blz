@@ -1,0 +1,43 @@
+// Whole files, and whole trees of directories: what Go has in os and
+// path/filepath.
+
+use std.os
+
+/// What a walk comes to.
+type Entry {
+  folder: Bool
+  link:   Bool
+  size:   I64
+}
+
+/// TooLong: more bytes than were asked for, or a path over 4096 bytes. NotText:
+/// a name in it is not UTF-8.
+error FilesError { File(os.OsError), TooLong, NotText, BadPattern, NoMemory }
+
+/// Adds all of a file to `out`.
+fn read_file(fs: FsRead, path: Text[max 4096], most: Int in 0..=2147483647, out: inout Bytes) -> or FilesError
+
+/// Writes a file, in place of what it held.
+fn write_file(fs: Fs, path: Text[max 4096], bytes: View[U8]) -> or FilesError
+
+/// Makes a directory and those it is in, where they are not there yet.
+fn mkdir_all(fs: Fs, path: Text[max 4096]) -> or FilesError
+
+/// Deletes a file, or a directory with all that is in it. One that is not there
+/// is no failure. Links are deleted and not followed.
+fn remove_all(fs: Fs, path: Text[max 4096]) -> or FilesError
+
+/// Starts a walk through a directory and all below it: `left` then has what
+/// is still to come.
+fn walk(root: Text[max 4096], left: inout Bytes) -> or FilesError
+
+/// The next file or directory, each directory before what is in it, and what is
+/// in one by name; false at the end. Links are not followed. After a failure,
+/// as with a directory that may not be read, the walk can go on.
+fn next(fs: FsRead, left: inout Bytes, path: inout Bytes, entry: inout Entry) -> Bool or FilesError
+
+fn blank() -> Entry
+
+/// Adds the paths that a pattern means, by name and with a zero byte after each:
+/// "src/*/*.blz". See path.matches.
+fn glob(fs: FsRead, pattern: Text[max 4096], out: inout Bytes) -> or FilesError

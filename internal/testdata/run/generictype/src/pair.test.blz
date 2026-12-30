@@ -1,0 +1,53 @@
+type Item {
+  n: U8
+}
+
+fn same_text(a: Text[max 8], b: Text[max 8]) -> Bool {
+  return a == b
+}
+
+fn is_big(x: I64) -> Bool {
+  return x > 10
+}
+
+test "a pair of anything" {
+  let n: U8 = 3
+  let t: Text[max 4] = "abc"
+  let p = Pair { first: n, second: t }
+  let q = swap(p)
+  expect q.first == "abc" && q.second == 3
+  expect swap(q) == p
+  let nested: Pair[Pair[U8, Bool], Item] = Pair { first: Pair { first: 1, second: true }, second: Item { n: 9 } }
+  expect nested.first.second && nested.second.n == 9
+  let first: U8 = 1
+  let second = true
+  expect nested.first == Pair { first, second }
+}
+
+test "an enum of anything" {
+  let xs: Array[I64, 3] = [1, 20, 30]
+  match find(xs, wanted: is_big) {
+    At(x, i) -> {
+      expect x == 20
+      expect i == 1
+    }
+    Nowhere -> { fail }
+  }
+  let none_of: Array[I64, 2] = [1, 2]
+  expect find(none_of, wanted: is_big) == Nowhere
+  let word: Text[max 3] = "hi"
+  let at = At(word, 4)
+  expect describe(at) == "At(\"hi\", 4)"
+  let missing: Found[U8] = Nowhere
+  expect missing == Found.Nowhere
+}
+
+test "a map made of them" {
+  var ages: Small[Text[max 8], U8] = Small { entries: [] }
+  put(ages, key: "ada", v: 36, same: same_text) else fail
+  put(ages, key: "alan", v: 41, same: same_text) else fail
+  put(ages, key: "ada", v: 37, same: same_text) else fail
+  expect ages.entries.len == 2
+  expect get(ages, key: "ada", same: same_text) == some(37)
+  expect get(ages, key: "grace", same: same_text) == none
+}

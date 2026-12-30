@@ -1,0 +1,24 @@
+state kept: Both = Both { pair: Pair { left: [], right: [] }, count: 0 }
+
+fn pour(to: inout Bytes[max 8], from: inout Bytes[max 8]) -> or Full {
+  to.append(from) else fail Full
+  from.truncate(0)
+}
+
+fn level(b: inout Both) -> or Full {
+  pour(b.pair.left, from: b.pair.right)?
+  tally(b.count, of: b.pair.left)
+  kept.count = 0
+  tally(kept.count, of: b.pair.left)
+  tally(b.count, of: kept.pair.right)
+}
+
+fn line(n: Int in 0..=99, rest: Text[max 8], out: inout Bytes) -> or NoMemory {
+  out.append("n=") else fail NoMemory
+  out.append(describe(n)) else fail NoMemory
+  out.append(rest) else fail NoMemory
+}
+
+fn tally(n: inout Int in 0..=100, of: View[U8]) {
+  n = min(n + of.len, 100)
+}

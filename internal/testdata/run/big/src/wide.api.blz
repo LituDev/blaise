@@ -1,0 +1,20 @@
+// Values far larger than the stack: a literal or a short list given to a
+// 16 MiB parameter is built outside the stack, and a literal of thousands
+// of elements compiles.
+
+/// A value this large lives in a state: as a variable it would be more
+/// stack than `stack_max` allows, which is a compile error (C023).
+type Scratch {
+  bytes: Bytes[max 16777216]
+}
+
+state scratch: Scratch = Scratch { bytes: [] }
+
+/// The sum of the bytes.
+fn sum(buf: Bytes[max 16777216]) -> U64
+
+/// The length of the text.
+fn length(t: Text[max 1048576]) -> Int in 0..=1048576
+
+/// Fills `out` with `n` copies of `byte`.
+fn fill(out: set Bytes[max 16777216], byte: U8, n: Int in 0..=16777216)

@@ -1,0 +1,27 @@
+test "the first and the last moment" {
+  expect iso(date(0)) == "1970-01-01T00:00:00.000Z"
+  expect iso(date(253402300799999)) == "9999-12-31T23:59:59.999Z"
+}
+
+test "around a century that is not a leap year" {
+  expect iso(date(4107542399999)) == "2100-02-28T23:59:59.999Z"
+  expect iso(date(4107542400000)) == "2100-03-01T00:00:00.000Z"
+}
+
+test "every day follows the one before" {
+  var before = date(0)
+  for i in 1..60000 {
+    let d = date(i * 86400000)
+    let next = d.day == before.day + 1 && d.month == before.month && d.year == before.year
+    let month = d.day == 1 && d.month == before.month + 1 && before.day >= 28 && d.year == before.year
+    let year = d.day == 1 && d.month == 1 && before.month == 12 && before.day == 31 && d.year == before.year + 1
+    expect next || month || year
+    before = d
+  }
+}
+
+test "a fixed clock says its own time" {
+  let c = Clock.fixed(86400000)
+  sleep(c, ms: 3600000)
+  expect iso(date(now(c))) == "1970-01-02T00:00:00.000Z"
+}

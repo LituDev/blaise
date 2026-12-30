@@ -1,0 +1,36 @@
+type World {
+  n: U32
+  x: Array[U32, 64]
+  y: Array[U32, 64]
+}
+
+type Log {
+  seen: List[U32, max 64]
+  lost: U32
+}
+
+state world: World = World { n: 0, x: filled(0), y: filled(0) }
+
+state log: Log = Log { seen: [], lost: 0 }
+
+fn look(at: U32) -> U32
+  reads world
+
+fn see(at: U32) -> U32
+  reads world
+
+fn note(n: U32)
+  writes world
+
+fn keep(n: U32)
+  writes world
+
+fn ask(c: Chan[U32, max 4]) -> U32
+
+fn poll(c: Chan[U32, max 4]) -> U32
+
+fn heap(n: U32) -> U32 or NoMemory
+
+fn libs() -> I64
+
+fn run(_n: U32)

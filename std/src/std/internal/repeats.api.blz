@@ -1,0 +1,20 @@
+// std.internal.repeats: where bytes were seen before, for std.compress.flate. One table
+// has the last place of each hash of four bytes, another the last two of each hash of
+// seven; each has a power of 2 of places. So no more than three are looked at, and
+// those of the second table are likely to be long matches. A list of places to go
+// through would give the processor something to guess at each. Go's compress/flate
+// does it so too.
+
+/// `len` bytes from `at` on that are the same as `far` before; or none, and all up to
+/// `at` was looked at.
+type Match {
+  at:  Int in 0..=2147483647
+  len: Int in 0..=258
+  far: Int in 0..=32768
+}
+
+/// The next match, from `from` on and before `until`. `last` is how far back the one
+/// before went, or 0. Remembers the places it goes over and those of the match.
+fn next(xs: View[U8], from: Int in 0..=2147483647, until: Int in 0..=2147483647, last: Int in 0..=32768, short: inout View[U32], long: inout View[U64]) -> Match
+  requires short.len > 0 && long.len > 0 && from <= until && until <= xs.len
+  ensures result.at >= from && result.at + result.len <= xs.len && result.at <= until

@@ -1,0 +1,214 @@
+use std.internal.dct
+use std.internal.jpegbits
+
+/// What goes on from block to block.
+type Going {
+  bits: jpegbits.Bits
+  last: Array[I16, 4]
+  /// Blocks still to come that have nothing more in this scan.
+  empty: Int in 0..=32767
+  /// The restart mark that is next, and the units since the one before.
+  mark:  Int in 0..=7
+  since: Int in 0..=65535
+}
+
+/// A block of the i-th part of a scan.
+type Place {
+  i: Int in 0..=3
+  x: Int in 0..=65535
+  y: Int in 0..=65535
+}
+
+fn read(xs: View[U8], at: Int in 0..=2147483647, p: Picture, coefs: inout List[I16], planes: inout Bytes) -> Int in 0..=2147483647 or ScanError {
+  // With one part a unit is a block, and those wholly outside are left out.
+  let alone = p.scan.count == 1
+  let one = p.parts[p.scan.parts[0]]
+  let across = units(p.width, share: if alone { one.h } else { 1 }, of: p.max_h)
+  let down = units(p.height, share: if alone { one.v } else { 1 }, of: p.max_v)
+  var g = Going { bits: jpegbits.start(at), last: filled(0), empty: 0, mark: 0, since: 0 }
+  for y in 0..down {
+    for x in 0..across {
+      next_unit(xs, p, g)?
+      if alone {
+        one_block(xs, p, g, to: Place { i: 0, x, y }, coefs, planes)?
+      } else {
+        unit(xs, p, g, to: Place { i: 0, x, y }, coefs, planes)?
+      }
+    }
+  }
+  return g.bits.at
+}
+
+fn finish(p: Picture, coefs: List[I16], planes: inout Bytes) -> or ScanError {
+  for i in 0..p.count {
+    let part = p.parts[i]
+    for n in 0..part.across * part.down {
+      let from = (part.first + n) * 64
+      if from + 64 > coefs.len { fail Malformed }
+      samples(p, i, n, coef: coefs[from..from + 64], planes)
+    }
+  }
+}
+
+/// How many blocks there are along so many samples of the picture, where of
+/// each `of` a part has `share`.
+fn units(size: Int in 1..=65535, share: Int in 1..=4, of: Int in 1..=4) -> Int in 0..=65535 {
+  return min((size * share + of * 8 - 1) / (of * 8), 65535)
+}
+
+/// Passes over a restart mark where there is one.
+fn next_unit(xs: View[U8], p: Picture, g: inout Going) -> or ScanError {
+  if p.restart > 0 && g.since == p.restart {
+    // What is left of the last byte does not count.
+    let at = g.bits.at
+    if at + 2 > xs.len || xs[at] != 255 || xs[at + 1] != 208 + g.mark { fail Malformed }
+    let mark = (g.mark + 1) % 8
+    g = Going { bits: jpegbits.start(min(at + 2, 2147483647)), last: filled(0), empty: 0, mark, since: 0 }
+  }
+  g.since = min(g.since + 1, 65535)
+}
+
+/// Each part has h by v blocks in a unit.
+fn unit(xs: View[U8], p: Picture, g: inout Going, to: Place, coefs: inout List[I16], planes: inout Bytes) -> or ScanError {
+  for i in 0..p.scan.count {
+    let part = p.parts[p.scan.parts[i]]
+    for k in 0..part.h * part.v {
+      let x = min(to.x * part.h + k % part.h, 65535)
+      let y = min(to.y * part.v + k / part.h, 65535)
+      one_block(xs, p, g, to: Place { i, x, y }, coefs, planes)?
+    }
+  }
+}
+
+fn one_block(xs: View[U8], p: Picture, g: inout Going, to: Place, coefs: inout List[I16], planes: inout Bytes) -> or ScanError {
+  let i = p.scan.parts[to.i]
+  let part = p.parts[i]
+  if to.x >= part.across || to.y >= part.down { fail Malformed }
+  let n = to.y * part.across + to.x
+  if p.progressive {
+    let from = (part.first + n) * 64
+    if from + 64 > coefs.len { fail Malformed }
+    if p.scan.before == 0 {
+      first_bits(xs, p, g, i: to.i, c: coefs[from..from + 64])?
+    } else {
+      next_bit(xs, p, g, i: to.i, c: coefs[from..from + 64])?
+    }
+  } else {
+    var c: Array[I16, 64] = filled(0)
+    first_bits(xs, p, g, i: to.i, c)?
+    samples(p, i, n, coef: c, planes)
+  }
+}
+
+/// Writes the samples of the n-th block of a part.
+fn samples(p: Picture, i: Int in 0..=3, n: Int in 0..=4294967296, coef: View[I16], planes: inout View[U8])
+  requires coef.len == 64
+{
+  let part = p.parts[i]
+  if part.across == 0 { return }
+  let s = dct.inverse(coef, quant: p.quants[part.quant * 64..part.quant * 64 + 64])
+  let stride = part.across * 8
+  let first = part.first * 64 + n / part.across * stride * 8 + n % part.across * 8
+  for y in 0..8 {
+    let to = first + y * stride
+    if to + 8 <= planes.len {
+      for x in 0..8 { planes[to + x] = s[y * 8 + x] }
+    }
+  }
+}
+
+fn small(n: Int in -4294967296..=4294967296) -> I16 {
+  return clamp(n, lo: -32768, hi: 32767)
+}
+
+/// Reads frequencies, or the upper bits of them.
+fn first_bits(xs: View[U8], p: Picture, g: inout Going, i: Int in 0..=3, c: inout View[I16]) -> or ScanError
+  requires c.len == 64
+{
+  let times: Int in 1..=8192 = 1 << p.scan.bit
+  var k: Int in 0..=80 = p.scan.low
+  if k == 0 {
+    let size = jpegbits.symbol(xs, b: g.bits, c: p.dc[p.scan.dc[i]]) else fail Malformed
+    if size > 16 { fail Malformed }
+    let more = jpegbits.signed(xs, b: g.bits, n: size) else fail Malformed
+    let part = p.scan.parts[i]
+    g.last[part] = small(g.last[part] + more)
+    c[0] = small(g.last[part] * times)
+    k = 1
+  }
+  if k > p.scan.high { return }
+  if g.empty > 0 {
+    g.empty = g.empty - 1
+    return
+  }
+  while k <= p.scan.high && k < 64 {
+    let e = jpegbits.symbol(xs, b: g.bits, c: p.ac[p.scan.ac[i]]) else fail Malformed
+    let skip = e / 16
+    let size = e % 16
+    if size == 0 && skip < 15 {
+      let more = jpegbits.take(xs, b: g.bits, n: skip) else fail Malformed
+      g.empty = min((1 << skip) + more - 1, 32767)
+      return
+    }
+    k = k + skip
+    if size > 0 && (k > p.scan.high || k >= 64) { fail Malformed }
+    if size > 0 && k < 64 {
+      let n = jpegbits.signed(xs, b: g.bits, n: size) else fail Malformed
+      c[k] = small(n * times)
+    }
+    k = k + 1
+  }
+}
+
+/// Reads one more bit of frequencies.
+fn next_bit(xs: View[U8], p: Picture, g: inout Going, i: Int in 0..=3, c: inout View[I16]) -> or ScanError
+  requires c.len == 64
+{
+  let one: Int in 1..=8192 = 1 << p.scan.bit
+  if p.scan.low == 0 {
+    let more = jpegbits.take(xs, b: g.bits, n: 1) else fail Malformed
+    if more == 1 { c[0] = small(c[0] + one) }
+    return
+  }
+  var k: Int in 0..=80 = p.scan.low
+  while g.empty == 0 && k <= p.scan.high {
+    let e = jpegbits.symbol(xs, b: g.bits, c: p.ac[p.scan.ac[i]]) else fail Malformed
+    let skip = e / 16
+    if e % 16 > 1 { fail Malformed }
+    if e % 16 == 0 && skip < 15 {
+      let more = jpegbits.take(xs, b: g.bits, n: skip) else fail Malformed
+      g.empty = min((1 << skip) + more, 32767)
+      break
+    }
+    let up = jpegbits.take(xs, b: g.bits, n: e % 16) else fail Malformed
+    k = refine(xs, p, g, from: k, skip, c)?
+    if k > p.scan.high || k >= 64 { fail Malformed }
+    if e % 16 == 1 { c[k] = if up == 1 { one } else { 0 - one } }
+    k = k + 1
+  }
+  if g.empty > 0 {
+    g.empty = g.empty - 1
+    let _ = refine(xs, p, g, from: k, skip: 64, c)?
+  }
+}
+
+/// Reads a bit for each frequency that is not 0, up to where `skip` that are
+/// have gone by, and gives the place of the next such one.
+fn refine(xs: View[U8], p: Picture, g: inout Going, from: Int in 0..=80, skip: Int in 0..=64, c: inout View[I16]) -> Int in 0..=80 or ScanError
+  requires c.len == 64
+{
+  let one: Int in 1..=8192 = 1 << p.scan.bit
+  var left = skip
+  for k in from..p.scan.high + 1 {
+    if k >= 64 { break }
+    if c[k] == 0 {
+      if left == 0 { return k }
+      left = left - 1
+      continue
+    }
+    let further = if c[k] > 0 { one } else { 0 - one }
+    let more = jpegbits.take(xs, b: g.bits, n: 1) else fail Malformed
+    if more == 1 { c[k] = small(c[k] + further) }
+  }
+  return max(from, p.scan.high + 1)
+}

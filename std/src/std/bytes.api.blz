@@ -1,0 +1,95 @@
+// Looking through bytes, and through text as its bytes.
+
+type Span {
+  at:  Int in 0..=2147483647
+  len: Int in 0..=2147483647
+}
+
+/// xs[0..before] and xs[after..].
+type Cut {
+  before: Int in 0..=2147483647
+  after:  Int in 0..=2147483647
+}
+
+/// Whether both are the same bytes, of a list or of a text.
+fn equal(a: View[U8], b: View[U8]) -> Bool
+
+/// -1 when a comes before b, byte by byte, 0 when they are the same, else 1.
+fn compare(a: View[U8], b: View[U8]) -> Int in -1..=1
+
+/// Whether both are the same but for the case of ASCII letters.
+/// std.strings.equal_fold knows all letters.
+fn equal_ascii_fold(a: View[U8], b: View[U8]) -> Bool
+
+fn contains(whole: View[U8], part: View[U8]) -> Bool
+
+/// Where `part` first starts in `whole`.
+fn index(whole: View[U8], part: View[U8]) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) + part.len <= whole.len
+
+/// The same, at `from` or after it.
+fn index_from(whole: View[U8], part: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) + part.len <= whole.len
+
+/// Where `part` last starts in `whole`.
+fn last_index(whole: View[U8], part: View[U8]) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) + part.len <= whole.len
+
+fn index_byte(xs: View[U8], b: U8) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) < xs.len
+
+fn last_index_byte(xs: View[U8], b: U8) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) < xs.len
+
+/// Where one of the bytes `any` first is.
+fn index_any(xs: View[U8], any: View[U8]) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) < xs.len
+
+/// Where `xs` first has a byte that `is_it` says yes to.
+fn index_func(xs: View[U8], is_it: fn(U8) -> Bool) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) < xs.len
+
+fn has_prefix(whole: View[U8], part: View[U8]) -> Bool
+  ensures !result || part.len <= whole.len
+
+fn has_suffix(whole: View[U8], part: View[U8]) -> Bool
+  ensures !result || part.len <= whole.len
+
+/// How often `part` is in `whole`, none over another. An empty one is once
+/// before each byte and once at the end.
+fn count(whole: View[U8], part: View[U8]) -> Int in 0..=2147483648
+
+/// How many of the bytes are `b`.
+fn count_byte(xs: View[U8], b: U8) -> Int in 0..=2147483647
+
+/// The bytes without the spaces, tabs and line ends around them.
+fn trim_space(xs: View[U8]) -> Span
+  ensures result.at + result.len <= xs.len
+
+/// The bytes without those of `cut` around them.
+fn trim(xs: View[U8], cut: View[U8]) -> Span
+  ensures result.at + result.len <= xs.len
+
+/// What is before the first `sep`, and what is after it. None when it is not
+/// there.
+fn cut(xs: View[U8], sep: View[U8]) -> Cut?
+  ensures result == none || (result.before <= result.after && result.after <= xs.len)
+
+/// The next piece of `xs` before a `sep`, or what is left; `at` starts at 0
+/// and goes past the piece. None once the last piece was given.
+fn split_seq(xs: View[U8], sep: U8, at: inout Int in 0..=2147483647) -> Span?
+  ensures result == none || result.at + result.len <= xs.len
+
+/// The next piece of `xs` between spaces, tabs and line ends; `at` starts at 0
+/// and goes past it. None when only those are left.
+fn fields_seq(xs: View[U8], at: inout Int in 0..=2147483647) -> Span?
+  ensures result == none || result.at + result.len <= xs.len
+
+example "words" {
+  expect index_from("a banana", part: "an", from: 0) == some(3)
+  expect index_from("a banana", part: "an", from: 4) == some(5)
+  expect index_from("a banana", part: "x", from: 0) == none
+  expect has_prefix("GET /", part: "GET ")
+  expect !has_suffix("a", part: "ba")
+  expect trim_space(" ab \n") == (Span { at: 1, len: 2 })
+}

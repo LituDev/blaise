@@ -1,0 +1,15 @@
+fn next(c: Colour) -> Colour {
+  match c {
+    Red   -> return Green
+    Green -> return Blue
+    Blue  -> return Red
+  }
+}
+
+fn of(c: Colour) -> Text[max 8] {
+  match c {
+    Red   -> return "red"
+    Green -> return "green"
+    Blue  -> return "blue"
+  }
+}

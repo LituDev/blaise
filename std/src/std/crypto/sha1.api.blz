@@ -1,0 +1,20 @@
+// SHA-1 (FIPS 180-4), for WebSocket, git and other old protocols. It is broken:
+// not for signatures, nor anything that someone may want to forge.
+
+/// A hash that has not had all its bytes yet.
+type Digest {
+  h:     Array[U32, 5]
+  block: Array[U8, 64]
+  used:  Int in 0..=63
+  total: Wrap[U64]
+}
+
+fn new() -> Digest
+
+fn write(d: inout Digest, xs: View[U8])
+
+/// The hash of what was written; `d` starts again.
+fn sum(d: inout Digest) -> Array[U8, 20]
+
+/// The hash of `xs`.
+fn checksum(xs: View[U8]) -> Array[U8, 20]

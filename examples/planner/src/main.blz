@@ -1,0 +1,28 @@
+use plan.graph
+
+fn main(sys: System) -> Exit
+  writes graph.tasks, graph.edges
+{
+  plan(sys.stdout) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+/// Registers the tasks and their dependencies, then prints them in order.
+fn plan(out: Out) -> or graph.GraphError
+  writes graph.tasks, graph.edges
+{
+  let fetch = graph.add_task("fetch")?
+  let build = graph.add_task("build")?
+  let check = graph.add_task("check")?
+  let ship = graph.add_task("ship")?
+
+  graph.depend(ship, on: check)?
+  graph.depend(ship, on: build)?
+  graph.depend(check, on: build)?
+  graph.depend(build, on: fetch)?
+
+  graph.print_order(out)?
+}

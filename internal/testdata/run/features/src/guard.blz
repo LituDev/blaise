@@ -1,0 +1,15 @@
+fn cube(x: U64) -> U64 {
+  if x > 1000 { return 0 }
+  return x * x * x
+}
+
+fn later(now: U64, started: U64) -> Bool {
+  if started > 1_000_000 { return false }
+  return now < started + 20 * started
+}
+
+fn area(w: I64, h: I64) -> I64 {
+  if w < -30000 || w > 30000 || h < -30000 || h > 30000 { return 0 }
+  let twice = w * h * 2
+  return -twice + abs(w * h * 4)
+}

@@ -1,0 +1,205 @@
+use std.math32
+use sdl
+use ink.fluid
+use ink.flies
+
+const FLIES: U32 = 20_000
+
+// SDL scancodes.
+const KEY_C: Int in 0..=511 = 6
+const KEY_ESCAPE: Int in 0..=511 = 41
+const KEY_SPACE: Int in 0..=511 = 44
+
+/// The times of the last half second.
+type Pace {
+  since:  U64
+  frames: Count
+  busy:   Count
+  rate:   U64
+  took:   U64
+}
+
+type Plan {
+  shot:   Text[max 256]
+  frames: U32
+  one:    Bool
+}
+
+/// What one frame knows of the mouse and the keys.
+type Hand {
+  x:    F32
+  y:    F32
+  one:  Bool
+  held: Bool
+}
+
+error Trouble {
+  Setup(Text[max 32])
+  Clock
+  Tasks
+  Start(TaskError)
+  BadSetting
+}
+
+/// Ink in water: the mouse stirs it, space gives the work to one core or to all,
+/// C clears the picture, and escape ends. With INK_SHOT set, saves frame
+/// INK_FRAMES there and stops; with INK_ONE=true it starts on one core.
+fn main(sys: System) -> Exit
+  writes fluid.now, fluid.work, fluid.screen
+{
+  run(sys) else |e| {
+    sys.stderr.write("ink: ")
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or Trouble
+  writes fluid.now, fluid.work, fluid.screen
+{
+  let shot: Text[max 256] = sys.env.parse("INK_SHOT") else |e| match e {
+    Absent  -> ""
+    Invalid -> fail BadSetting
+  }
+  let frames: U32 = sys.env.parse("INK_FRAMES") else |e| match e {
+    Absent  -> 300
+    Invalid -> fail BadSetting
+  }
+  let one: Bool = sys.env.parse("INK_ONE") else |e| match e {
+    Absent  -> false
+    Invalid -> fail BadSetting
+  }
+  sdl.init() else fail Setup("SDL_Init")
+  var win = sdl.create_window("Ink, in Blaise", w: 1280, h: 720) else fail Setup("a window")
+  var ren = sdl.create_renderer(win) else fail Setup("a renderer")
+  sdl.logical_size(ren, w: 1280, h: 720) else fail Setup("the size")
+  sdl.vsync(ren, on: 1) else fail Setup("vsync")
+  let spots: Chan[flies.Spot, max 4096] = chan() else |_e| fail Tasks
+  let quit: Chan[Bool, max 1] = chan() else |_e| fail Tasks
+  var swarm: Tasks[max FLIES] = tasks()
+  var failed: Trouble? = none
+  for n in 0..FLIES {
+    go light flies.fly(spots, quit, n) in swarm else |e| {
+      failed = some(Start(e))
+      break
+    }
+  }
+  if failed is none {
+    play(win, ren, spots, plan: Plan { shot, frames, one }) else |e| { failed = some(e) }
+  }
+  quit.close()
+  swarm.join(within: 5000) else |_e| fail Tasks
+  if failed is some(e) { fail e }
+}
+
+/// The frames, until the window closes, escape is pressed or the picture is saved.
+fn play(win: inout sdl.Window, ren: inout sdl.Renderer, spots: Chan[flies.Spot, max 4096], plan: Plan) -> or Trouble
+  writes fluid.now, fluid.work, fluid.screen
+{
+  var view = sdl.picture(ren, w: 1280, h: 720) else fail Setup("a picture")
+  var pace = Pace { since: sdl.ticks(), frames: 0, busy: 0, rate: 0, took: 0 }
+  var hand = Hand { x: 0.0, y: 0.0, one: plan.one, held: false }
+  var frame: Count = 0
+  while true {
+    sdl.pump()
+    if sdl.quit_requested() || sdl.key_down(KEY_ESCAPE) { break }
+    sdl.flush()
+    stir(win, hand, t: to_f32(frame) * 0.016)
+    if sdl.key_down(KEY_C) { fluid.clear() }
+    light(spots)
+
+    let rows: Int in 1..=720 = if hand.one { 720 } else { 8 }
+    let start = sdl.ticks()
+    fluid.step(0.016, rows)
+    fluid.paint(rows)
+    let end = sdl.ticks()
+    if end < start { fail Clock }
+    count(pace, now: end, took: end - start)
+
+    fluid.give(view) else fail Setup("the pixels")
+    sdl.show(ren, p: view) else fail Setup("a frame")
+    label(ren, pace, one: hand.one) else fail Setup("the text")
+    if plan.shot.len > 0 && frame >= plan.frames {
+      var pixels = sdl.read_pixels(ren) else fail Setup("the picture")
+      sdl.save_bmp(pixels, path: plan.shot) else fail Setup("the file")
+      break
+    }
+    sdl.present(ren) else fail Setup("a frame")
+    frame = frame + 1
+  }
+}
+
+/// The mouse stirs while its button is held; two pens of our own always do.
+fn stir(win: inout sdl.Window, hand: inout Hand, t: F32)
+  writes fluid.now
+{
+  let down = sdl.key_down(KEY_SPACE)
+  if down && !hand.held { hand.one = !hand.one }
+  hand.held = down
+  let x = sdl.mouse_x(win) * 1280.0
+  let y = sdl.mouse_y(win) * 720.0
+  if sdl.mouse_down() {
+    let flow = fluid.Flow { x: (x - hand.x) * 5.0, y: (y - hand.y) * 5.0 }
+    fluid.stir(x, y, flow, ink: tint(t * 0.7, much: 0.35), size: 46)
+  }
+  hand.x = x
+  hand.y = y
+  for k in 0..2 {
+    let a = t * 0.9 + to_f32(k) * 3.1416
+    let px = 640.0 + 360.0 * math32.cos(a)
+    let py = 360.0 + 200.0 * math32.sin(a * 1.7)
+    let flow = fluid.Flow { x: math32.cos(a * 2.3) * 9.0, y: math32.sin(a * 3.1) * 9.0 }
+    fluid.stir(px, y: py, flow, ink: tint(t * 0.4 + to_f32(k) * 2.0, much: 0.05), size: 40)
+  }
+}
+
+/// Every firefly that has said where it is leaves a little ink there.
+fn light(spots: Chan[flies.Spot, max 4096])
+  writes fluid.now
+{
+  for _i in 0..20_000 {
+    let s = spots.take() else break
+    fluid.drop_ink(s.x, y: s.y, ink: tint(to_f32(s.n % 5) * 1.257, much: 0.9))
+  }
+}
+
+/// A colour of the wheel, `turn` in radians.
+fn tint(turn: F32, much: F32) -> fluid.Ink {
+  return fluid.Ink {
+    r: much * (0.5 + 0.5 * math32.cos(turn)),
+    g: much * (0.5 + 0.5 * math32.cos(turn - 2.094)),
+    b: much * (0.5 + 0.5 * math32.cos(turn + 2.094))
+  }
+}
+
+fn count(pace: inout Pace, now: U64, took: U64) {
+  pace.frames = pace.frames + 1
+  if took < 100_000 && pace.busy < 1_000_000_000 { pace.busy = pace.busy + took }
+  if now < pace.since || now - pace.since < 500 { return }
+  let span = now - pace.since
+  if pace.frames < 1_000_000 && pace.busy < 1_000_000_000 && pace.frames > 0 {
+    pace.rate = pace.frames * 1000 / span
+    pace.took = pace.busy * 10 / pace.frames
+  }
+  pace.since = now
+  pace.frames = 0
+  pace.busy = 0
+}
+
+fn label(ren: inout sdl.Renderer, pace: Pace, one: Bool) -> or sdl.SdlError {
+  sdl.color(ren, r: 255, g: 255, b: 255, a: 255)?
+  sdl.scale(ren, sx: 2.0, sy: 2.0)?
+  sdl.text(ren, x: 8.0, y: 8.0, t: if one { "ONE CORE" } else { "ALL CORES" })?
+  sdl.text(ren, x: 8.0, y: 22.0, t: number(pace.rate, unit: " images/s"))?
+  sdl.text(ren, x: 8.0, y: 34.0, t: number(pace.took / 10, unit: " ms of work an image"))?
+  sdl.scale(ren, sx: 1.0, sy: 1.0)?
+  sdl.text(ren, x: 16.0, y: 680.0, t: "921,600 cells of fluid (parallel for), 20,000 fireflies, a task each (go light)")?
+  sdl.text(ren, x: 16.0, y: 696.0, t: "SPACE one core or all   MOUSE stir   C clear   ESC quit")?
+}
+
+fn number(n: U64, unit: Text[max 32]) -> Text[max 160] {
+  var t: Text[max 160] = describe(n % 100_000)
+  if t.len <= 128 { t.append(unit) else |e| return describe(e) }
+  return t
+}

@@ -1,0 +1,33 @@
+/// Beside unproven/taskrequires: what a task's function requires is met.
+fn lights(xs: Array[U8, 2], out: Chan[U8, max 4]) -> or TaskError {
+  if xs[0] > 200 {
+    let t = go light big(xs, out)?
+    t.join(within: 5000)?
+  }
+}
+
+fn heavies(xs: Array[U8, 2], out: Chan[U8, max 4]) -> or TaskError {
+  if xs[0] > 200 {
+    let t = go heavy big(xs, out)?
+    t.join(within: 5000)?
+  }
+}
+
+fn asks(xs: Array[U8, 2]) -> U8 or TaskError {
+  if xs[0] <= 200 {
+    return 0
+  }
+  return heavy above(xs) within: 5000
+}
+
+fn big(xs: Array[U8, 2], out: Chan[U8, max 4])
+  requires xs[0] > 200
+{
+  out.send(xs[0] - 200, within: 0) else { out.close() }
+}
+
+fn above(xs: Array[U8, 2]) -> U8
+  requires xs[0] > 200
+{
+  return xs[0] - 200
+}

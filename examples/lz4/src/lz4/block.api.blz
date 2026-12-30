@@ -1,0 +1,21 @@
+// The LZ4 block format (lz4/lz4, doc/lz4_Block_format.md), for blocks of up
+// to 64 KiB: the block size of the LZ4 frame format's default. A block is a
+// run of sequences: a token, literals, then a match two bytes back-offset
+// away, the last sequence having literals only.
+
+/// The largest block, and the largest a block can grow to when compressed
+/// (LZ4_COMPRESSBOUND(65536)).
+const BLOCK_MAX: Int in 0..=65536 = 65536
+const BOUND_MAX: Int in 0..=65809 = 65809
+
+error Lz4Error { Truncated, BadOffset, TooLong }
+
+/// Decodes one block into `out`. Fails on a block that ends early, a match
+/// that reaches before the start of the output, or output over 64 KiB.
+fn decompress(src: Bytes[max 65809], out: set Bytes[max 65536]) -> or Lz4Error
+
+/// Encodes `src` as one block into `out`, as LZ4_compress_default does:
+/// greedy matches found through a hash of four bytes, the search stepping
+/// faster the longer it finds nothing. The output always fits; TooLong is
+/// never returned.
+fn compress(src: Bytes[max 65536], out: set Bytes[max 65809]) -> or Lz4Error

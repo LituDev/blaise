@@ -1,0 +1,5 @@
+import cpp "cstdint" {
+  fn next() -> U32
+    = "[] { static uint32_t n = 0; return n++; }()"
+    nothrow from docs
+}

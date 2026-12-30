@@ -1,0 +1,1 @@
+fn f(xs: inout View[U8])

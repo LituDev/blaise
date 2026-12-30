@@ -1,0 +1,3 @@
+// Calls C++ that is in the project.
+
+fn turn_middle(xs: inout Array[U8, 6]) -> Int in 0..=2147483647

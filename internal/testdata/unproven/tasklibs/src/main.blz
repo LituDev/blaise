@@ -1,0 +1,66 @@
+// Ways two threads could be in one foreign library with no call that says so
+// (spec 13.3): each is refused.
+use res
+use snd
+use ui
+
+state left: Chan[snd.Buf, max 4] = chan()
+
+/// Two tasks call it, and main does.
+fn work() {
+  let _b = res.alloc()
+}
+
+fn one() {
+  work()
+}
+
+/// Its buffers are released by who receives them.
+fn makes(bufs: Chan[ui.Buf, max 4]) {
+  let b = ui.alloc()
+  bufs.send(b, within: 1000) else |_e| {
+    bufs.close()
+  }
+}
+
+/// On a thread of C's, where what it takes is released.
+fn fill(_n: I32)
+  reads left
+{
+  if left.take() is some(_b) {
+    return
+  }
+}
+
+fn joined(t: sink Task, sys: System) {
+  t.join(within: 5000) else |_e| {
+    sys.stderr.write_line("late")
+  }
+}
+
+fn main(sys: System) -> Exit
+  reads left
+{
+  snd.play(fill)
+  let bufs: Chan[ui.Buf, max 4] = chan() else |_e| {
+    sys.stderr.write_line("no chan")
+    return Exit.Failure
+  }
+  let t = go heavy work() else |_e| {
+    sys.stderr.write_line("no task")
+    return Exit.Failure
+  }
+  work()
+  joined(t, sys: sys)
+  let o = go heavy one() else |_e| {
+    sys.stderr.write_line("no task")
+    return Exit.Failure
+  }
+  joined(o, sys: sys)
+  let m = go heavy makes(bufs) else |_e| {
+    sys.stderr.write_line("no task")
+    return Exit.Failure
+  }
+  joined(m, sys: sys)
+  return Exit.Success
+}

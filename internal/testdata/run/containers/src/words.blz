@@ -1,0 +1,19 @@
+use std.container.heap
+use std.container.sets
+use std.maps
+use std.slices
+
+fn words(xs: View[Text[max 16]]) -> Words or Full {
+  var seen: sets.Set[Text[max 16], max 100] = sets.new()
+  var often: maps.Map[Text[max 16], U32, max 100] = maps.new()
+  for x in xs {
+    let _new = sets.add(seen, x)?
+    let n = maps.get(often, key: x) else 0
+    maps.put(often, key: x, v: min(n, 1000) + 1)?
+  }
+  var h: heap.Heap[U32, max 100] = heap.new()
+  for e in often.entries { heap.push(h, x: e.value, before: fn(a, b) -> a > b)? }
+  let most = heap.pop(h, before: fn(a, b) -> a > b) else 0
+  let some_are = slices.contains_func(xs, is_it: fn(x) -> x.len > 0)
+  return Words { different: sets.len(seen), most: if some_are { most } else { 0 } }
+}

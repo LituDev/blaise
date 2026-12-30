@@ -1,0 +1,24 @@
+use std.crypto.aes
+
+test "a piece comes back, and not when anything about it is changed" {
+  let raw: Array[U8, 32] = filled(5)
+  let key = aes.new(raw) else fail
+  let here = Place { number: 7, last: false }
+  let plain: Bytes[max 8] = [1, 2, 3]
+  var sealed: Bytes = []
+  seal(key, at: here, plain, out: sealed) else fail
+  expect sealed.len == 19
+  var back: Bytes = []
+  open(key, at: here, sealed, out: back) else fail
+  expect back == plain
+  for i in 0..21 {
+    var bad: Bytes[max 32] = []
+    bad.append(sealed) else fail
+    if i < bad.len { bad[i] = bad[i] ^ 1 }
+    let place = Place { number: if i == 19 { 8 } else { 7 }, last: i == 20 }
+    var out: Bytes = []
+    var forged = false
+    open(key, at: place, sealed: bad, out) else |e| { forged = e == Forged }
+    expect forged && out.len == 0
+  }
+}

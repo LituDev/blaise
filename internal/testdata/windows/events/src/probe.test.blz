@@ -1,0 +1,27 @@
+use win
+
+test "the tick count does not go backwards" {
+  let start = win.tick_count()
+  let gone = elapsed_since(start) else fail
+  expect gone < 60000
+}
+
+test "an event starts unsignalled and can be set" {
+  var ev = win.new_event(true, signalled: false) else fail
+  expect win.wait(ev, ms: 0) == 258
+  win.set_event(ev) else fail
+  expect win.wait(ev, ms: 0) == 0
+}
+
+test "a handle moves to its new owner" {
+  var a = win.new_event(true, signalled: true) else fail
+  var b = a
+  expect win.wait(b, ms: 0) == 0
+}
+
+test "a new event handle is not inheritable" {
+  var ev = win.new_event(false, signalled: false) else fail
+  var flags: U32
+  win.handle_flags(ev, flags) else fail
+  expect flags % 2 == 0
+}

@@ -1,0 +1,6 @@
+src/e.blz:9:11: V001 n - 9 has range -9..=4294967286, not proven to fit U32 (expected 0 <= n - 9 <= 4294967295)
+src/e.blz:17:13: V001 n - 9 has range -9..=4294967286, not proven to fit U32 (expected 0 <= n - 9 <= 4294967295)
+src/e.blz:25:21: V001 n - 9 has range -9..=4294967286, not proven to fit U32 (expected 0 <= n - 9 <= 4294967295)
+src/e.blz:34:11: C001 unknown function missing
+src/e.blz:42:11: C001 unknown function missing
+src/e.blz:43:12: V001 n - 9 has range -9..=4294967286, not proven to fit U32 (expected 0 <= n - 9 <= 4294967295)

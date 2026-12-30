@@ -1,0 +1,5 @@
+/// Every site below carries on past a problem every time it runs.
+fn fill() -> U8
+
+/// Arithmetic modulo 256 is the type, never a site.
+fn bump(x: U8) -> Wrap[U8]

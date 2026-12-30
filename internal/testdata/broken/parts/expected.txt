@@ -1,0 +1,5 @@
+src/shop/cart/a.blz:1:1: S002 table is not allowed here: a module's tables are declared in its .blz, not in a part
+src/shop/cart/a.blz:7:4: S005 public function total must come before clear, as in the .api.blz (expected [add total clear])
+src/shop/cart/b.blz:1:4: S009 helper is already declared at src/shop/cart.blz:5
+src/shop/cart/i.blz:1:1: T009 module shop.cart has 9 parts; the limit is 8 (expected at most 8 files in src/shop/cart/)
+src/shop/cart/sub.api.blz:1:1: T009 src/shop/cart/ holds the parts of module shop.cart, so it cannot hold module shop.cart.sub

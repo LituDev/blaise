@@ -1,0 +1,3 @@
+src/e.blz:3:14: C013 empty range 99..=0
+src/e.blz:4:14: V003 divisor i is not proven nonzero (expected i != 0)
+src/e.blz:13:22: V003 divisor 0 is not proven nonzero (expected 0 != 0)

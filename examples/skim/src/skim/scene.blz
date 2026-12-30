@@ -1,0 +1,120 @@
+use skim.mat
+use skim.world
+use std.math32
+
+/// The figures 0 to 9: five rows of three places from the top, a bit for each.
+const FIGURES: Array[U16, 10] = [31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695]
+
+/// `turn` is about y, about z, and how much it shines.
+type Box {
+  at:    mat.Vec
+  size:  mat.Vec
+  color: mat.Vec
+  turn:  mat.Vec
+}
+
+fn corners(out: inout List[F32]) -> or NoMemory {
+  // Of each side: the way it looks, and the two ways along it, so that the corners go
+  // round against the clock when seen from outside.
+  let sides: Array[Array[F32, 9], 6] = [
+    [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    [-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0],
+    [0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+    [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0]
+  ]
+  let round: Array[Array[F32, 2], 6] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+  out.truncate(0)
+  for s in sides {
+    for c in round {
+      for k in 0..3 { out.push(s[k] + s[k + 3] * c[0] + s[k + 6] * c[1])? }
+      for k in 0..3 { out.push(s[k])? }
+    }
+  }
+}
+
+fn boxes(w: world.World, seconds: F32, out: inout List[F32]) -> or NoMemory {
+  out.truncate(0)
+  let z = w.ship.z
+  add(out, b: Box { at: vec(0.0, y: -0.5, z: z - 180.0), size: vec(400.0, y: 0.5, z: 260.0), color: vec(0.05, y: 0.07, z: 0.13), turn: vec(0.0, y: 0.0, z: -1.0) })?
+  for t in w.towers {
+    let up = t.height * 0.5
+    let color = vec(0.25 + t.shade * 0.45, y: 0.27, z: 0.62 - t.shade * 0.25)
+    add(out, b: Box { at: vec(t.x, y: up, z: t.z), size: vec(t.half, y: up, z: t.half), color, turn: vec(0.0, y: 0.0, z: 0.0) })?
+    let rim = t.half * 1.04
+    add(out, b: Box { at: vec(t.x, y: t.height + 0.08, z: t.z), size: vec(rim, y: 0.08, z: rim), color: vec(0.2, y: 0.9, z: 1.0), turn: vec(0.0, y: 0.0, z: 1.0) })?
+  }
+  for g in w.gems {
+    add(out, b: Box { at: vec(g.x, y: g.y, z: g.z), size: vec(0.55, y: 0.55, z: 0.55), color: vec(1.0, y: 0.78, z: 0.2), turn: vec(seconds * 2.5, y: 0.785, z: 0.7) })?
+  }
+  ship(w, out)?
+}
+
+fn figures(score: Int in 0..=999999, over: Bool, aspect: F32, out: inout List[F32]) -> or NoMemory {
+  out.truncate(0)
+  let color = if over { vec(1.0, y: 0.35, z: 0.25) } else { vec(1.0, y: 1.0, z: 1.0) }
+  let dot: F32 = if over { 0.034 } else { 0.016 }
+  var left = score
+  for place in 0..6 {
+    if left == 0 && place > 0 { return }
+    let bits = FIGURES[left % 10]
+    left = left / 10
+    let x = aspect - 0.08 - to_f32(place) * dot * 8.0
+    for i in 0..15 {
+      if ((bits >> (14 - i)) & 1) == 0 { continue }
+      let at = vec(x - to_f32(2 - i % 3) * dot * 2.0, y: 0.9 - to_f32(i / 3) * dot * 2.0, z: -0.5)
+      add(out, b: Box { at, size: vec(dot * 0.88, y: dot * 0.88, z: 0.01), color: copy(color), turn: vec(0.0, y: 0.0, z: 1.0) })?
+    }
+  }
+}
+
+fn eye(s: world.Ship) -> mat.Vec {
+  return vec(s.x * 0.8, y: s.y * 0.75 + 3.2, z: s.z + 10.5)
+}
+
+fn camera(s: world.Ship, aspect: F32) -> mat.Mat {
+  let see = mat.look(eye(s), to: vec(s.x * 0.92, y: s.y * 0.7 + 1.2, z: s.z - 14.0))
+  // It sees a little more when it is fast.
+  let slope = clamp(0.5 + s.speed * 0.003, 0.5, 0.8)
+  return mat.mul(mat.perspective(slope, aspect, near: 0.3, far: 600.0), b: see)
+}
+
+fn sunlight(s: world.Ship) -> mat.Mat {
+  // What it lights goes along in whole steps, or the edges of shadows would crawl.
+  let step: F32 = 4.0
+  let z = floor(s.z / step) * step - 48.0
+  let from = vec(SUN.x * 90.0, y: SUN.y * 90.0, z: z + SUN.z * 90.0)
+  return mat.mul(mat.flat(70.0, h: 70.0, far: 220.0), b: mat.look(from, to: vec(0.0, y: 0.0, z)))
+}
+
+/// Its parts lean as one when it goes to a side.
+fn ship(w: world.World, out: inout List[F32]) -> or NoMemory {
+  let body = if w.over { vec(0.9, y: 0.15, z: 0.1) } else { vec(0.92, y: 0.93, z: 0.97) }
+  let dark = vec(0.25, y: 0.3, z: 0.42)
+  let flame = vec(1.0, y: 0.45, z: 0.15)
+  let zero = vec(0.0, y: 0.0, z: 0.0)
+  part(w.ship, b: Box { at: copy(zero), size: vec(0.32, y: 0.24, z: 1.4), color: copy(body), turn: copy(zero) }, out)?
+  part(w.ship, b: Box { at: vec(0.0, y: 0.3, z: 0.1), size: vec(0.2, y: 0.14, z: 0.5), color: copy(dark), turn: copy(zero) }, out)?
+  for i in 0..2 {
+    let side = to_f32(i) * 2.0 - 1.0
+    part(w.ship, b: Box { at: vec(side * 0.85, y: -0.03, z: 0.45), size: vec(0.62, y: 0.06, z: 0.45), color: copy(body), turn: copy(zero) }, out)?
+    part(w.ship, b: Box { at: vec(side * 1.4, y: 0.12, z: 0.6), size: vec(0.06, y: 0.26, z: 0.4), color: copy(dark), turn: copy(zero) }, out)?
+    part(w.ship, b: Box { at: vec(side * 0.45, y: 0.0, z: 1.25), size: vec(0.15, y: 0.15, z: 0.3), color: copy(flame), turn: vec(0.0, y: 0.0, z: 1.0) }, out)?
+  }
+}
+
+fn part(s: world.Ship, b: Box, out: inout List[F32]) -> or NoMemory {
+  let lean = 0.0 - s.dx * 0.022
+  let c = math32.cos(lean)
+  let n = math32.sin(lean)
+  let at = vec(s.x + c * b.at.x - n * b.at.y, y: s.y + n * b.at.x + c * b.at.y, z: s.z + b.at.z)
+  add(out, b: Box { at, size: b.size, color: b.color, turn: vec(0.0, y: lean, z: b.turn.z) })?
+}
+
+fn add(out: inout List[F32], b: Box) -> or NoMemory {
+  let all: Array[F32, 12] = [b.at.x, b.at.y, b.at.z, b.size.x, b.size.y, b.size.z, b.color.x, b.color.y, b.color.z, b.turn.x, b.turn.y, b.turn.z]
+  out.append(all)?
+}
+
+fn vec(x: F32, y: F32, z: F32) -> mat.Vec { return mat.Vec { x, y, z } }

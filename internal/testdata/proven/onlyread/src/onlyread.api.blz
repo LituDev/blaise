@@ -1,0 +1,12 @@
+type Pair {
+  a: U32
+  b: U32
+}
+
+fn element(n: U32) -> Int in 0..=3
+
+fn field(n: U32) -> Int in 0..=3
+
+fn walked(n: U32) -> U64 or NoMemory
+
+fn part(n: U8) -> U64

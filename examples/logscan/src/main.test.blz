@@ -1,0 +1,26 @@
+/// The error `parse` gives for the line, none when it is accepted.
+fn rejection(line: Text[max 256]) -> Malformed? {
+  let _ = parse(line) else |e| return some(e)
+  return none
+}
+
+test "a line gives its status and size" {
+  let h = parse("404 1532") else fail
+  expect h.status == 404
+  expect h.size == 1532
+}
+
+test "a line that is not a status and a size is malformed" {
+  expect rejection("20 1") == some(Malformed)
+  expect rejection("200x1") == some(Malformed)
+  expect rejection("600 1") == some(Malformed)
+  expect rejection("200 12a") == some(Malformed)
+  expect rejection("200 99999999999") == some(Malformed)
+}
+
+test "classify counts by class of status" {
+  classify(Hit { status: 204, size: 0 })
+  classify(Hit { status: 503, size: 0 })
+  expect tally.ok == 1
+  expect tally.server == 1
+}

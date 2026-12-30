@@ -1,0 +1,4 @@
+error Bad { Unknown, Refused }
+
+/// Runs `op` on `a` and `b`, and adds what it gives to `out`.
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad

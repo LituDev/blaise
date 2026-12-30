@@ -1,0 +1,32 @@
+// Numbers that look random and follow from a seed: for games, tests and
+// simulations, never for secrets. SplitMix64.
+
+type Random {
+  at: Wrap[U64]
+}
+
+fn new(seed: U64) -> Random
+
+fn uint64(r: inout Random) -> U64
+
+/// One of 0..n, each as likely as the others.
+fn int_n(r: inout Random, n: Int in 1..=4294967295) -> Int in 0..=4294967294
+  ensures result < n
+
+/// From 0 to below 1.
+fn float64(r: inout Random) -> F64
+
+/// A number of the bell curve: around 0, two in three within 1 of it.
+fn norm_float64(r: inout Random) -> F64
+
+/// How long until something that comes about once in 1, by chance.
+fn exp_float64(r: inout Random) -> F64
+
+/// Puts a list in any order, each as likely.
+fn shuffle[T](r: inout Random, xs: inout View[T])
+
+example "the first numbers from seed 0" {
+  var r = new(0)
+  expect uint64(r) == 0xE220A8397B1DCDAF
+  expect uint64(r) == 0x6E789E6AA1B965F4
+}

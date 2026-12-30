@@ -1,0 +1,35 @@
+test "the page and the samples are where they should be, and nothing else is" {
+  expect place_of("/") == Page
+  expect place_of("/live") == Live
+  expect place_of("/live/") == Nowhere && place_of("") == Nowhere
+}
+
+test "samples of this machine are made, and only so many are kept" {
+  var before = Before { at: 0, busy: filled(0), total: filled(0), came: 0, went: 0 }
+  look(before, now: 1) else fail
+  expect board.made == 0
+  for i in 0..300 { look(before, now: 2 + i) else fail }
+  expect board.made == 300
+  // A whole text message, as the start of a frame says.
+  expect board.frames[0].len > 60
+  var frame: Bytes[max 2048] = []
+  frame.append(board.frames[0]) else fail
+  if frame.len > 0 { expect frame[0] == 0x81 }
+  expect less(3, b: 5) == 0 && less(5, b: 3) == 2
+}
+
+test "a viewer gets what is kept, and then waits" {
+  let to: Chan[Sample, max 1] = chan() else fail
+  answer(Ask { next: 0, to })
+  expect waiting.len == 1
+  var before = Before { at: 0, busy: filled(0), total: filled(0), came: 0, went: 0 }
+  look(before, now: 1) else fail
+  for i in 0..300 { look(before, now: 2 + i) else fail }
+  tell_all()
+  expect waiting.len == 0
+  let last = to.recv(within: 0) else fail
+  expect last.next == 300 && last.frame.len > 60
+  answer(Ask { next: 0, to })
+  let oldest = to.recv(within: 0) else fail
+  expect oldest.next == 300 - 240 + 1
+}

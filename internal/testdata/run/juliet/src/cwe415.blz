@@ -1,0 +1,138 @@
+table m415_char: M415Char[max 4] {
+  v: U8
+}
+
+table m415_int: M415Int[max 4] {
+  v: I32
+}
+
+table m415_int64_t: M415Int64T[max 4] {
+  v: I64
+}
+
+table m415_struct: M415Struct[max 4] {
+  int_one: I32
+  int_two: I32
+}
+
+table m415_array_char: M415ArrayChar[max 4] {
+  v: Bytes[max 100]
+}
+
+table m415_array_int: M415ArrayInt[max 4] {
+  v: List[I32, max 100]
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_char_01.c
+fn cwe415_malloc_free_char_01_bad() -> Int in 0..=4 {
+  if m415_char.len >= 4 { return 4 }
+  let data = m415_char.insert(M415Char { v: 65 }) else return 4
+  m415_char.drop(data)
+  // FLAW: freed a second time. The ID is stale, so nothing is there to free.
+  m415_char.drop(data)
+  return m415_char.len
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_char_01.c
+fn cwe415_malloc_free_char_01_good() -> Int in 0..=4 {
+  if m415_char.len >= 4 { return 4 }
+  let data = m415_char.insert(M415Char { v: 65 }) else return 4
+  // FIX: freed once
+  m415_char.drop(data)
+  return m415_char.len
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_int_01.c
+fn cwe415_malloc_free_int_01_bad() -> Int in 0..=4 {
+  if m415_int.len >= 4 { return 4 }
+  let data = m415_int.insert(M415Int { v: 5 }) else return 4
+  m415_int.drop(data)
+  // FLAW: freed a second time. The ID is stale, so nothing is there to free.
+  m415_int.drop(data)
+  return m415_int.len
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_int_01.c
+fn cwe415_malloc_free_int_01_good() -> Int in 0..=4 {
+  if m415_int.len >= 4 { return 4 }
+  let data = m415_int.insert(M415Int { v: 5 }) else return 4
+  // FIX: freed once
+  m415_int.drop(data)
+  return m415_int.len
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_int64_t_01.c
+fn cwe415_malloc_free_int64_t_01_bad() -> Int in 0..=4 {
+  if m415_int64_t.len >= 4 { return 4 }
+  let data = m415_int64_t.insert(M415Int64T { v: 5 }) else return 4
+  m415_int64_t.drop(data)
+  // FLAW: freed a second time. The ID is stale, so nothing is there to free.
+  m415_int64_t.drop(data)
+  return m415_int64_t.len
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_int64_t_01.c
+fn cwe415_malloc_free_int64_t_01_good() -> Int in 0..=4 {
+  if m415_int64_t.len >= 4 { return 4 }
+  let data = m415_int64_t.insert(M415Int64T { v: 5 }) else return 4
+  // FIX: freed once
+  m415_int64_t.drop(data)
+  return m415_int64_t.len
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_struct_01.c
+fn cwe415_malloc_free_struct_01_bad() -> Int in 0..=4 {
+  if m415_struct.len >= 4 { return 4 }
+  let data = m415_struct.insert(M415Struct { int_one: 1, int_two: 2 }) else return 4
+  m415_struct.drop(data)
+  // FLAW: freed a second time. The ID is stale, so nothing is there to free.
+  m415_struct.drop(data)
+  return m415_struct.len
+}
+
+// Juliet: CWE415_Double_Free__malloc_free_struct_01.c
+fn cwe415_malloc_free_struct_01_good() -> Int in 0..=4 {
+  if m415_struct.len >= 4 { return 4 }
+  let data = m415_struct.insert(M415Struct { int_one: 1, int_two: 2 }) else return 4
+  // FIX: freed once
+  m415_struct.drop(data)
+  return m415_struct.len
+}
+
+// Juliet: CWE415_Double_Free__new_delete_array_char_01.cpp
+fn cwe415_new_delete_array_char_01_bad() -> Int in 0..=4 {
+  if m415_array_char.len >= 4 { return 4 }
+  let data = m415_array_char.insert(M415ArrayChar { v: [65, 65] }) else return 4
+  m415_array_char.drop(data)
+  // FLAW: freed a second time. The ID is stale, so nothing is there to free.
+  m415_array_char.drop(data)
+  return m415_array_char.len
+}
+
+// Juliet: CWE415_Double_Free__new_delete_array_char_01.cpp
+fn cwe415_new_delete_array_char_01_good() -> Int in 0..=4 {
+  if m415_array_char.len >= 4 { return 4 }
+  let data = m415_array_char.insert(M415ArrayChar { v: [65, 65] }) else return 4
+  // FIX: freed once
+  m415_array_char.drop(data)
+  return m415_array_char.len
+}
+
+// Juliet: CWE415_Double_Free__new_delete_array_int_01.cpp
+fn cwe415_new_delete_array_int_01_bad() -> Int in 0..=4 {
+  if m415_array_int.len >= 4 { return 4 }
+  let data = m415_array_int.insert(M415ArrayInt { v: [1, 2, 3] }) else return 4
+  m415_array_int.drop(data)
+  // FLAW: freed a second time. The ID is stale, so nothing is there to free.
+  m415_array_int.drop(data)
+  return m415_array_int.len
+}
+
+// Juliet: CWE415_Double_Free__new_delete_array_int_01.cpp
+fn cwe415_new_delete_array_int_01_good() -> Int in 0..=4 {
+  if m415_array_int.len >= 4 { return 4 }
+  let data = m415_array_int.insert(M415ArrayInt { v: [1, 2, 3] }) else return 4
+  // FIX: freed once
+  m415_array_int.drop(data)
+  return m415_array_int.len
+}

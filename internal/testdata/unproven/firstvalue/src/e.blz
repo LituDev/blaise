@@ -1,0 +1,16 @@
+fn used(xs: Array[U8, 5]) -> U8 { return xs[asks.n - 5] }
+
+fn get() -> Int in 5..=9
+  reads later
+{
+  return later.n
+}
+
+fn fill() -> Int in 5..=9
+  writes items
+{
+  let _r = items.remove_where(.n > 3)
+  return 6
+}
+
+fn some_of(n: U32) -> Int in 5..=9? { return if n > 3 { some(6) } else { none } }

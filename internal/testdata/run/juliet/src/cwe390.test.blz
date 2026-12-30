@@ -1,0 +1,15 @@
+test "cwe390_fopen_01 good" {
+  let _ = cwe390_fopen_01_good() else |e| {
+    expect e == NotFound
+    return
+  }
+  fail
+}
+
+test "cwe390_fgets_char_01 good" {
+  let _ = cwe390_fgets_char_01_good() else |e| {
+    expect e == Eof
+    return
+  }
+  fail
+}

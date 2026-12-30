@@ -1,0 +1,19 @@
+/// What threads did for one caller.
+type Seen {
+  sum:  U32
+  len:  U64
+  few:  Array[U8, 4]
+  name: Text[max 40]
+}
+
+/// Has a thread do some work of each kind, and says what came of it.
+fn all(n: U8) -> Seen or TaskError
+
+/// The same in a task, which sends the sum.
+fn all_to(n: U8, to: Chan[U32, max 4])
+
+/// Waits less long than the work takes.
+fn too_late(silent: Chan[U8, max 1]) -> TaskError?
+
+/// More work at once than there are threads.
+fn crowd(n: U8, to: Chan[U32, max 4])

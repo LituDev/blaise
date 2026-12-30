@@ -1,0 +1,7 @@
+/// A weight in grams.
+type Weight {
+  grams: U8
+}
+
+/// No weight.
+fn empty() -> Weight

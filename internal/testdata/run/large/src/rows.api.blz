@@ -1,0 +1,31 @@
+// Values with much more room than they hold: none is cleared before it is made.
+
+type Row {
+  xs: Bytes[max 65536]
+  n:  U32
+}
+
+type Page {
+  title: Text[max 65536]
+  row:   Row
+  more:  Row?
+}
+
+type Shelf {
+  rows: Array[Row, 3]
+  full: Bool
+}
+
+enum Got { One(Row), Many(Page), Nothing }
+
+fn row(n: U32) -> Row
+
+fn page(n: U32) -> Page
+
+fn shelf(n: U32) -> Shelf
+
+fn sum(s: Shelf) -> Int in 0..=3000
+
+fn got(n: U32) -> Got
+
+fn last(s: Shelf) -> Row?

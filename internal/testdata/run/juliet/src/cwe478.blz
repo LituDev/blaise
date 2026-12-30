@@ -1,0 +1,12 @@
+use input
+
+// Juliet: CWE478_Missing_Default_Case_in_Switch__basic_01.c
+fn cwe478_basic_01_good(seed: U32) -> U8 {
+  let x: Int in 0..=2 = input.rand_u32(seed) % 3
+  // FIX: every value has an arm
+  return match x {
+    0 -> 48
+    1 -> 49
+    _ -> 50
+  }
+}

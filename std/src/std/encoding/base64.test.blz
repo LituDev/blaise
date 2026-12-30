@@ -1,0 +1,33 @@
+use std.math.rand
+
+fn fine(xs: View[U8]) -> Bool {
+  var out: Bytes = []
+  decode(xs, out) else |e| {
+    return e != Malformed
+  }
+  return true
+}
+
+test "every length comes back" {
+  var r = rand.new(7)
+  for n in 0..70 {
+    var from: Bytes = []
+    for _i in 0..n { from.push(rand.uint64(r) >> 56) else fail }
+    var text: Bytes = []
+    var back: Bytes = []
+    encode(from, out: text) else fail
+    decode(text, out: back) else fail
+    expect back == from
+  }
+}
+
+test "what is not base64 is refused" {
+  let good: Bytes[max 4] = [0x51, 0x51, 0x3D, 0x3D]
+  expect fine(good)
+  expect fine("")
+  expect !fine("QQ=")
+  expect !fine("QR==")
+  expect !fine("Q===")
+  expect !fine("QQ==QQ==")
+  expect !fine("Q Q=")
+}

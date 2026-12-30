@@ -1,0 +1,62 @@
+import cpp "ui.h" {
+  callback Now(i: I32) = "void (*)(int)"
+    during call
+
+  callback Later(i: I32) = "void (*)(int)"
+    during library
+
+  callback Audio(out: inout View[F32]) = "void (*)(float*, int)"
+    out.ptr = "$1"
+    out.len = "$2"
+    on thread
+
+  callback Whenever(i: I32) = "void (*)(int)"
+
+  /// Its elements could be anything.
+  callback Flags(xs: View[Bool]) = "void (*)(const bool*, int)"
+    xs.ptr = "$1"
+    xs.len = "$2"
+
+  callback Half(xs: View[U8], n: I32) = "void (*)(const unsigned char*, int)"
+    xs.ptr = "$1"
+    m = "$2"
+
+  callback Plain(n: I32) = "void (*)(int)"
+    n.ptr = "$1"
+    n = "$1"
+    n = "$1"
+
+  fn each(f: Now)
+    = "ui_each($f)"
+    no library callbacks
+    nothrow
+
+  fn change(xs: inout View[I32], f: Now)
+    = "ui_change($xs.ptr, $xs.len, $f)"
+    no library callbacks
+    nothrow
+
+  fn on_key(f: Later)
+    = "ui_on_key($f)"
+    no library callbacks
+    nothrow
+
+  fn poll()
+    = "ui_poll()"
+    nothrow
+
+  fn quiet()
+    = "ui_quiet()"
+    no library callbacks
+    nothrow
+
+  fn play(f: Audio)
+    = "ui_play($f)"
+    no library callbacks
+    nothrow
+
+  fn whenever(f: Whenever)
+    = "ui_whenever($f)"
+    no library callbacks
+    nothrow
+}

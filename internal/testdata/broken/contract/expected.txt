@@ -1,0 +1,4 @@
+imports/lib.contract:2:31: P002 '{' is not closed (expected '}')
+imports/lib.contract:5:18: P001 unexpected 'guess' (expected an origin: type, annotation, docs or inferred)
+src/origin.api.blz:1:4: S003 public function g has no body in src/origin.blz
+src/origin.blz:3:18: P001 unexpected 'from' (expected end of line after the clause)

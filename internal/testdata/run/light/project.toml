@@ -1,0 +1,6 @@
+name = "light"
+kind = "lib"
+stack_max = 524288
+heap_max = 4194304
+task_max = 4
+chan_max = 6

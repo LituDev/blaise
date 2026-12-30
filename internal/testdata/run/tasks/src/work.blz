@@ -1,0 +1,37 @@
+fn squarer(jobs: Chan[U16, max 4], squares: Chan[U32, max 4]) {
+  while true {
+    let j = jobs.recv(within: 5000) else |e| match e {
+      Timeout -> continue
+      Closed  -> {
+        squares.close()
+        return
+      }
+    }
+    let sq: U32 = j * j
+    squares.send(sq, within: 5000) else {
+      jobs.close()
+      return
+    }
+  }
+}
+
+fn sleeper(gate: Chan[U8, max 1]) {
+  let _ = gate.recv(within: 5000) else |e| match e {
+    Timeout -> {
+      gate.close()
+      return
+    }
+    Closed -> return
+  }
+}
+
+fn third(gate: Chan[U8, max 1]) -> Bool {
+  let t = go heavy sleeper(gate) else {
+    gate.close()
+    return false
+  }
+  t.join(within: 5000) else {
+    gate.close()
+  }
+  return true
+}

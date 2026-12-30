@@ -1,0 +1,171 @@
+// Sockets that wait themselves, each with a deadline (spec 12.1): a light task
+// serves, and main is its client. Fails unless every step does what the spec says.
+
+error WithinError { Socket(NetError), Tasks(TaskError), Wrong(U8) }
+
+fn main(sys: System) -> Exit {
+  run(sys.net, clock: sys.clock) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  sys.stdout.write_line("within ok")
+  return Exit.Success
+}
+
+fn run(net: Net, clock: Clock) -> or WithinError {
+  let l = net.listen(0, address: "127.0.0.1") else |e| fail Socket(e)
+  let port = net.port(l) else |e| fail Socket(e)
+  nobody(net, clock: clock, l: l)?
+  let served: Chan[U8, max 2] = chan() else |e| fail Tasks(e)
+  let server = go light serve(net, l, served) else |e| fail Tasks(e)
+  clients(net, clock: clock, port: port) else |e| {
+    server.join(within: 10000) else |f| fail Tasks(f)
+    fail e
+  }
+  server.join(within: 10000) else |e| fail Tasks(e)
+  for n in 1..=2 {
+    if served.take() != some(narrow(n) else 0) { fail Wrong(11) }
+  }
+  full(net, l: l, port: port)?
+  walked(net, l: l, port: port)?
+  net.close(l) else |e| fail Socket(e)
+  let gone = net.connect("127.0.0.1", port, within: 5000) else |e| {
+    if e != Closed { fail Socket(e) }
+    return
+  }
+  net.drop(gone)
+  fail Wrong(1)
+}
+
+/// The deadline passes, and not before its time.
+fn nobody(net: Net, clock: Clock, l: Listener) -> or WithinError {
+  let from = clock.millis()
+  let c = net.accept(l, within: 30) else |e| {
+    if e != Wait { fail Socket(e) }
+    let now = clock.millis()
+    if now < from || now - from < 29 { fail Wrong(2) }
+    return
+  }
+  net.drop(c)
+  fail Wrong(3)
+}
+
+/// Two clients, one after the other, each until it leaves. What fails closes
+/// `served`.
+fn serve(net: Net, l: Listener, served: Chan[U8, max 2]) {
+  for n in 1..=2 {
+    let c = net.accept(l, within: 5000) else {
+      served.close()
+      return
+    }
+    echo(net, c: c) else { served.close() }
+    net.drop(c)
+    served.send(n, within: 1000) else { served.close() }
+  }
+}
+
+fn echo(net: Net, c: Conn) -> or NetError {
+  var buf: Bytes[max 64] = []
+  while true {
+    let _ = net.read(c, into: buf, within: 5000) else |e| {
+      if e == Closed { return }
+      fail e
+    }
+    var at: Int in 0..=64 = 0
+    while at < buf.len {
+      let n = net.write(c, bytes: buf[at..buf.len], within: 5000)?
+      at = min(at + n, buf.len)
+    }
+    buf = []
+  }
+}
+
+fn clients(net: Net, clock: Clock, port: U16) -> or WithinError {
+  talk(net, port: port)?
+  quiet(net, clock: clock, port: port)?
+}
+
+fn talk(net: Net, port: U16) -> or WithinError {
+  let c = net.connect("127.0.0.1", port, within: 5000) else |e| fail Socket(e)
+  let hello: Bytes[max 5] = [0x68, 0x65, 0x6C, 0x6C, 0x6F]
+  for _ in 0..20 {
+    let sent = net.write(c, bytes: hello, within: 5000) else |e| fail Socket(e)
+    if sent != 5 { fail Wrong(4) }
+    var got: Bytes[max 5] = []
+    while got.len < 5 {
+      let _ = net.read(c, into: got, within: 5000) else |e| fail Socket(e)
+    }
+    if got[0] != 0x68 || got[4] != 0x6F { fail Wrong(5) }
+  }
+  net.close(c) else |e| fail Socket(e)
+  var more: Bytes[max 5] = []
+  let _ = net.read(c, into: more, within: 5000) else |e| {
+    if e != Stale { fail Socket(e) }
+    return
+  }
+  fail Wrong(6)
+}
+
+/// A read with nothing to read, with a deadline and with one that has passed.
+fn quiet(net: Net, clock: Clock, port: U16) -> or WithinError {
+  let c = net.connect("127.0.0.1", port, within: 5000) else |e| fail Socket(e)
+  silent(net, clock: clock, c: c) else |e| {
+    net.drop(c)
+    fail e
+  }
+  net.drop(c)
+}
+
+fn silent(net: Net, clock: Clock, c: Conn) -> or WithinError {
+  var buf: Bytes[max 8] = []
+  let from = clock.millis()
+  for k in 0..2 {
+    let ms: U32 = if k == 0 { 30 } else { 0 }
+    let _ = net.read(c, into: buf, within: ms) else |e| {
+      if e == Wait { continue }
+      fail Socket(e)
+    }
+    fail Wrong(7)
+  }
+  let now = clock.millis()
+  if now < from || now - from < 29 { fail Wrong(8) }
+}
+
+/// An accept waits for a free slot too, of which there are four, and the
+/// connection waits with it.
+fn full(net: Net, l: Listener, port: U16) -> or WithinError {
+  let a = net.connect("127.0.0.1", port, within: 5000) else |e| fail Socket(e)
+  let b = net.accept(l, within: 5000) else |e| fail Socket(e)
+  let c = net.connect("127.0.0.1", port, within: 5000) else |e| fail Socket(e)
+  let early = net.accept(l, within: 20) else |e| {
+    if e != Full { fail Socket(e) }
+    net.drop(a)
+    net.drop(b)
+    let d = net.accept(l, within: 5000) else |f| fail Socket(f)
+    net.drop(c)
+    net.drop(d)
+    return
+  }
+  net.drop(early)
+  fail Wrong(10)
+}
+
+/// A loop walks the bytes there were when it began, whatever `read` adds.
+fn walked(net: Net, l: Listener, port: U16) -> or WithinError {
+  let a = net.connect("127.0.0.1", port, within: 5000) else |e| fail Socket(e)
+  let b = net.accept(l, within: 5000) else |e| fail Socket(e)
+  var buf: Bytes[max 16] = [1, 2, 3]
+  let _ = net.write(a, buf, within: 5000) else |e| fail Socket(e)
+  var turns: Count = 0
+  for _ in copy(buf) { turns = turns + 1 }
+  var again: Count = 0
+  for x in buf {
+    if x == 1 && again == 0 {
+      let _ = net.read(b, buf, within: 5000) else |e| fail Socket(e)
+    }
+    if again < 100 { again = again + 1 }
+  }
+  net.drop(a)
+  net.drop(b)
+  if again != turns { fail Wrong(12) }
+}

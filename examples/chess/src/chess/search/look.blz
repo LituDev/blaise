@@ -1,0 +1,236 @@
+use chess.attacks
+use chess.board
+use std.math.bits
+
+/// The score of a position for the side to move: exact between `a.low` and
+/// `a.high`, and else at most or at least that.
+fn look(b: board.Board, a: Ask, clock: Clock) -> Int in -32000..=32000 or SearchError
+  writes mind
+  reads attacks.tables
+  recurses max 82 else TooDeep
+{
+  let checked = board.in_check(b)
+  if a.ply >= 80 { return worth(b) }
+  // With a check there is little to choose: it is looked at one move further.
+  let depth = if checked && a.depth < 64 { a.depth + 1 } else { a.depth }
+  if depth == 0 { return calm(b, low: a.low, high: a.high, left: 24)? }
+  count_node(clock)?
+  let number = key(b)
+  if a.ply > 0 && (b.quiet >= 100 || was_here(number)) { return 0 }
+  let p = mind.places[number & 1048575]
+  if a.ply > 0 && answers(p, number, a, depth) { return p.score }
+  // To do nothing is nearly always worse than the best move. When even that is
+  // too good for the other side, they will not come here.
+  if a.pass && !checked && depth >= 3 && a.high < 30000 && a.high > -30000 && worth(b) >= a.high && has_pieces(b) {
+    let ask = Ask { low: 0 - a.high, high: 1 - a.high, depth: max(depth - 3 - depth / 6, 0), ply: a.ply + 1, pass: false }
+    let score = look(passed(b), a: ask, clock)?
+    if 0 - score >= a.high { return a.high }
+  }
+  let all = ordered(b, first: if p.key == number { some(p.move) } else { none }, ply: a.ply)
+  if all.len == 0 { return if checked { a.ply - MATE } else { 0 } }
+  remember(number)
+  var most: Int in -32000..=32000 = -32000
+  var move = all[0]
+  for i in 0..all.len {
+    let m = all[i]
+    let n = board.after(b, m)
+    let low = max(a.low, most)
+    // The first move is looked at in full. The others are only asked whether they
+    // are better, the late ones less deep, and again in full when they are.
+    let less = if i < 4 || depth < 3 || checked || is_taking(b, m) { 0 } else { min(1 + i / 12 + depth / 8, depth - 1) }
+    var ask = Ask { low: if i == 0 { 0 - a.high } else { max(-1 - low, -32000) }, high: 0 - low, depth: depth - 1 - less, ply: a.ply + 1, pass: true }
+    var theirs = look(n, a: ask, clock)?
+    var score: Int in -32000..=32000 = 0 - theirs
+    while score > low && (ask.depth < depth - 1 || ask.low > 0 - a.high) {
+      if ask.depth == depth - 1 || score >= a.high { ask.low = 0 - a.high }
+      ask.depth = depth - 1
+      theirs = look(n, a: ask, clock)?
+      score = 0 - theirs
+    }
+    if score > most {
+      most = score
+      move = copy(m)
+    }
+    if most >= a.high {
+      if !is_taking(b, m) { praise(b, m, depth, ply: a.ply) }
+      break
+    }
+  }
+  forget()
+  mind.places[number & 1048575] = Place { key: number, move, score: most, depth, sure: if most >= a.high { AtLeast } else if most <= a.low { AtMost } else { Exact } }
+  return most
+}
+
+/// Goes on with what takes something until nothing is left to take, so that no
+/// position is judged in the middle of an exchange.
+fn calm(b: board.Board, low: Int in -32000..=32000, high: Int in -32000..=32000, left: Int in 0..=24) -> Int in -32000..=32000 or SearchError
+  writes mind
+  reads attacks.tables
+  recurses max 26 else TooDeep
+{
+  mind.nodes = mind.nodes + 1
+  let now = worth(b)
+  if now >= high || left == 0 { return now }
+  var most: Int in -32000..=32000 = now
+  var all = board.moves(b, takes_only: true)
+  sort(all, b, first: none, ply: 80)
+  for m in all {
+    // Not even with a pawn or two on top would this be enough.
+    if now < 30000 && now + WORTH[taken(b, m)] + WORTH[m.into] + 150 < low { continue }
+    let theirs = calm(board.after(b, m), low: 0 - high, high: 0 - max(low, most), left: left - 1)?
+    most = max(most, 0 - theirs)
+    if most >= high { break }
+  }
+  return most
+}
+
+fn count_node(clock: Clock) -> or SearchError
+  writes mind
+{
+  mind.nodes = mind.nodes + 1
+  if mind.nodes % 2048 == 0 && clock.millis() >= mind.stop_at { fail TimeUp }
+}
+
+fn answers(p: Place, number: U64, a: Ask, depth: Int in 0..=64) -> Bool {
+  if p.key != number || p.depth < depth || abs(p.score) > MATE - 200 { return false }
+  return match p.sure {
+    Exact   -> true
+    AtLeast -> p.score >= a.high
+    AtMost  -> p.score <= a.low
+  }
+}
+
+fn remember(number: U64)
+  writes mind
+{
+  if mind.path.len < 1100 { mind.path.push(number) else return }
+}
+
+fn forget()
+  writes mind
+{
+  let _ = mind.path.pop()
+}
+
+/// Whether the game was in this position before.
+fn was_here(number: U64) -> Bool
+  reads mind
+{
+  for x in mind.path {
+    if x == number { return true }
+  }
+  return false
+}
+
+/// The same position with the other side to move.
+fn passed(b: board.Board) -> board.Board {
+  var n = b
+  n.turn = 1 - b.turn
+  n.jumped = 64
+  return n
+}
+
+/// With one piece or none beside pawns and the king, to have to move can be what
+/// loses.
+fn has_pieces(b: board.Board) -> Bool {
+  let pieces = b.sides[b.turn] & (b.kinds[1] | b.kinds[2] | b.kinds[3] | b.kinds[4])
+  return (pieces & (pieces - min(pieces, 1))) != 0
+}
+
+fn is_taking(b: board.Board, m: board.Move) -> Bool {
+  return (attacks.bit(m.to) & b.sides[1 - b.turn]) != 0 || m.into == board.QUEEN
+}
+
+/// The kind of piece on the square a move goes to; a pawn when there is none.
+fn taken(b: board.Board, m: board.Move) -> Int in 0..=5 {
+  for kind in 1..6 {
+    if (b.kinds[kind] & attacks.bit(m.to)) != 0 { return kind }
+  }
+  return 0
+}
+
+fn place_in_history(b: board.Board, m: board.Move) -> Int in 0..=8191 {
+  return b.turn * 4096 + m.from * 64 + m.to
+}
+
+/// Notes a quiet move that was too good for the other side: it is tried early
+/// from now on.
+fn praise(b: board.Board, m: board.Move, depth: Int in 0..=64, ply: Int in 0..=79)
+  writes mind
+{
+  if mind.killers[ply * 2] != m {
+    mind.killers[ply * 2 + 1] = mind.killers[ply * 2]
+    mind.killers[ply * 2] = m
+  }
+  let at = place_in_history(b, m)
+  if mind.history[at] < 1_000_000 { mind.history[at] = mind.history[at] + depth * depth }
+}
+
+fn ordered(b: board.Board, first: board.Move?, ply: Int in 0..=80) -> List[board.Move, max 256]
+  reads mind, attacks.tables
+{
+  var all = board.moves(b, takes_only: false)
+  sort(all, b, first, ply)
+  return all
+}
+
+/// The most promising moves first: what was best before, what takes much with
+/// little, and what was good elsewhere.
+fn sort(all: inout List[board.Move, max 256], b: board.Board, first: board.Move?, ply: Int in 0..=80)
+  reads mind
+{
+  var marks: Array[U32, 256] = filled(0)
+  for i in 0..all.len {
+    let m = all[i]
+    var mark: U32 = 0
+    if is_taking(b, m) {
+      mark = 2_000_000 + WORTH[taken(b, m)] * 16 + WORTH[m.into] * 16 - WORTH[m.kind]
+    } else if ply < 80 && (mind.killers[ply * 2] == m || mind.killers[ply * 2 + 1] == m) {
+      mark = 1_500_000
+    } else {
+      mark = mind.history[place_in_history(b, m)] & 0xF_FFFF
+    }
+    if first is some(f) {
+      if f == m { mark = 4_000_000 }
+    }
+    // Put in its place among those before it.
+    var at: Int in 0..=255 = i
+    while at > 0 && marks[at - 1] < mark {
+      marks[at] = marks[at - 1]
+      all[at] = all[at - 1]
+      at = at - 1
+    }
+    marks[at] = mark
+    all[at] = m
+  }
+}
+
+/// What a position is worth for the side to move, without looking ahead.
+fn worth(b: board.Board) -> Int in -30000..=30000
+  reads mind
+{
+  var begin: Int in -200000..=200000 = 0
+  var end: Int in -200000..=200000 = 0
+  var phase: Int in 0..=256 = 0
+  for side in 0..2 {
+    let turn: Int in 0..=56 = if side == 0 { 0 } else { 56 }
+    let sign: Int in -1..=1 = if side == b.turn { 1 } else { -1 }
+    for kind in 0..6 {
+      var left: U64 = b.kinds[kind] & b.sides[side]
+      while left != 0 {
+        let square = min(bits.trailing_zeros(left), 63) ^ turn
+        left = left & (left - 1)
+        begin = clamp(begin + sign * mind.scores[kind * 64 + square], lo: -200000, hi: 200000)
+        end = clamp(end + sign * mind.scores[384 + kind * 64 + square], lo: -200000, hi: 200000)
+        phase = min(phase + PHASE[kind], 256)
+      }
+    }
+    if bits.ones_count(b.kinds[2] & b.sides[side]) > 1 {
+      begin = clamp(begin + sign * 28, lo: -200000, hi: 200000)
+      end = clamp(end + sign * 45, lo: -200000, hi: 200000)
+    }
+  }
+  let early = min(phase, 24)
+  // To be the one to move is worth a little.
+  return clamp((begin * early + end * (24 - early)) / 24 + 12, lo: -30000, hi: 30000)
+}

@@ -1,0 +1,56 @@
+test "a queue gives back first in, first out, across its wrap" {
+  var q: Queue[U16, max 3] = [1, 2]
+  q.push(3) else fail
+  q.push(4) else |e| {
+    expect e == Full
+  }
+  expect q.len == 3
+  let a = q.pop() else fail
+  expect a == 1
+  q.push(4) else fail
+  let b = q.pop() else fail
+  expect b == 2
+  q.push(5) else fail
+  let c = q.pop() else fail
+  let d = q.pop() else fail
+  let g = q.pop() else fail
+  expect c == 3
+  expect d == 4
+  expect g == 5
+  if q.pop() is some(_x) {
+    fail
+  }
+}
+
+test "a list pops last in, first out" {
+  var s: List[I32, max 2] = []
+  s.push(10) else fail
+  s.push(20) else fail
+  s.push(30) else |e| {
+    expect e == Full
+  }
+  let a = s.pop() else fail
+  let b = s.pop() else fail
+  expect a == 20
+  expect b == 10
+  if s.pop() is some(_x) {
+    fail
+  }
+}
+
+test "a queue is drained in order through inout" {
+  var q: Queue[U16, max 4] = [7, 8]
+  q.push(9) else fail
+  expect drain(q) == 24
+  expect q.len == 0
+}
+
+test "a smaller queue is accepted where a larger one is expected" {
+  var q: Queue[U16, max 2] = [5, 6]
+  let a = q.pop() else fail
+  q.push(7) else fail
+  let f = front(q) else fail
+  expect a == 5
+  expect f == 6
+  expect q.len == 2
+}

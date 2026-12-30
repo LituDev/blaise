@@ -1,0 +1,126 @@
+// A failure is looked at: the value given in its place depends on it.
+fn sum_or_odd(xs: Bytes[max 16]) -> Int in 0..=4080 {
+  let total = sum_even(xs) else |e| match e {
+    Empty  -> 0
+    Odd(b) -> b
+  }
+  return total
+}
+
+test "areas" {
+  expect area(Dot) == 0
+  expect area(Square(300)) == 90000
+  expect area(Rect(65535, 65535)) == 4294836225
+}
+
+test "sum of even bytes" {
+  let s = sum_even([2, 4, 250]) else fail
+  expect s == 256
+}
+
+test "an odd byte is reported with its value" {
+  let _s = sum_even([2, 7, 4]) else |e| {
+    expect e == Odd(7)
+    expect describe(e) == "Odd(7)"
+    return
+  }
+  fail
+}
+
+test "empty input fails" {
+  let _ = sum_even([]) else |e| {
+    expect e == Empty
+    return
+  }
+  fail
+}
+
+test "doubling fails rather than clamp" {
+  var xs: List[U16, max 8] = [1, 20000, 3]
+  double_all(xs) else fail
+  expect xs == [2, 40000, 6]
+  double_all(xs) else |e| {
+    expect e == OutOfRange
+    expect xs == [4, 40000, 6]
+    return
+  }
+  fail
+}
+
+test "grades" {
+  expect grade(100) == 4
+  expect grade(75) == 3
+  expect grade(74) == 2
+  expect grade(0) == 1
+}
+
+test "fixed-width arithmetic" {
+  let x: U8 = 250
+  let w: Wrap[U8] = x
+  expect w + 10 == 4
+  let n: U8 = narrow(x + 5) else fail
+  expect n == 255
+  let m: U8 = narrow(x + 6) else |e| {
+    expect e == OutOfRange
+    0
+  }
+  expect m == 0
+}
+
+test "optionals and short circuit" {
+  let xs: List[U16, max 8] = [5, 2000, 7]
+  let big = first_big(xs) else 0
+  expect big == 2000
+  let none_big = first_big([1, 2]) else 0
+  expect none_big == 0
+  expect xs.len == 0 || first_big(xs) == some(2000)
+}
+
+test "push past the capacity fails" {
+  var xs: List[U8, max 2] = []
+  xs.push(1) else fail
+  xs.push(2) else fail
+  xs.push(3) else |e| {
+    expect e == Full
+    return
+  }
+  fail
+}
+
+test "a loop variable keeps the value it was read with" {
+  var xs: List[Text[max 8], max 4] = ["a", "b"]
+  var seen: List[Text[max 8], max 4] = ["old"]
+  seen = []
+  expect seen.len == 0
+  for x in xs {
+    if xs.len > 0 { xs[0] = "z" }
+    seen.push(x) else fail
+  }
+  let first = seen.get(0) else fail
+  expect first == "a"
+  expect seen.len == 2
+}
+
+test "a failure is looked at or passed on" {
+  expect sum_or_odd([2, 4]) == 6
+  expect sum_or_odd([7]) == 7
+  expect sum_or_odd([]) == 0
+  let _ = first_big([1])
+  var xs: List[U8, max 1] = [1]
+  xs.push(2) else |e| {
+    expect e == Full
+    expect xs.len == 1
+    return
+  }
+  fail
+}
+
+test "describe renders integers and booleans" {
+  let n: I64 = -9223372036854775808
+  expect describe(n) == "-9223372036854775808"
+  let u: U64 = 18446744073709551615
+  expect describe(u) == "18446744073709551615"
+  let z: U8 = 0
+  expect describe(z) == "0"
+  expect describe(z == 0) == "true"
+}

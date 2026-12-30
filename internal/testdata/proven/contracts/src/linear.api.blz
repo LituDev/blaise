@@ -1,0 +1,24 @@
+fn clamp_to(x: I32, lo: I32, hi: I32) -> I32
+  requires lo <= hi
+  ensures lo <= result && result <= hi
+
+fn abs_diff(a: U32, b: U32) -> U32
+  ensures (a >= b && result == a - b) || (a < b && result == b - a)
+
+fn max_of(a: I64, b: I64) -> I64
+  ensures result >= a && result >= b && (result == a || result == b)
+
+fn skip_header(buf: Bytes[max 1500], at: Int in 0..=1500) -> Int in 0..=1500 or ParseError
+  requires at <= buf.len
+  ensures at + 4 <= result && result <= buf.len
+
+fn bump(c: inout Int in 0..=100)
+  requires c < 100
+  ensures c == old(c) + 1
+
+fn widen(s: Span, by: Int in 0..=10) -> Span
+  requires s.lo <= s.hi && s.hi <= 990
+  ensures result.lo <= result.hi
+
+fn sign(x: I32) -> Int in -1..=1
+  ensures (x < 0 && result == -1) || (x == 0 && result == 0) || (x > 0 && result == 1)

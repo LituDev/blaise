@@ -1,0 +1,32 @@
+// AES (FIPS 197) with keys of 128, 192 or 256 bits, in the CBC and CTR modes.
+// These only hide what they hold: use std.crypto.gcm, which also finds a
+// change, unless an old format asks for one. `encrypt` and `ctr` use the
+// processor's own instructions where it has them, as nearly all do. Without them,
+// and in the others always, bytes are looked up in a table, so how long it takes
+// may depend on the key: not for a machine shared with someone who can time it.
+
+/// A key made ready: the words of its round keys.
+type Key {
+  words:  Array[U32, 60]
+  rounds: Int in 10..=14
+}
+
+error AesError { BadLength }
+
+/// BadLength unless `key` has 16, 24 or 32 bytes.
+fn new(key: View[U8]) -> Key or AesError
+
+fn encrypt(key: Key, block: Array[U8, 16]) -> Array[U8, 16]
+
+fn decrypt(key: Key, block: Array[U8, 16]) -> Array[U8, 16]
+
+/// Encrypts `buf` in place, each block mixed with the one before and the
+/// first with `iv`, which becomes the last block, ready for the next call.
+/// BadLength when `buf` is not whole blocks.
+fn cbc_encrypt(key: Key, iv: inout Array[U8, 16], buf: inout View[U8]) -> or AesError
+
+fn cbc_decrypt(key: Key, iv: inout Array[U8, 16], buf: inout View[U8]) -> or AesError
+
+/// Encrypts or decrypts `buf` in place, of any length, with the blocks that
+/// counting up from `counter` gives. A block is not split between calls.
+fn ctr(key: Key, counter: inout Array[U8, 16], buf: inout View[U8])

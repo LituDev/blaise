@@ -1,0 +1,5 @@
+/// Waits with no deadline, and other faults in the use of sockets.
+fn bare(net: Net, l: Listener) -> or NetError
+fn starts(net: Net, l: Listener) -> or TaskError
+fn picks(c: Conn, l: Listener, jobs: Chan[U8, max 1], n: U8)
+fn labels(net: Net, l: Listener, ms: U32) -> or NetError

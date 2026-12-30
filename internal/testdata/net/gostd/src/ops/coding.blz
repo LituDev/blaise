@@ -1,0 +1,85 @@
+use std.encoding.ascii85
+use std.encoding.base32
+use std.encoding.base64
+use std.encoding.binary
+use std.encoding.csv
+use std.encoding.hex
+use std.encoding.pem
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "hex" {
+    hex.encode(a, out) else fail Refused
+  } else if op == "unhex" {
+    hex.decode(a, out) else fail Refused
+  } else if op == "dump" {
+    hex.dump(a, out) else fail Refused
+  } else if op == "base32" {
+    base32.encode(a, alphabet: alphabet32(b), out) else fail Refused
+  } else if op == "unbase32" {
+    base32.decode(a, alphabet: alphabet32(b), out) else fail Refused
+  } else if op == "base64" {
+    base64.encode_as(alphabet64(b), xs: a, out) else fail Refused
+  } else if op == "unbase64" {
+    base64.decode_as(alphabet64(b), xs: a, out) else fail Refused
+  } else if op == "ascii85" {
+    ascii85.encode(a, out) else fail Refused
+  } else if op == "unascii85" {
+    ascii85.decode(a, out) else fail Refused
+  } else if op == "varints" {
+    varints(a, out)?
+  } else if op == "csv" {
+    table_of(a, out) else fail Refused
+  } else if op == "uncsv" {
+    csv.write(a, comma: 0x2C, out) else fail Refused
+  } else if op == "pem" {
+    pem.encode(b, bytes: a, out) else fail Refused
+  } else if op == "unpem" {
+    blocks(a, out)?
+  } else {
+    fail Unknown
+  }
+}
+
+fn alphabet32(b: View[U8]) -> base32.Alphabet {
+  return if b == "h" { Hex } else { Std }
+}
+
+fn alphabet64(b: View[U8]) -> base64.Alphabet {
+  return if b == "u" { Url } else if b == "r" { RawStd } else if b == "v" { RawUrl } else { Std }
+}
+
+fn varints(a: View[U8], out: inout Bytes) -> or Bad {
+  var at: Int in 0..=2147483647 = 0
+  while at < a.len {
+    var again = at
+    let u = binary.uvarint(a, at) else fail Refused
+    let i = binary.varint(a, at: again) else fail Refused
+    binary.append_uvarint(u, out) else fail Refused
+    binary.append_varint(i, out) else fail Refused
+    out.append(describe(u)) else fail Refused
+    out.append(describe(i)) else fail Refused
+  }
+}
+
+/// The fields, each after a mark that says whether it is the last of a line.
+fn table_of(a: View[U8], out: inout Bytes) -> or csv.CsvError {
+  var r = csv.new()
+  var f: Bytes = []
+  while true {
+    let n = csv.next(r, xs: a, comma: 0x2C, field: f)?
+    if n == End { return }
+    out.append(f) else fail NoMemory
+    out.push(if n == More { 1 } else { 2 }) else fail NoMemory
+  }
+}
+
+fn blocks(a: View[U8], out: inout Bytes) -> or Bad {
+  var at: Int in 0..=2147483647 = 0
+  while true {
+    let b = pem.decode(a, at, out) else |e| {
+      if e == End { return }
+      fail Refused
+    }
+    out.append(a[b.label_at..b.label_at + b.label_len]) else fail Refused
+  }
+}

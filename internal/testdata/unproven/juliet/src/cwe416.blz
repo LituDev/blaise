@@ -1,0 +1,113 @@
+table m416_char: M416Char[max 4] {
+  v: U8
+}
+
+table m416_int: M416Int[max 4] {
+  v: I32
+}
+
+table m416_int64_t: M416Int64T[max 4] {
+  v: I64
+}
+
+table m416_struct: M416Struct[max 4] {
+  int_one: I32
+  int_two: I32
+}
+
+table m416_array_char: M416ArrayChar[max 4] {
+  v: Bytes[max 100]
+}
+
+table m416_array_struct: M416ArrayStruct[max 4] {
+  ones: List[I32, max 10]
+  twos: List[I32, max 10]
+}
+
+table reversed: Reversed[max 4] {
+  text: Text[max 16]
+}
+
+// Juliet: CWE416_Use_After_Free__malloc_free_char_01.c
+fn cwe416_malloc_free_char_01_bad() -> U8
+  writes m416_char
+{
+  if m416_char.len >= 4 { return 0 }
+  let data = m416_char.insert(M416Char { v: 65 }) else return 0
+  m416_char.drop(data)
+  // FLAW: used after it was freed
+  return m416_char.at(data).v
+}
+
+// Juliet: CWE416_Use_After_Free__malloc_free_int_01.c
+fn cwe416_malloc_free_int_01_bad() -> I32
+  writes m416_int
+{
+  if m416_int.len >= 4 { return 0 }
+  let data = m416_int.insert(M416Int { v: 5 }) else return 0
+  m416_int.drop(data)
+  // FLAW: used after it was freed
+  return m416_int.at(data).v
+}
+
+// Juliet: CWE416_Use_After_Free__malloc_free_int64_t_01.c
+fn cwe416_malloc_free_int64_t_01_bad() -> I64
+  writes m416_int64_t
+{
+  if m416_int64_t.len >= 4 { return 0 }
+  let data = m416_int64_t.insert(M416Int64T { v: 5 }) else return 0
+  m416_int64_t.drop(data)
+  // FLAW: used after it was freed
+  return m416_int64_t.at(data).v
+}
+
+// Juliet: CWE416_Use_After_Free__malloc_free_struct_01.c
+fn cwe416_malloc_free_struct_01_bad() -> I32
+  writes m416_struct
+{
+  if m416_struct.len >= 4 { return 0 }
+  let data = m416_struct.insert(M416Struct { int_one: 1, int_two: 2 }) else return 0
+  m416_struct.drop(data)
+  // FLAW: used after it was freed
+  return m416_struct.at(data).int_one
+}
+
+// Juliet: CWE416_Use_After_Free__new_delete_array_char_01.cpp
+fn cwe416_new_delete_array_char_01_bad() -> Int in 0..=100
+  writes m416_array_char
+{
+  if m416_array_char.len >= 4 { return 0 }
+  let data = m416_array_char.insert(M416ArrayChar { v: [65, 65] }) else return 0
+  m416_array_char.drop(data)
+  // FLAW: used after it was freed
+  return m416_array_char.at(data).v.len
+}
+
+// Juliet: CWE416_Use_After_Free__new_delete_array_struct_01.cpp
+fn cwe416_new_delete_array_struct_01_bad() -> Int in 0..=10
+  writes m416_array_struct
+{
+  if m416_array_struct.len >= 4 { return 0 }
+  let data = m416_array_struct.insert(M416ArrayStruct { ones: [1], twos: [2] }) else return 0
+  m416_array_struct.drop(data)
+  // FLAW: used after it was freed
+  return m416_array_struct.at(data).ones.len
+}
+
+// Juliet: CWE416_Use_After_Free__return_freed_ptr_01.c
+fn cwe416_return_freed_ptr_01_bad() -> Int in 0..=16
+  writes reversed
+{
+  let id = cwe416_return_freed_ptr_01_helper_bad() else return 0
+  // FLAW: the helper freed what it returned
+  return reversed.at(id).text.len
+}
+
+fn cwe416_return_freed_ptr_01_helper_bad() -> ReversedId?
+  writes reversed
+{
+  if reversed.len >= 4 { return none }
+  let id = reversed.insert(Reversed { text: "kniSdaB" }) else return none
+  reversed.drop(id)
+  return some(id)
+}

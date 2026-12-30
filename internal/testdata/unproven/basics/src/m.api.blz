@@ -1,0 +1,11 @@
+enum Color { Red, Green, Blue }
+
+error ParseError { Short, Bad }
+
+fn f(buf: Bytes[max 64], at: Int in 0..=64) -> U8 or ParseError
+
+fn g(x: U8, y: U8) -> U8
+
+fn h(c: Color) -> U8
+
+fn u(buf: Bytes[max 64]) -> U8

@@ -1,0 +1,16 @@
+# name                 ttl   type   data
+example.test           3600  SOA    ns1.example.test admin.example.test 2026122801 7200 900 1209600 300
+example.test           3600  NS     ns1.example.test
+example.test           3600  NS     ns2.example.test
+example.test           300   A      192.0.2.10
+example.test           300   A      192.0.2.11
+example.test           300   AAAA   2001:db8::10
+example.test           3600  MX     10 mail.example.test
+example.test           3600  TXT    v=spf1 mx -all
+ns1.example.test       3600  A      192.0.2.1
+ns2.example.test       3600  A      192.0.2.2
+mail.example.test      300   A      192.0.2.25
+www.example.test       300   CNAME  example.test
+shop.example.test      300   CNAME  www.example.test
+out.example.test       300   CNAME  elsewhere.invalid
+*.apps.example.test    60    A      192.0.2.80

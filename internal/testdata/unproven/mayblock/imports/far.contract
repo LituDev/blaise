@@ -1,0 +1,10 @@
+import process "cstdlib" {
+  error Failed { Lost }
+
+  fn asks(n: U16) -> U32 or Failed
+    = "$n * 2"
+    traps -> Failed.Lost
+    timeout 10 ms -> Failed.Lost
+    nothrow
+    never blocks
+}

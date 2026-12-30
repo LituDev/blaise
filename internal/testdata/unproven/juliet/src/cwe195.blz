@@ -1,0 +1,58 @@
+use input
+
+// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__fgets_memcpy_01.c
+fn cwe195_fgets_memcpy_01_bad(line: Text[max 14]) -> Int in 0..=100 {
+  let data = input.atoi(line)
+  let source: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  if data < 100 {
+    // FLAW: a negative count is taken as a size
+    dest.append(source[0..data]) else return 0
+  }
+  return dest.len
+}
+
+// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__fscanf_malloc_01.c
+fn cwe195_fscanf_malloc_01_bad(data: I32) -> U32 {
+  if data < 100 {
+    // FLAW: a negative count is taken as a size
+    let size: U32 = data
+    return size
+  }
+  return 0
+}
+
+// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__negative_strncpy_01.c
+fn cwe195_negative_strncpy_01_bad() -> Int in 0..=100 {
+  let data: I32 = -1
+  let source: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  if data < 100 {
+    // FLAW: a negative count is taken as a size
+    dest.append(source[0..data]) else return 0
+  }
+  return dest.len
+}
+
+// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__rand_memcpy_01.c
+fn cwe195_rand_memcpy_01_bad(seed: U32) -> Int in 0..=100 {
+  let data = input.rand_i32(seed)
+  let source: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  if data < 100 {
+    // FLAW: a negative count is taken as a size
+    dest.append(source[0..data]) else return 0
+  }
+  return dest.len
+}
+
+// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__connect_socket_malloc_01.c
+fn cwe195_connect_socket_malloc_01_bad(packet: Bytes[max 14]) -> U32 {
+  let data = input.atoi_bytes(packet)
+  if data < 100 {
+    // FLAW: a negative count is taken as a size
+    let size: U32 = data
+    return size
+  }
+  return 0
+}

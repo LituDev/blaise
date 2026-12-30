@@ -1,0 +1,10 @@
+use config
+
+fn main(sys: System) -> Exit {
+  let cfg = config.load(sys.env) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  sys.stdout.write_line(cfg.api_url)
+  return Exit.Success
+}

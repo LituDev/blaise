@@ -1,0 +1,23 @@
+// Integers in few bytes, as protocol buffers and Go write them: seven bits in
+// each byte, the lowest first. `read_be`, `write_le` and the like, which need
+// no `use`, are for integers of a fixed size.
+
+error VarintError { Short, TooBig }
+
+fn append_uvarint(x: U64, out: inout Bytes) -> or NoMemory
+
+/// The one at `at`, which moves past it. Short when `xs` ends in it.
+fn uvarint(xs: View[U8], at: inout Int in 0..=2147483647) -> U64 or VarintError
+
+/// The same for a number with a sign: small ones of either sign are short.
+fn append_varint(x: I64, out: inout Bytes) -> or NoMemory
+
+fn varint(xs: View[U8], at: inout Int in 0..=2147483647) -> I64 or VarintError
+
+example "300 is two bytes" {
+  var out: Bytes = []
+  append_uvarint(300, out) else fail
+  var at: Int in 0..=2147483647 = 0
+  let back = uvarint(out, at) else fail
+  expect out.len == 2 && back == 300 && at == 2
+}

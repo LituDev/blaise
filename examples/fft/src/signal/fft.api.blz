@@ -1,0 +1,37 @@
+// The fast Fourier transform of any length up to 4096, as KISS FFT
+// (mborgerding/kissfft) does it: radix 4, 2, 3 and 5 steps, and a slow one
+// for any other factor.
+
+const SIZE_MAX: Int in 4096..=4096 = 4096
+
+type Complex {
+  re: F32
+  im: F32
+}
+
+/// One pass over the data: `radix` transforms of `m` points become one. Its
+/// factors start at `at` in the plan's table, `m` for each point but the first.
+type Pass {
+  radix: Int in 2..=4096
+  m:     Int in 1..=4096
+  at:    Int in 0..=16384
+}
+
+/// What a length needs worked out once: the passes, the order in which the
+/// input is read, and the table of roots of one, `n` of them and then those of
+/// each pass.
+type Plan {
+  n:       Int in 1..=4096
+  inverse: Bool
+  passes:  List[Pass, max 12]
+  order:   List[Int in 0..=4095, max 4096]
+  roots:   List[Complex, max 16384]
+}
+
+error FftError { BadLength }
+
+/// Prepares transforms of `n` points; an inverse one is not divided by `n`.
+fn prepare(n: Int in 1..=4096, inverse: Bool, plan: set Plan) -> or FftError
+
+/// Transforms `input`, which must have the plan's length, into `out`.
+fn transform(plan: Plan, input: List[Complex, max 4096], out: inout List[Complex, max 4096]) -> or FftError

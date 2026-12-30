@@ -1,0 +1,55 @@
+use std.crypto.aes
+use std.crypto.gcm
+use std.crypto.sha256
+
+// Seals 700 messages with keys, nonces and lengths of every kind, and prints the
+// hash of what came out. internal/emit/seals_test.go knows it from Go.
+
+error Bad { Bad }
+
+fn main(sys: System) -> Exit {
+  run(sys.stdout) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(out: Out) -> or Bad {
+  var d = sha256.new()
+  var plain: Bytes = []
+  for i in 0..700 {
+    var raw: Array[U8, 32] = filled(3)
+    raw[i % 32] = i & 255
+    let size: Int in 16..=32 = if i % 3 == 0 { 16 } else if i % 3 == 1 { 24 } else { 32 }
+    let key = aes.new(raw[0..size]) else fail Bad
+    var nonce: Array[U8, 12] = filled(9)
+    nonce[i % 12] = i & 255
+    var sealed: Bytes = []
+    let also = raw[0..i % 33]
+    gcm.seal(key, nonce, plain, also, out: sealed) else fail Bad
+    sha256.write(d, xs: sealed)
+    var again: Bytes = []
+    gcm.open(key, nonce, sealed, also, out: again) else fail Bad
+    if again != plain { fail Bad }
+    var counter: Array[U8, 16] = filled(255)
+    counter[15] = 250
+    aes.ctr(key, counter, buf: again)
+    sha256.write(d, xs: again)
+    sha256.write(d, xs: counter)
+    plain.push((i * 7) & 255) else fail Bad
+  }
+  out.write_line(hex_of(sha256.sum(d)))
+}
+
+fn hex_of(h: Array[U8, 32]) -> Text[max 64] {
+  let digits: Text[max 16] = "0123456789abcdef"
+  var t: Bytes[max 64] = []
+  for x in h {
+    if t.len <= 62 {
+      t.push(digits[x >> 4]) else return ""
+      t.push(digits[x & 15]) else return ""
+    }
+  }
+  return utf8(t) else ""
+}

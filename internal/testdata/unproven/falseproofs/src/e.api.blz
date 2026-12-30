@@ -1,0 +1,66 @@
+type Point {
+  a: U64
+  b: U64
+  c: U64
+}
+
+type Outer {
+  a:  U64
+  of: Point
+}
+
+table items: Item[max 4] {
+  n: U32
+}
+
+fn counted(xs: Array[U8, 4]) -> U8
+
+fn upto(b: I64, xs: Array[U8, 4]) -> U8
+
+fn sliced(xs: Array[U8, 40], ys: Array[U8, 4]) -> U8
+
+fn chosen(a: U64, b: U64, ys: Array[U8, 1]) -> U8
+
+fn received(net: Net, c: Conn, xs: Array[U8, 1]) -> U8 or NetError
+  writes seen
+
+fn tested(ys: Array[U8, 2]) -> U8
+
+fn after(ys: Array[U8, 1]) -> U8
+
+fn named(ys: Array[U8, 1]) -> U8
+
+fn half(c: Bool, xs: Array[U8, 4]) -> U8
+
+fn joined(c: Bool) -> U8 or TaskError
+
+fn timed(ys: Array[U8, 1]) -> U8
+
+fn cut(j: U8) -> U8
+
+fn back(j: U8) -> U8 or Full
+
+fn word(j: U8, v: U16) -> U8
+
+fn nested(j: U8) -> U8
+
+fn deeper(j: U8) -> U8
+
+fn literal() -> U8
+
+fn inner() -> U8
+
+fn arms(n: U8, xs: Array[U8, 4]) -> U8
+
+fn value(n: U8, xs: Array[U8, 4]) -> U8
+
+fn rows(ys: Array[U8, 1]) -> U8 or Full
+  writes items
+
+fn broken(c: Bool) -> U64 or NoMemory
+
+fn again(c: Bool) -> U64 or NoMemory
+
+fn walked() -> U64 or NoMemory
+
+fn namesake(xs: Array[U8, 4]) -> U8

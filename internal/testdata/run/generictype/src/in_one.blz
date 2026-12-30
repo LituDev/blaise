@@ -1,0 +1,7 @@
+use pair
+use one.shop
+
+fn one_swapped() -> U8 {
+  let p: pair.Pair[shop.Item, Bool] = pair.Pair { first: shop.item(), second: true }
+  return pair.swap(p).second.n
+}

@@ -1,0 +1,201 @@
+use std.bytes
+
+const DAY: Int in 0..=86400 = 86400
+
+/// J and a day that never is 29 February; a day; or M, the month, which week,
+/// and the day of it.
+enum Kind { Julian, Day, Week }
+
+type Change {
+  kind:  Kind
+  day:   Int in 0..=365
+  week:  Int in 1..=5
+  month: Int in 1..=12
+  /// Seconds into that day.
+  time: Int in -694800..=694800
+}
+
+/// One of the two names, and what holds with it.
+type Half {
+  name:   bytes.Span
+  offset: Int in -694800..=694800
+  summer: Bool
+}
+
+fn find(rule: View[U8], at: Int in -62135596800..=253402300799) -> Rule? {
+  var i: Int in 0..=2147483647 = 0
+  let name = name_at(rule, i) else return none
+  let west = offset_at(rule, i) else return none
+  if west > 604800 { return none }
+  let plain = Half { name, offset: -west, summer: false }
+  if i >= rule.len || rule[i] == 0x2C { return made(plain, from: ALWAYS, until: 9223372036854775807) }
+  let other = name_at(rule, i) else return none
+  var ahead: Int in -694800..=694800 = min(plain.offset + 3600, 694800)
+  if i < rule.len && rule[i] != 0x2C && rule[i] != 0x3B { ahead = -(offset_at(rule, i) else return none) }
+  let light = Half { name: other, offset: ahead, summer: true }
+  // tzcode's own rule for when none is given.
+  var start = Change { kind: Week, day: 0, week: 2, month: 3, time: 7200 }
+  var end = Change { kind: Week, day: 0, week: 1, month: 11, time: 7200 }
+  if i < rule.len {
+    if rule[i] != 0x2C && rule[i] != 0x3B { return none }
+    i = i + 1
+    start = change_at(rule, i) else return none
+    if i >= rule.len || rule[i] != 0x2C { return none }
+    i = i + 1
+    end = change_at(rule, i) else return none
+    if i < rule.len { return none }
+  }
+  return choose(plain, light, start, end, at)
+}
+
+fn choose(plain: Half, light: Half, start: Change, end: Change, at: Int in -62135596800..=253402300799) -> Rule? {
+  let year = year_of(at)
+  let first = days_before(year) * DAY
+  let to_light = first + seconds(year, c: start) - plain.offset
+  let to_plain = first + seconds(year, c: end) - light.offset
+  let next = days_before(year + 1) * DAY
+  if to_light <= to_plain {
+    if at < to_light { return made(plain, from: first, until: to_light) }
+    if at < to_plain { return made(light, from: to_light, until: to_plain) }
+    return made(plain, from: to_plain, until: next)
+  }
+  // South of the equator the year starts and ends in summer.
+  if at < to_plain { return made(light, from: first, until: to_plain) }
+  if at < to_light { return made(plain, from: to_plain, until: to_light) }
+  return made(light, from: to_light, until: next)
+}
+
+fn made(h: Half, from: I64, until: I64) -> Rule? {
+  if h.offset < -604800 { return none }
+  return some(Rule { name: h.name, offset: h.offset, summer: h.summer, from, until })
+}
+
+fn leap(year: Int in 0..=10000) -> Bool {
+  return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+/// Days from the start of 1970 to that of a year.
+fn days_before(year: Int in 0..=10000) -> Int in -719528..=2932897 {
+  let y = max(year - 1, 0)
+  let days = y * 365 + y / 4 - y / 100 + y / 400
+  return clamp(days - 719162, lo: -719528, hi: 2932897)
+}
+
+fn year_of(at: Int in -62135596800..=253402300799) -> Int in 1..=9999 {
+  let day = (at + 62135596800) / DAY
+  // At most one off, as leap days are spread nearly evenly.
+  var year: Int in 1..=9999 = clamp(day * 400 / 146097 + 1, lo: 1, hi: 9999)
+  if year < 9999 && days_before(year + 1) * DAY <= at { year = year + 1 }
+  if year > 1 && days_before(year) * DAY > at { year = year - 1 }
+  return year
+}
+
+/// When a change is, in seconds from the start of the year.
+fn seconds(year: Int in 1..=9999, c: Change) -> Int in -694800..=33000000 {
+  let day = match c.kind {
+    Julian -> max(c.day - 1, 0) + (if leap(year) && c.day >= 60 { 1 } else { 0 })
+    Day    -> c.day
+    Week   -> of_week(year, c)
+  }
+  return clamp(day * DAY + c.time, lo: -694800, hi: 33000000)
+}
+
+/// The day of the year that is, say, the last Sunday of March.
+fn of_week(year: Int in 1..=9999, c: Change) -> Int in 0..=366 {
+  let before: Array[Int in 0..=365, 13] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365]
+  let extra = if leap(year) && c.month > 2 { 1 } else { 0 }
+  let first = before[c.month - 1] + extra
+  let long = max(before[c.month] - before[c.month - 1], 28) + (if leap(year) && c.month == 2 { 1 } else { 0 })
+  // 1 January 1970 was a Thursday.
+  let weekday = (days_before(year) + first + 4 + 7000000) % 7
+  var day: Int in 0..=40 = (c.day % 7 + 7 - weekday) % 7
+  for _i in 1..c.week {
+    if day + 7 < long { day = min(day + 7, 40) }
+  }
+  return min(first + day, 366)
+}
+
+fn name_at(xs: View[U8], i: inout Int in 0..=2147483647) -> bytes.Span? {
+  let from = i
+  if i < xs.len && xs[i] == 0x3C {
+    let end = bytes.index_byte(xs[i..], b: 0x3E) else return none
+    if end == 0 { return none }
+    i = narrow(from + end + 1) else return none
+    return some(bytes.Span { at: from + 1, len: end - 1 })
+  }
+  while i < xs.len && !(xs[i] >= 0x30 && xs[i] <= 0x39) && xs[i] != 0x2C && xs[i] != 0x2D && xs[i] != 0x2B {
+    i = narrow(i + 1) else return none
+  }
+  if i < from + 3 { return none }
+  return some(bytes.Span { at: from, len: i - from })
+}
+
+/// Hours, and minutes and seconds if there are any, in seconds.
+fn offset_at(xs: View[U8], i: inout Int in 0..=2147483647) -> Int in -608399..=608399? {
+  var minus = false
+  if i < xs.len && (xs[i] == 0x2B || xs[i] == 0x2D) {
+    minus = xs[i] == 0x2D
+    i = narrow(i + 1) else return none
+  }
+  let hours = number_at(xs, i, most: 168) else return none
+  var all: Int in 0..=608399 = min(hours, 168) * 3600
+  let units: Array[Int in 1..=60, 2] = [60, 1]
+  for unit in units {
+    if i < xs.len && xs[i] == 0x3A {
+      i = narrow(i + 1) else return none
+      let n = number_at(xs, i, most: 59) else return none
+      all = min(all + n * unit, 608399)
+    } else {
+      break
+    }
+  }
+  return some(if minus { -all } else { all })
+}
+
+fn change_at(xs: View[U8], i: inout Int in 0..=2147483647) -> Change? {
+  if i >= xs.len { return none }
+  var c = Change { kind: Day, day: 0, week: 1, month: 1, time: 7200 }
+  if xs[i] == 0x4A {
+    i = narrow(i + 1) else return none
+    c.kind = Julian
+    c.day = number_at(xs, i, most: 365) else return none
+    if c.day == 0 { return none }
+  } else if xs[i] == 0x4D {
+    i = narrow(i + 1) else return none
+    c.kind = Week
+    let month = number_at(xs, i, most: 12) else return none
+    if month == 0 || month > 12 { return none }
+    c.month = month
+    if !dot(xs, i) { return none }
+    let week = number_at(xs, i, most: 5) else return none
+    if week == 0 || week > 5 { return none }
+    c.week = week
+    if !dot(xs, i) { return none }
+    c.day = number_at(xs, i, most: 6) else return none
+  } else {
+    c.day = number_at(xs, i, most: 365) else return none
+  }
+  if i < xs.len && xs[i] == 0x2F {
+    i = narrow(i + 1) else return none
+    c.time = offset_at(xs, i) else return none
+  }
+  return some(c)
+}
+
+fn dot(xs: View[U8], i: inout Int in 0..=2147483647) -> Bool {
+  if i >= xs.len || xs[i] != 0x2E || i == 2147483647 { return false }
+  i = i + 1
+  return true
+}
+
+fn number_at(xs: View[U8], i: inout Int in 0..=2147483647, most: Int in 0..=365) -> Int in 0..=365? {
+  var n: Int in 0..=365 = 0
+  let from = i
+  while i < xs.len && xs[i] >= 0x30 && xs[i] <= 0x39 {
+    let more = n * 10 + (xs[i] - 0x30)
+    if more > most { return none }
+    n = more
+    i = narrow(i + 1) else return none
+  }
+  return if i > from { some(n) } else { none }
+}

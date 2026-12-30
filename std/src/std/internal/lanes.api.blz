@@ -1,0 +1,35 @@
+// std.internal.lanes: a block of deflate read in four places at once, by one thread.
+// A Huffman stream read from anywhere falls into step with the right reading
+// after a few symbols, so four readings go on side by side, and what the
+// processor would wait for in one it does in another. None of it branches on
+// what it reads: symbols become tokens, and those then bytes.
+//
+// std.compress.flate uses it for blocks of literals and short copies. It never fails:
+// where it cannot go on it stops, before the symbol that std.compress.flate then
+// reads by itself.
+
+use std.internal.huffman
+
+/// How long the list for the tables and the one for the tokens have to be.
+const TABLE: Int in 8192..=8192 = 8192
+const TOKENS: Int in 16384..=16384 = 16384
+
+/// The input a call wants before it, in bytes: less is not worth it.
+const LEAST: Int in 64..=64 = 64
+
+/// Where the output of a stream begins, where it has to stop, and where it
+/// got. The list is longer meanwhile, with zeros.
+type Place {
+  base: Int in 0..=2147483647
+  stop: Int in 0..=4294967294
+  to:   Int in 0..=2147483647
+}
+
+/// Fills the tables for the codes of a block. False when they are of a kind
+/// that these tables do not have.
+fn build(t: inout View[U64], lit: huffman.Codes, far: huffman.Codes) -> Bool
+  requires t.len == TABLE
+
+/// Unpacks from the bit `at` on, and says at which bit it stopped.
+fn unpack(xs: View[U8], at: Int in 0..=17179869183, t: View[U64], tokens: inout View[U32], o: inout Place, out: inout Bytes) -> Int in 0..=17179869183
+  requires t.len == TABLE && tokens.len == TOKENS

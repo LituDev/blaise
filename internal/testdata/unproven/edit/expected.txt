@@ -1,0 +1,19 @@
+src/edit.blz:2:6: C008 xs is a View: its elements can be changed, its length cannot
+src/edit.blz:3:6: C008 xs is a View: its elements can be changed, its length cannot
+src/edit.blz:4:6: C008 xs is a View: its elements can be changed, its length cannot
+src/edit.blz:5:3: C008 xs is a View: its elements can be changed, one at a time, and not what it is of
+src/edit.blz:6:3: C008 ys is a parameter; declare it inout to modify it
+src/edit.blz:7:7: C030 value kept is never used (expected _kept if it is not used on purpose)
+src/edit.blz:7:14: C022 xs is not this function's to give away, and a growable list is never copied without being asked; take it as sink, or append it to a new list
+src/edit.blz:8:12: C002 the loop over xs changes it, and a growable list is not copied; count over 0..xs.len, or change it after
+src/edit.blz:15:8: C008 ys is a parameter; declare it inout to modify it
+src/edit.blz:16:8: C008 fixed is declared with let
+src/edit.blz:17:8: C002 an inout View[U8] changes a list or an array of U8 where it is, found Array[U16, 2]
+src/edit.blz:18:8: C002 an inout View[U8] changes a list or an array of U8 where it is, found Text[max 4]
+src/edit.blz:19:8: C008 this cannot be assigned
+src/edit.blz:20:8: V002 slice bounds of xs are not proven within 0..=xs.len (expected 0 <= start <= end <= xs.len)
+src/edit.blz:21:14: C003 xs is passed twice; arguments may not overlap when one is inout
+src/edit.blz:22:36: C003 xs is passed twice; arguments may not overlap when one is inout
+src/edit.blz:31:16: V002 index xs[1] is not proven below four.len (expected 0 <= xs[1] < four.len)
+src/edit.blz:35:23: V002 index xs[1] is not proven below four.len (expected 0 <= xs[1] < four.len)
+src/edit.blz:45:15: V002 index xs[1] is not proven below four.len (expected 0 <= xs[1] < four.len)

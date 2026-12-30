@@ -1,0 +1,142 @@
+// HTTPS on sockets that wait themselves (spec 12.1): a light task serves, and main is
+// its first client. Then the server goes on for others until one asks for /stop.
+// `withintls CHAIN KEY ROOTS`.
+use std.crypto.tls
+use std.net.http
+use std.os
+
+error Stop { File(os.OsError), Socket(NetError), Secure(tls.TlsError), Http(http.HttpError), Tasks(TaskError), Memory, Usage, Wrong(U8) }
+
+fn main(sys: System) -> Exit {
+  let failed = run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  sys.stdout.write("connections that failed: ")
+  sys.stdout.write_line(describe(failed))
+  return Exit.Success
+}
+
+/// Gives how many connections failed.
+fn run(sys: System) -> Int in 0..=1000 or Stop {
+  var chain: Bytes = []
+  slurp(sys, at: 0, out: chain)?
+  var key: Bytes = []
+  slurp(sys, at: 1, out: key)?
+  var roots: Bytes = []
+  slurp(sys, at: 2, out: roots)?
+  let l = sys.net.listen(0, address: "127.0.0.1") else |e| fail Socket(e)
+  tls.serve(sys.net, listener: l, chain, key) else |e| fail Secure(e)
+  let port = sys.net.port(l) else |e| fail Socket(e)
+  let failed: Chan[Int in 0..=1000, max 1] = chan() else |e| fail Tasks(e)
+  let server = go light serve(sys.net, l, failed) else |e| fail Tasks(e)
+  first(sys.net, port, roots) else |e| {
+    server.join(within: 30000) else |f| fail Tasks(f)
+    fail e
+  }
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(port))
+  server.join(within: 60000) else |e| fail Tasks(e)
+  sys.net.close(l) else |e| fail Socket(e)
+  return failed.take() else fail Wrong(6)
+}
+
+/// Reads the file that argument `at` names.
+fn slurp(sys: System, at: Int in 0..=9, out: inout Bytes) -> or Stop {
+  var name: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at, into: name) else fail Usage
+  let path = utf8(name) else fail Usage
+  var f = os.open(sys.fs, path) else |e| fail File(e)
+  var piece: Bytes[max 65536] = []
+  while true {
+    let _ = os.read(f, into: piece) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    out.append(piece) else fail Memory
+  }
+}
+
+/// One connection after the other, a request on each, until one asks for /stop. Closes
+/// `failed` when none comes.
+fn serve(net: Net, l: Listener, failed: Chan[Int in 0..=1000, max 1]) {
+  var n: Int in 0..=1000 = 0
+  while true {
+    let c = net.accept(l, within: 20000) else {
+      failed.close()
+      return
+    }
+    let more = answer(net, c) else {
+      n = min(n + 1, 1000)
+      net.drop(c)
+      continue
+    }
+    net.drop(c)
+    if !more { break }
+  }
+  failed.send(n, within: 1000) else { failed.close() }
+}
+
+/// Sends the body of a request back. False when it was for /stop.
+fn answer(net: Net, c: Conn) -> Bool or Stop {
+  var buf: Bytes[max 16384] = []
+  var headers: List[http.Header, max 64] = []
+  while true {
+    let _ = net.read(c, into: buf, within: 1000) else |e| fail Socket(e)
+    let ask = http.read_request(buf, headers) else |e| {
+      if e == Partial && buf.len < 16384 { continue }
+      fail Http(e)
+    }
+    let body = http.request_body(buf, r: ask, headers) else |e| fail Http(e)
+    if ask.size + body.len > 16384 { fail Wrong(1) }
+    if buf.len < ask.size + body.len { continue }
+    var reply: Bytes = []
+    http.write_status(reply, status: 200) else fail Memory
+    http.write_header(reply, name: "Connection", value: "close") else |e| fail Http(e)
+    http.write_header(reply, name: "Content-Length", value: describe(body.len)) else |e| fail Http(e)
+    reply.append("\r\n") else fail Memory
+    reply.append(buf[ask.size..ask.size + body.len]) else fail Memory
+    send(net, c, bytes: reply)?
+    return buf[ask.target.at..ask.target.at + ask.target.len] != "/stop"
+  }
+}
+
+fn send(net: Net, c: Conn, bytes: View[U8]) -> or Stop {
+  var at: Int in 0..=2147483647 = 0
+  while at < bytes.len {
+    let n = net.write(c, bytes: bytes[at..bytes.len], within: 5000) else |e| fail Socket(e)
+    at = min(at + n, bytes.len)
+  }
+}
+
+fn first(net: Net, port: U16, roots: View[U8]) -> or Stop {
+  let c = dial(net, port)?
+  tls.connect(net, conn: c, host: "localhost", roots, within: 5000) else |e| fail Secure(e)
+  let version = tls.version(net, conn: c) else |e| fail Secure(e)
+  if version != 13 { fail Wrong(2) }
+  send(net, c, bytes: "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhello")?
+  var got: Bytes[max 4096] = []
+  while true {
+    let _ = net.read(c, into: got, within: 5000) else |e| {
+      if e == Closed { break } // it said goodbye
+      fail Socket(e)
+    }
+    if got.len == 4096 { fail Wrong(3) }
+  }
+  net.drop(c)
+  if got.len < 5 || got[got.len - 5..got.len] != "hello" { fail Wrong(4) }
+
+  // A name that the certificate has not.
+  let d = dial(net, port)?
+  var refused = false
+  tls.connect(net, conn: d, host: "example.org", roots, within: 5000) else |e| {
+    if e != WrongName { fail Secure(e) }
+    refused = true
+  }
+  net.drop(d)
+  if !refused { fail Wrong(5) }
+}
+
+fn dial(net: Net, port: U16) -> Conn or Stop {
+  return net.connect("127.0.0.1", port, within: 5000) else |e| fail Socket(e)
+}

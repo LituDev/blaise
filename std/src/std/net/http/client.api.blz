@@ -1,0 +1,99 @@
+// Asks HTTP/1.1 servers, over TLS for https links. A call waits until the whole
+// answer is there, `ms` at most: for more at once, make each in a light task.
+//
+//   let limits = client.Limits { ms: 10000, most: 1000000 }
+//   var message: Bytes = []
+//   let reply = client.get(net, clock, link: "https://example.org/", limits, message)?
+//   out.write(message[reply.body.at..reply.body.at + reply.body.len])
+//
+// Every call opens a connection of its own.
+
+use std.bytes
+use std.net.http
+use std.net.http.pieces
+
+/// How long a call may take, and how many bytes the answer's body may have.
+/// The address of a name is found on a thread of its own, one of `task_max`.
+type Limits {
+  ms:   Int in 0..=3600000
+  most: Int in 0..=2147483647
+}
+
+/// An answer, as places in the message that came with it. A chunked body is in
+/// one piece.
+type Reply {
+  response: http.Response
+  headers:  List[http.Header, max 64]
+  body:     bytes.Span
+}
+
+/// An answer whose body is read in pieces: `response` and `headers` are places in
+/// `input`, which has N bytes for the head and for what is on its way.
+type Coming[max N] {
+  conn:     Conn
+  ms:       Int in 0..=3600000
+  response: http.Response
+  headers:  List[http.Header, max 64]
+  input:    Bytes[max N]
+  rest:     pieces.Rest
+  /// The connection is closed.
+  over: Bool
+}
+
+/// BadLink: not an http or https link, or one with a user in it. NoHost: its
+/// name has no address. Untrusted: its certificate is not good for that host.
+/// CutOff: the line ended before the answer did. Redirects: more than ten.
+error ClientError {
+  BadLink
+  NoHost
+  Unreachable
+  Untrusted
+  Timeout
+  CutOff
+  TooLong
+  Malformed
+  Redirects
+  NoMemory
+}
+
+/// Gets a page, and follows where it moved, ten times at most.
+fn get(net: Net, clock: Clock, link: View[U8], limits: Limits, message: inout Bytes) -> Reply or ClientError
+  ensures result.body.at + result.body.len <= message.len
+
+/// Sends one request, as `write` makes it, to the server of a link, and gives
+/// what it answers, a redirect too.
+fn send(net: Net, clock: Clock, link: View[U8], request: View[U8], limits: Limits, message: inout Bytes) -> Reply or ClientError
+  ensures result.body.at + result.body.len <= message.len
+
+/// Sends one request as `send` does, and gives the answer once its head is there: for a
+/// body that is not to be kept whole.
+///
+///   var a: client.Coming[max 16384] = client.open(net, clock, link, request, ms: 10000)?
+///   var piece: Bytes[max 4096] = []
+///   while client.read(net, clock, a, into: piece)? { keep(piece) piece = [] }
+///
+/// `ms` is for all of this, and then for each `read`. TooLong: the head does not leave
+/// 1 KiB of N free. A server that answers before it has read the request is not sent
+/// the rest of it.
+fn open[max N](net: Net, clock: Clock, link: View[U8], request: View[U8], ms: Int in 0..=3600000) -> Coming[max N] or ClientError
+
+/// Adds more of the body to `into`, which should have room. False when there is no
+/// more. The connection is closed then, and after a failure: CutOff when the line ended
+/// before the body did.
+fn read[max N, max M](net: Net, clock: Clock, a: inout Coming[max N], into: inout Bytes[max M]) -> Bool or ClientError
+
+/// Closes the connection of an answer that is not read to its end.
+fn close[max N](net: Net, a: inout Coming[max N])
+
+/// Adds a request for a link: `lines` are more headers, as http.write_header
+/// writes them. Host, Content-Length and Connection are added.
+fn write(out: inout Bytes, method: View[U8], link: View[U8], lines: View[U8], body: View[U8]) -> or ClientError
+
+/// Adds the link that `to`, a Location, is when it stands at `from`.
+fn resolve(from: View[U8], to: View[U8], out: inout Bytes) -> or ClientError
+
+example "where a page moved" {
+  var out: Bytes = []
+  resolve("http://a.org/b/c?d", to: "../e", out) else fail
+  expect out == "http://a.org/e"
+}

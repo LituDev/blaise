@@ -1,0 +1,35 @@
+// The terminal of the program (bz::term in the runtime), for std.term.
+import cpp "stdint.h" {
+  error CtermError { Timeout = -1, Closed = -2, Resized = -3, NoTerminal = -4, Failed }
+
+  fn open(sys: System) -> or CtermError
+    = "bz::term::open()"
+    result nonzero -> CtermError
+    nothrow
+
+  fn close(sys: System)
+    = "bz::term::restore()"
+    nothrow
+
+  /// The width times 65536, and the height.
+  fn size(sys: System) -> U32
+    = "bz::term::size()"
+    nothrow
+
+  /// How often it was opened.
+  fn serial(sys: System) -> U32
+    = "bz::term::serial"
+    nothrow
+
+  /// What was typed, waiting up to `within` milliseconds for it.
+  fn read(sys: System, into: set Bytes[max 64], within: Int in 0..=3600000) -> Int in 0..=64 or CtermError
+    = "bz::term::read($into.ptr, $into.cap, $within)"
+    result negative -> CtermError
+    sets into.len = result
+    nothrow
+
+  fn write(sys: System, xs: View[U8]) -> or CtermError
+    = "bz::term::write($xs.ptr, $xs.len)"
+    result false -> CtermError.Closed
+    nothrow
+}

@@ -1,0 +1,8 @@
+type Low {
+  n: Int in 0..=5
+}
+
+state s: Low = Low { n: 0 }
+
+fn touch()
+  writes s

@@ -1,0 +1,10 @@
+// The cosine transform of JPEG, on blocks of 8 by 8 numbers, row after row.
+
+/// From frequencies, as `coef` has them in a file's zigzag order and each to be
+/// multiplied by its place in `quant`, to samples from 0 to 255.
+fn inverse(coef: View[I16], quant: View[U16]) -> Array[U8, 64]
+  requires coef.len == 64 && quant.len == 64
+
+/// From samples less 128 to frequencies, divided by `quant`, in zigzag order.
+fn forward(samples: Array[Int in -128..=127, 64], quant: View[U16]) -> Array[Int in -2047..=2047, 64]
+  requires quant.len == 64

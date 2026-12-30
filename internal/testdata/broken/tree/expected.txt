@@ -1,0 +1,8 @@
+src/tree.blz:19:51: Z004 function many has 7 parameters; the limit is 6 (expected at most 6 parameters)
+src/tree.blz:27:18: Z003 blocks are nested 5 deep; the limit is 4 (expected move the inner part into a function)
+src/tree.blz:33:20: L003 unknown escape; use \n \r \t \\ \" or \u{...}
+src/tree.blz:34:13: L002 malformed number 1__000
+src/tree.blz:38:4: S008 function private_sig has no body
+src/tree.blz:40:4: Z001 function long has a body of 62 lines; the limit is 60 (expected at most 60 lines)
+src/tree.blz:105:15: P002 '{' is not closed (expected '}')
+src/tree.blz:106:11: P002 '[' is not closed on this line (expected ']')

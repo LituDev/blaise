@@ -1,0 +1,5 @@
+import cpp "lib.h" {
+  fn live() -> I64
+    = "g_live"
+    nothrow
+}

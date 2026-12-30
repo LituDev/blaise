@@ -1,0 +1,20 @@
+// A view is a let parameter and nothing else.
+
+type Parts {
+  a: Bytes[max 8]
+  b: Bytes[max 8]
+}
+
+fn gives(xs: View[U8]) -> View[U8]
+
+fn changes(xs: inout View[U8])
+
+fn moves(xs: sink View[U8]) -> U8
+
+fn nested(xs: View[View[U8]]) -> U8
+
+fn wrong(xs: View[U8]) -> U8
+
+fn overlap(xs: Bytes) -> U8
+
+fn within(p: inout Parts, q: inout Parts) -> U8

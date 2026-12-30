@@ -1,0 +1,27 @@
+fn twice(xs: inout List[U32]) -> or NoMemory {
+  push_all([7], out: xs)?
+}
+
+fn whole(xs: inout Array[U32, 40]) -> U32 {
+  return change(copy(xs), out: xs)
+}
+
+fn viewed(xs: inout Array[U32, 40]) -> U32 {
+  return peek(copy(xs), out: xs)
+}
+
+fn push_all(from: View[U32], out: inout List[U32]) -> or NoMemory {
+  for x in from {
+    for _i in 0..1000 { out.push(x)? }
+  }
+}
+
+fn change(from: Array[U32, 40], out: inout Array[U32, 40]) -> U32 {
+  out[0] = 99
+  return from[0]
+}
+
+fn peek(from: View[U32], out: inout Array[U32, 40]) -> U32 {
+  out[0] = 98
+  return if from.len > 0 { from[0] } else { 0 }
+}

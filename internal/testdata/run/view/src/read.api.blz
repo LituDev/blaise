@@ -1,0 +1,22 @@
+// One function for every list, array, slice and text of its elements.
+
+type Item {
+  n: U8
+  w: U32
+}
+
+fn sum(xs: View[U8]) -> U32
+
+fn total(xs: View[Item]) -> U32
+
+/// Where `part` starts in `whole`.
+fn find(whole: View[U8], part: View[U8]) -> Int in 0..=2147483647?
+  ensures result == none || (result else 0) + part.len <= whole.len
+
+fn first(xs: View[U8]) -> U8
+  requires xs.len > 0
+
+/// The element at i or 0 past the end, and leaves 0 there.
+fn take(xs: inout View[U8], i: Int in 0..=100) -> U8
+
+fn add_all(xs: View[U8], out: inout Bytes) -> or NoMemory

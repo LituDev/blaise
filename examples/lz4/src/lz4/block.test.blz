@@ -1,0 +1,80 @@
+/// Test data: `count` bytes from a linear congruential generator, each
+/// reduced to one of `kinds` values, so that fewer kinds repeat more.
+fn sample(count: Int in 0..=65536, kinds: Int in 1..=256, seed: U32, out: set Bytes[max 65536]) {
+  out = []
+  var r: Wrap[U32] = seed
+  while out.len < count {
+    r = r * 1664525 + 1013904223
+    out.push((r >> 24) % kinds) else break
+  }
+}
+
+/// Whether `src` comes back unchanged from a compression and a
+/// decompression. A failure of either is passed on, not counted as a mismatch.
+fn round_trips(src: Bytes[max 65536]) -> Bool or Lz4Error {
+  var packed: Bytes[max 65809]
+  compress(src, out: packed)?
+  var out: Bytes[max 65536]
+  decompress(packed, out)?
+  return src == out
+}
+
+test "inputs of every kind round-trip" {
+  let sizes: List[Int in 0..=65536, max 8] = [0, 1, 12, 13, 14, 100, 4096, 65536]
+  let kinds: List[Int in 1..=256, max 4] = [1, 2, 16, 256]
+  var src: Bytes[max 65536]
+  for n in sizes {
+    for k in kinds {
+      sample(n, kinds: k, seed: 7, out: src)
+      let same = round_trips(src) else fail
+      expect same
+    }
+  }
+}
+
+test "a long run compresses to a few bytes" {
+  var src: Bytes[max 65536]
+  sample(65536, kinds: 1, seed: 1, out: src)
+  var packed: Bytes[max 65809]
+  compress(src, out: packed) else fail
+  expect packed.len < 300
+}
+
+test "random bytes grow by at most the bound" {
+  var src: Bytes[max 65536]
+  sample(65536, kinds: 256, seed: 3, out: src)
+  var packed: Bytes[max 65809]
+  compress(src, out: packed) else fail
+  expect packed.len <= BOUND_MAX
+}
+
+test "a match may overlap the bytes it writes" {
+  var out: Bytes[max 65536]
+  decompress([0x14, 0x61, 1, 0, 0x50, 0x62, 0x63, 0x64, 0x65, 0x66], out) else fail
+  expect out.len == 14
+  expect out[8] == 0x61
+  expect out[9] == 0x62
+}
+
+test "the empty block is one zero token" {
+  var src: Bytes[max 65536] = []
+  var packed: Bytes[max 65809]
+  compress(src, out: packed) else fail
+  expect packed.len == 1
+  expect packed[0] == 0
+}
+
+test "bad blocks are rejected" {
+  var out: Bytes[max 65536]
+  decompress([0x14, 0x61, 0, 0, 0x50, 1, 2, 3, 4, 5], out) else |e| {
+    expect e == BadOffset
+    decompress([0x14, 0x61, 2, 0, 0x50, 1, 2, 3, 4, 5], out) else |e2| {
+      expect e2 == BadOffset
+      decompress([0xF0, 255], out) else |e3| {
+        expect e3 == Truncated
+        return
+      }
+    }
+  }
+  fail
+}

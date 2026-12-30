@@ -1,0 +1,42 @@
+fn new[T, max N]() -> Heap[T, max N] {
+  return Heap { items: [] }
+}
+
+fn push[T, max N](h: inout Heap[T, max N], x: T, before: fn(T, T) -> Bool) -> or Full {
+  h.items.push(copy(x))?
+  var at: U32 = max(h.items.len, 1) - 1
+  while at > 0 && at < h.items.len {
+    let up = (at - 1) / 2
+    if !before(h.items[at], h.items[up]) { return }
+    swap(h.items, a: at, b: up)
+    at = up
+  }
+}
+
+fn pop[T, max N](h: inout Heap[T, max N], before: fn(T, T) -> Bool) -> T? {
+  let last = h.items.pop() else return none
+  if h.items.len == 0 { return some(last) }
+  let first = copy(h.items[0])
+  h.items[0] = last
+  settle(h.items, before: before)
+  return some(first)
+}
+
+/// Moves the first down to where nothing below it goes before it.
+fn settle[T](xs: inout View[T], before: fn(T, T) -> Bool) {
+  var at: U32 = 0
+  while at < xs.len / 2 {
+    var down: U32 = 2 * at + 1
+    if down + 1 < xs.len && before(xs[down + 1], xs[down]) { down = down + 1 }
+    if down >= xs.len || !before(xs[down], xs[at]) { return }
+    swap(xs, a: at, b: down)
+    at = down
+  }
+}
+
+fn swap[T](xs: inout View[T], a: U32, b: U32) {
+  if a >= xs.len || b >= xs.len { return }
+  let was = copy(xs[a])
+  xs[a] = copy(xs[b])
+  xs[b] = was
+}

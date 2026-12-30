@@ -1,0 +1,167 @@
+// Many more light tasks than workers, all of which wait on sockets (spec 12.1): 40 that
+// serve and 40 that ask. Each calls accept, connect, read and write, into and from every
+// kind of place: a field, an element, a parameter, a slice, a value with no name.
+
+const PAIRS: U8 = 40
+const ROUNDS: U8 = 20
+
+type Mail {
+  number: U8
+  bytes:  Bytes[max 40]
+}
+
+error CrowdError { Socket(NetError), Tasks(TaskError), Wrong(U8), Deep }
+
+fn main(sys: System) -> Exit {
+  run(sys.net) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  sys.stdout.write_line("crowd ok")
+  return Exit.Success
+}
+
+fn run(net: Net) -> or CrowdError {
+  let l = net.listen(0, address: "127.0.0.1") else |e| fail Socket(e)
+  let port = net.port(l) else |e| fail Socket(e)
+  let done: Chan[U8, max 100] = chan() else |e| fail Tasks(e)
+  let conns: Chan[Conn, max 40] = chan() else |e| fail Tasks(e)
+  let server = go light accepts(net, l, conns, done) else |e| fail Tasks(e)
+  pairs(net, port, conns, done, left: PAIRS) else |e| {
+    done.close()
+    server.join(within: 20000) else |f| fail Tasks(f)
+    fail e
+  }
+  server.join(within: 20000) else |e| fail Tasks(e)
+  net.close(l) else |e| fail Socket(e)
+  var sum: Int in 0..=1000 = 0
+  for _ in 0..81 {
+    let ok = done.take() else fail Wrong(1)
+    if ok != 1 { fail Wrong(ok) }
+    sum = min(sum + 1, 1000)
+  }
+  if sum != 81 { fail Wrong(2) }
+}
+
+/// Starts a task that serves and one that asks, then the others, and joins them.
+fn pairs(net: Net, port: U16, conns: Chan[Conn, max 40], done: Chan[U8, max 100], left: Int in 0..=40) -> or CrowdError
+  recurses max 41 else Deep
+{
+  if left == 0 { return }
+  let server = go light serves(net, conns, done) else |e| fail Tasks(e)
+  let client = go light asks(net, port, n: left, done) else |e| {
+    server.join(within: 20000) else |f| fail Tasks(f)
+    fail Tasks(e)
+  }
+  var failed: CrowdError? = none
+  pairs(net, port, conns, done, left: left - 1) else |e| { failed = some(e) }
+  client.join(within: 20000) else |e| { failed = some(Tasks(e)) }
+  server.join(within: 20000) else |e| fail Tasks(e)
+  if failed is some(e) { fail e }
+}
+
+/// Tells on `done` how it ended: 1 when all was well.
+fn tell(done: Chan[U8, max 100], how: U8) {
+  done.send(how, within: 5000) else { done.close() }
+}
+
+fn accepts(net: Net, l: Listener, conns: Chan[Conn, max 40], done: Chan[U8, max 100]) {
+  for _ in 0..PAIRS {
+    let c = net.accept(l, within: 10000) else {
+      tell(done, how: 10)
+      return
+    }
+    conns.send(c, within: 5000) else {
+      tell(done, how: 11)
+      return
+    }
+  }
+  tell(done, how: 1)
+}
+
+fn serves(net: Net, conns: Chan[Conn, max 40], done: Chan[U8, max 100]) {
+  let c = conns.recv(within: 10000) else {
+    tell(done, how: 20)
+    return
+  }
+  echo(net, c) else {
+    net.drop(c)
+    tell(done, how: 21)
+    return
+  }
+  net.drop(c)
+  tell(done, how: 1)
+}
+
+/// Gives back what comes, as it came, until the other side ends.
+fn echo(net: Net, c: Conn) -> or NetError {
+  var mails: Array[Mail, 2] = [Mail { number: 0, bytes: [] }, Mail { number: 1, bytes: [] }]
+  var turn: Int in 0..=1 = 0
+  while true {
+    mails[turn].bytes = []
+    let _ = net.read(c, into: mails[turn].bytes, within: 10000) else |e| {
+      if e == Closed { return }
+      fail e
+    }
+    send(net, c, bytes: mails[turn].bytes)?
+    turn = 1 - turn
+  }
+}
+
+fn send(net: Net, c: Conn, bytes: View[U8]) -> or NetError {
+  var at: Int in 0..=2147483647 = 0
+  while at < bytes.len {
+    let n = net.write(c, bytes: bytes[at..bytes.len], within: 10000)?
+    at = min(at + n, bytes.len)
+  }
+}
+
+fn asks(net: Net, port: U16, n: Int in 0..=40, done: Chan[U8, max 100]) {
+  let c = net.connect("127.0.0.1", port, within: 10000) else {
+    tell(done, how: 30)
+    return
+  }
+  talk(net, c, n) else {
+    net.drop(c)
+    tell(done, how: 31)
+    return
+  }
+  net.drop(c)
+  tell(done, how: 1)
+}
+
+fn talk(net: Net, c: Conn, n: Int in 0..=40) -> or CrowdError {
+  var mail = Mail { number: n, bytes: [] }
+  // Nothing comes yet: the deadline passes.
+  quiet(net, c, into: mail.bytes)?
+  for k in 0..ROUNDS {
+    let sent = net.write(c, bytes: twice(mail.number, b: k), within: 10000) else |e| fail Socket(e)
+    if sent != 8 { fail Wrong(4) }
+    mail.bytes = []
+    fill(net, c, into: mail.bytes)?
+    if mail.bytes[0] != mail.number || mail.bytes[7] != k { fail Wrong(5) }
+  }
+}
+
+fn quiet(net: Net, c: Conn, into: inout Bytes[max 40]) -> or CrowdError {
+  let _ = net.read(c, into, within: 3) else |e| {
+    if e != Wait { fail Socket(e) }
+    return
+  }
+  fail Wrong(3)
+}
+
+fn twice(a: U8, b: U8) -> Bytes[max 8]
+  ensures result.len == 8
+{
+  return [a, a, a, a, b, b, b, b]
+}
+
+/// Reads until 8 bytes are there.
+fn fill(net: Net, c: Conn, into: inout Bytes[max 40]) -> or CrowdError
+  ensures into.len >= 8
+{
+  while into.len < 8 {
+    let _ = net.read(c, into, within: 10000) else |e| fail Socket(e)
+  }
+}

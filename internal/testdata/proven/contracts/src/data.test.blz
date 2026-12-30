@@ -1,0 +1,16 @@
+test "data" {
+  expect first([9, 8]) == 9
+  var l: List[U8, max 8] = [1]
+  push_two(l, a: 2, b: 3) else fail
+  expect l.len == 3
+  expect longer([1], b: [1, 2]) == 2
+  expect larger(3, b: -4) == 3
+  let i = find_byte([1, 2, 3], v: 3) else fail
+  expect i == 2
+  let n = after_span([1, 2, 3]) else fail
+  expect n == 2
+  let p = piece([1, 2, 3], from: 1) else fail
+  expect p.at == 1 && p.len == 2
+  expect halves([1, 2, 3]) == 1
+  expect second_half([1, 2, 4]) == 6
+}

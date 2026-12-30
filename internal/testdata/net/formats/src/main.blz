@@ -1,0 +1,96 @@
+// Reads in.txt a line at a time and writes out.txt: for each line its
+// SHA-256, then the JSON it holds written again without blanks, or why not.
+// TestStdFormats compares both with what Go's library says.
+
+use std.crypto.sha256
+use std.encoding.json
+use std.fmt
+use std.os
+use std.strconv
+
+error Stop {
+  Json(json.JsonError)
+  File(os.OsError)
+  Memory
+}
+
+fn put(xs: View[U8], out: inout Bytes) -> or Stop {
+  out.append(xs) else fail Memory
+}
+
+fn digest(line: View[U8], out: inout Bytes) -> or Stop {
+  let h = sha256.sum256(line)
+  for i in 0..4 {
+    let part: U64 = read_be(h, at: i * 8)
+    put(fmt.hex(part, width: 16), out)?
+  }
+  out.push(32) else fail Memory
+}
+
+/// A number as the shortest text of its value.
+fn number(xs: View[U8], out: inout Bytes) -> or Stop {
+  let x = strconv.parse_float(xs) else |e| {
+    if e == Syntax { fail Json(Malformed) }
+    put("1e999", out)?
+    return
+  }
+  put(strconv.format_float(x), out)?
+}
+
+fn token(line: View[U8], t: json.Token, scratch: inout Bytes, out: inout Bytes) -> or Stop {
+  if t.at + t.len > line.len { fail Memory }
+  if t.kind == Key || t.kind == Str {
+    scratch.truncate(0)
+    json.text(line, t, out: scratch) else |e| fail Json(e)
+    json.quote(scratch, out) else |e| fail Json(e)
+    if t.kind == Key { out.push(0x3A) else fail Memory }
+  } else if t.kind == Number {
+    number(line[t.at..t.at + t.len], out)?
+  } else {
+    out.append(line[t.at..t.at + t.len]) else fail Memory
+  }
+}
+
+fn again(line: View[U8], scratch: inout Bytes, out: inout Bytes) -> or Stop {
+  var r = json.start()
+  var comma = false
+  while true {
+    let t = json.next(r, src: line) else |e| fail Json(e)
+    if t.kind == End { return }
+    let ends = t.kind == ObjectEnd || t.kind == ListEnd
+    if comma && !ends { out.push(0x2C) else fail Memory }
+    token(line, t, scratch, out)?
+    comma = t.kind != Key && t.kind != Object && t.kind != List
+  }
+}
+
+fn lines(fs: Fs) -> or Stop {
+  var f = os.open(fs, path: "in.txt") else |e| fail File(e)
+  var g = os.create(fs, path: "out.txt") else |e| fail File(e)
+  var line: Bytes[max 4096] = []
+  var out: Bytes = []
+  var scratch: Bytes = []
+  while true {
+    let _ = os.read_line(f, into: line) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    out.truncate(0)
+    digest(line, out)?
+    let start = out.len
+    again(line, scratch, out) else |e| {
+      out.truncate(min(start, out.len))
+      put(describe(e), out)?
+    }
+    out.push(10) else fail Memory
+    os.write(g, bytes: out) else |e| fail File(e)
+  }
+}
+
+fn main(sys: System) -> Exit {
+  lines(sys.fs) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}

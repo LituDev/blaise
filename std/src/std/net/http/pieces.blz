@@ -1,0 +1,66 @@
+use std.bytes
+use std.net.http
+use std.slices
+
+const LF: U8 = 0x0A
+
+fn rest(body: http.Body) -> Rest {
+  return Rest { framing: body.framing, left: body.len, chunks: http.chunks() }
+}
+
+fn is_over(r: Rest) -> Bool {
+  return match r.framing {
+    Length     -> r.left == 0
+    Chunked    -> r.chunks.step == Done
+    UntilClose -> false
+  }
+}
+
+fn read[max N, max M](r: inout Rest, buf: inout Bytes[max N], from: Int in 0..=2147483647, into: inout Bytes[max M]) -> or http.HttpError {
+  var at: Int in 0..=2147483647 = from
+  let had = into.len
+  var bad = false
+  while at < buf.len && !is_over(r) {
+    let before = at
+    if r.framing == Chunked && r.chunks.step != Data {
+      line(r.chunks, buf, at) else |e| {
+        bad = e != Partial
+        at = before
+      }
+    } else {
+      at = data(r, buf, at, into)
+    }
+    if at <= before { break }
+  }
+  if at < from || at > buf.len { fail Malformed }
+  slices.delete(buf, from, to: at)
+  if bad && into.len == had { fail Malformed }
+}
+
+/// Moves bytes of the body itself, and gives where they end.
+fn data[max M](r: inout Rest, buf: View[U8], at: Int in 0..=2147483647, into: inout Bytes[max M]) -> Int in 0..=2147483647
+  requires at <= buf.len
+{
+  let room = min(buf.len - at, into.cap - into.len)
+  let left = if r.framing == Chunked { r.chunks.left } else { r.left }
+  let n = if r.framing == UntilClose || left > room { room } else { left }
+  into.append(buf[at..at + n]) else return at
+  if r.framing == Chunked {
+    r.chunks.left = max(left - n, 0)
+    if left == n { r.chunks.step = DataEnd }
+  } else if r.framing == Length {
+    r.left = max(left - n, 0)
+  }
+  return at + n
+}
+
+/// Reads one line of what stands around the chunks. Partial: it is not whole.
+fn line(c: inout http.Chunks, buf: View[U8], at: inout Int in 0..=2147483647) -> or http.HttpError
+  requires at < buf.len
+{
+  let before = at
+  let end = if bytes.index_byte(buf[at..], b: LF) is some(i) { at + i + 1 } else { buf.len }
+  var nothing: Bytes = []
+  let _done = http.read_chunks(c, buf: buf[0..end], at, out: nothing)?
+  if at == before { fail Partial }
+}

@@ -1,0 +1,9 @@
+/// The element at half of n: the index is proven from the ensures of
+/// calc.honest, not from its declared range.
+fn pick(xs: Array[U8, 51], n: Int in 0..=100) -> U8
+
+/// n raised to lo, and the element there.
+fn floor_at(xs: Array[U8, 51], n: Int in -50..=50, lo: Int in 0..=10) -> U8
+
+/// The last byte of xs, when there is one: its length comes back from C.
+fn last(xs: Bytes[max 8]) -> U8?

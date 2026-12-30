@@ -1,0 +1,12 @@
+fn add(n: U32, next: ItemId?) -> ItemId or Full
+  writes items, stats
+
+fn length(id: ItemId) -> U32 or ChainError
+  reads items
+  recurses max 4 else TooLong
+
+fn double_big(min: U32) -> or OutOfRange
+  writes items
+
+fn total() -> U64
+  reads items

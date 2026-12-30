@@ -1,0 +1,5 @@
+fn lights(xs: Array[U8, 2], out: Chan[U8, max 4]) -> or TaskError
+
+fn heavies(xs: Array[U8, 2], out: Chan[U8, max 4]) -> or TaskError
+
+fn asks(xs: Array[U8, 2]) -> U8 or TaskError

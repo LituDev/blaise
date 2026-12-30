@@ -1,0 +1,174 @@
+use dns.names
+use std.bytes
+use std.net.netip
+use std.strconv
+
+/// `data` is as it is sent. `next` is the next record with the same hash.
+table records: Record[max 16384] {
+  name: Bytes[max 255]
+  kind: U16
+  ttl:  U32
+  data: Bytes[max 520]
+  next: RecordId?
+}
+
+fn add_line(line: View[U8]) -> or ZoneError {
+  var at: Int in 0..=2147483647 = 0
+  let first = field(line, at) else return
+  if line[first.at] == 35 { return }
+  let ttl = field(line, at) else fail Malformed
+  let kind = field(line, at) else fail Malformed
+  let name = names.from_text(line[first.at..first.at + first.len]) else fail Malformed
+  let rest = bytes.trim_space(line[min(at, line.len)..])
+  if at + rest.at + rest.len > line.len { fail Malformed }
+  let seconds = strconv.parse_uint(line[ttl.at..ttl.at + ttl.len], base: 10) else fail Malformed
+  let number = kind_of(line[kind.at..kind.at + kind.len])?
+  var r = Record { name, kind: number, ttl: 0, data: [], next: none }
+  r.ttl = narrow(seconds) else fail Malformed
+  r.data = data_of(number, xs: line[at + rest.at..at + rest.at + rest.len])?
+  let place = place_of(r.name)
+  let id = records.insert(r) else fail Full
+  link(place, id)
+}
+
+fn next(name: View[U8], after: RecordId?) -> RecordId? {
+  var at = index.places[place_of(name)]
+  if after is some(id) {
+    let r = records.get(id) else return none
+    at = r.next
+  }
+  while at is some(id) {
+    let r = records.get(id) else return none
+    if r.name == name { return at }
+    at = r.next
+  }
+  return none
+}
+
+fn first_of(name: View[U8], kind: U16) -> RecordId? {
+  var at = next(name, after: none)
+  while at is some(id) {
+    let r = records.get(id) else return none
+    if r.kind == kind { return at }
+    at = next(name, after: at)
+  }
+  return none
+}
+
+fn kind(id: RecordId) -> U16 {
+  let r = records.get(id) else return 0
+  return r.kind
+}
+
+fn target(id: RecordId) -> Bytes[max 255] {
+  let r = records.get(id) else return []
+  var name: Bytes[max 255] = []
+  if r.data.len <= 255 { name.append(r.data) else return [] }
+  return name
+}
+
+fn write(id: RecordId, owner: View[U8], most: Int in 0..=4096, out: inout Bytes[max 4096]) -> Bool {
+  let r = records.get(id) else return true
+  if out.len + owner.len + r.data.len + 10 > most { return false }
+  out.append(owner) else return false
+  let size: U16 = r.data.len
+  let head: Array[U8, 10] = [r.kind >> 8, r.kind & 255, 0, 1, r.ttl >> 24, (r.ttl >> 16) & 255, (r.ttl >> 8) & 255, r.ttl & 255, size >> 8, size & 255]
+  out.append(head) else return false
+  out.append(r.data) else return false
+  return true
+}
+
+/// The next field of a line, which has at least one byte.
+fn field(line: View[U8], at: inout Int in 0..=2147483647) -> bytes.Span?
+  ensures result == none || (result.at + result.len <= line.len && result.len >= 1)
+{
+  let f = bytes.fields_seq(line, at) else return none
+  if f.at + f.len > line.len || f.len == 0 { return none }
+  return some(f)
+}
+
+/// FNV-1a.
+fn place_of(name: View[U8]) -> Int in 0..=32767 {
+  var h: Wrap[U64] = 14695981039346656037
+  for x in name { h = (h ^ x) * 1099511628211 }
+  return bits(h) >> 49
+}
+
+/// Puts a record behind those of the same hash.
+fn link(place: Int in 0..=32767, id: RecordId)
+  writes records, index
+{
+  var at = index.places[place]
+  if at == none {
+    index.places[place] = some(id)
+    return
+  }
+  while at is some(p) {
+    let r = records.edit(p) else return
+    at = r.next
+    if at == none { r.next = some(id) }
+  }
+}
+
+fn kind_of(xs: View[U8]) -> U16 or ZoneError {
+  if xs == "A" { return 1 }
+  if xs == "NS" { return 2 }
+  if xs == "CNAME" { return CNAME }
+  if xs == "SOA" { return SOA }
+  if xs == "MX" { return 15 }
+  if xs == "TXT" { return 16 }
+  if xs == "AAAA" { return 28 }
+  fail UnknownType
+}
+
+fn data_of(kind: U16, xs: View[U8]) -> Bytes[max 520] or ZoneError {
+  var out: Bytes[max 520] = []
+  if kind == 1 || kind == 28 {
+    let a = netip.parse(xs) else fail Malformed
+    if a.v4 != (kind == 1) { fail Malformed }
+    out.append(a.bytes[if a.v4 { 12 } else { 0 }..]) else fail Malformed
+  } else if kind == 16 {
+    text(xs, out)?
+  } else if kind == 2 || kind == CNAME {
+    add_name(xs, out)?
+  } else {
+    var at: Int in 0..=2147483647 = 0
+    if kind == 15 { add_number(xs, at, wide: false, out)? }
+    let name = field(xs, at) else fail Malformed
+    add_name(xs[name.at..name.at + name.len], out)?
+    if kind == SOA {
+      let mail = field(xs, at) else fail Malformed
+      add_name(xs[mail.at..mail.at + mail.len], out)?
+      for _i in 0..5 { add_number(xs, at, wide: true, out)? }
+    }
+  }
+  return out
+}
+
+/// Text goes in pieces of up to 255 bytes.
+fn text(xs: View[U8], out: inout Bytes[max 520]) -> or ZoneError {
+  var at: Int in 0..=2147483902 = 0
+  while at < xs.len || out.len == 0 {
+    let piece = xs[min(at, xs.len)..min(at + 255, xs.len)]
+    out.push(piece.len) else fail Malformed
+    out.append(piece) else fail Malformed
+    at = narrow(at + 255) else fail Malformed
+  }
+}
+
+fn add_name(xs: View[U8], out: inout Bytes[max 520]) -> or ZoneError {
+  let name = names.from_text(xs) else fail Malformed
+  out.append(name) else fail Malformed
+}
+
+fn add_number(xs: View[U8], at: inout Int in 0..=2147483647, wide: Bool, out: inout Bytes[max 520]) -> or ZoneError {
+  let f = field(xs, at) else fail Malformed
+  let n = strconv.parse_uint(xs[f.at..f.at + f.len], base: 10) else fail Malformed
+  if n > 4294967295 || (!wide && n > 65535) { fail Malformed }
+  if wide {
+    out.push(n >> 24) else fail Malformed
+    out.push((n >> 16) & 255) else fail Malformed
+  }
+  out.push((n >> 8) & 255) else fail Malformed
+  out.push(n & 255) else fail Malformed
+}

@@ -1,0 +1,6 @@
+name = "tasks"
+kind = "lib"
+stack_max = 65536
+task_max = 2
+chan_max = 4
+light_max = 2

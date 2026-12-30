@@ -1,0 +1,6 @@
+use libc
+
+fn home_set() -> Bool {
+  let _ = libc.getenv("HOME") else |e| return e != Unset
+  return true
+}

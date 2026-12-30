@@ -1,0 +1,8 @@
+src/e.api.blz:14:28: C020 reading later uses later, which may have no value yet: the first value of a state is made without the others and without tables (expected a function called at the start, which later is ready for)
+src/e.api.blz:16:29: C020 this call to get uses later, which may have no value yet: the first value of a state is made without the others and without tables (expected a function called at the start, which later is ready for)
+src/e.api.blz:18:34: C020 items.len uses items, which may have no value yet: the first value of a state is made without the others and without tables (expected a function called at the start, which items is ready for)
+src/e.api.blz:20:28: C020 this call to fill uses items, which may have no value yet: the first value of a state is made without the others and without tables (expected a function called at the start, which items is ready for)
+src/e.api.blz:22:30: C020 this call to get uses there, which may have no value yet: the first value of a state is made without the others and without tables (expected a function called at the start, which there is ready for)
+src/e.api.blz:24:19: C018 the first value of a state is in no function, so there is nothing to leave (expected a value on each way, as of an else)
+src/e.api.blz:26:20: C018 the first value of a state is in no function, so there is nothing to leave (expected a value on each way, as of an else)
+src/e.api.blz:28:20: C018 the first value of a state is in no function, so there is nothing to leave (expected a value on each way, as of an else)

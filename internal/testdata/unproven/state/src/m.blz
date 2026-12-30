@@ -1,0 +1,95 @@
+fn clear() {
+  store.bytes = []
+}
+
+fn after_call(at: Int in 0..=63) -> U8 {
+  if at >= store.bytes.len { return 0 }
+  clear()
+  return store.bytes[at]
+}
+
+fn after_assign(at: Int in 0..=63) -> U8 {
+  if at >= store.bytes.len { return 0 }
+  store.bytes = []
+  return store.bytes[at]
+}
+
+fn after_branch(at: Int in 0..=63, cut: Bool) -> U8 {
+  if at >= store.bytes.len { return 0 }
+  if cut {
+    store.bytes = []
+  }
+  return store.bytes[at]
+}
+
+fn after_pop(at: Int in 0..=63) -> U8 {
+  if at >= store.bytes.len { return 0 }
+  let _ = store.bytes.pop() else 0
+  return store.bytes[at]
+}
+
+fn in_loop_assign(at: Int in 0..=63) -> U32 {
+  if at >= store.bytes.len { return 0 }
+  var total: U32 = 0
+  for _i in 0..3 {
+    total = total + store.bytes[at]
+    store.bytes = []
+  }
+  return total
+}
+
+fn in_loop_call(at: Int in 0..=63) -> U32 {
+  if at >= store.bytes.len { return 0 }
+  var total: U32 = 0
+  for _i in 0..3 {
+    total = total + store.bytes[at]
+    clear()
+  }
+  return total
+}
+
+fn in_loop_method(at: Int in 0..=63) -> U32 {
+  if at >= store.bytes.len { return 0 }
+  var total: U32 = 0
+  for _i in 0..3 {
+    total = total + store.bytes[at]
+    store.bytes.truncate(0)
+  }
+  return total
+}
+
+fn in_while_cond(at: Int in 0..=63) -> Count {
+  if at >= store.bytes.len { return 0 }
+  var total: Count = 0
+  while shrink() {
+    total = total + store.bytes[at]
+  }
+  return total
+}
+
+fn after_set_param(at: Int in 0..=63) -> U8 {
+  if at >= store.bytes.len { return 0 }
+  empty(store.bytes)
+  return store.bytes[at]
+}
+
+fn count_is_forgotten() -> Int in 0..=10 {
+  if store.count > 10 { return 0 }
+  clear_count()
+  return store.count
+}
+
+fn empty(out: set Bytes[max 64]) {
+  out = []
+}
+
+fn shrink() -> Bool {
+  let _ = store.bytes.pop() else return false
+  return true
+}
+
+fn clear_count()
+  writes store
+{
+  store.count = 64
+}

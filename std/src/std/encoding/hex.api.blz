@@ -1,0 +1,21 @@
+// Bytes as hexadecimal digits, two for each.
+
+error HexError { Malformed, NoMemory }
+
+/// Adds the digits of `xs` to `out`, in lower case.
+fn encode(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Adds the bytes that `xs` stands for to `out`. Digits of either case.
+fn decode(xs: View[U8], out: inout Bytes) -> or HexError
+
+/// Adds a listing of `xs` to `out`: where, sixteen bytes, and what of them
+/// prints, as `hexdump -C` writes it.
+fn dump(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+example "there and back" {
+  var text: Bytes = []
+  encode([0xCA, 0xFE], out: text) else fail
+  var back: Bytes = []
+  decode(text, out: back) else fail
+  expect text.len == 4 && back.len == 2
+}

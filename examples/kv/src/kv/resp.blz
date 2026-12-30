@@ -1,0 +1,97 @@
+use std.bytes
+
+/// A number on a line of its own, and where the next line starts.
+type Size {
+  n:    Int in -1..=1000000000
+  next: Int in 0..=2147483647
+}
+
+fn command(xs: View[U8], at: Int in 0..=2147483647, args: inout List[Span, max 1024]) -> Int in 0..=2147483647 or RespError {
+  args = []
+  if at >= xs.len { fail Partial }
+  if xs[at] != 42 { return words(xs, at, args) }
+  let count = size(xs, at: at + 1)?
+  var next = count.next
+  for _i in 0..count.n {
+    if next >= xs.len { fail Partial }
+    if xs[next] != 36 { fail Malformed }
+    let len = size(xs, at: next + 1)?
+    if len.n < 0 { fail Malformed }
+    if len.next + len.n + 2 > xs.len { fail Partial }
+    if xs[len.next + len.n] != 13 { fail Malformed }
+    args.push(Span { at: len.next, len: len.n }) else fail Malformed
+    next = narrow(len.next + len.n + 2) else fail Malformed
+  }
+  if next <= at { fail Malformed }
+  return next
+}
+
+fn simple(out: inout Bytes[max 262144], text: Text[max 128]) {
+  line(out, kind: 43, text)
+}
+
+fn failure(out: inout Bytes[max 262144], text: Text[max 128]) {
+  line(out, kind: 45, text)
+}
+
+fn number(out: inout Bytes[max 262144], n: I64) {
+  line(out, kind: 58, text: describe(n))
+}
+
+fn bulk(out: inout Bytes[max 262144], len: U32?) {
+  if len is some(n) {
+    line(out, kind: 36, text: describe(n))
+  } else {
+    line(out, kind: 36, text: "-1")
+  }
+}
+
+fn list(out: inout Bytes[max 262144], len: U32) {
+  line(out, kind: 42, text: describe(len))
+}
+
+fn end(out: inout Bytes[max 262144]) {
+  if out.len + 2 <= 262144 { out.append("\r\n") else return }
+}
+
+/// What does not fit is left out: the caller sees that `out` is full.
+fn line(out: inout Bytes[max 262144], kind: U8, text: Text[max 128]) {
+  if out.len + text.len + 3 > 262144 { return }
+  out.push(kind) else return
+  out.append(text) else return
+  out.append("\r\n") else return
+}
+
+/// Reads "12\r\n" or "-1\r\n".
+fn size(xs: View[U8], at: Int in 0..=2147483648) -> Size or RespError
+  ensures result.next > at
+{
+  var i = at
+  var n: Int in 0..=1000000000 = 0
+  let minus = i < xs.len && xs[i] == 45
+  if minus { i = i + 1 }
+  let first = i
+  while i < xs.len && xs[i] >= 48 && xs[i] <= 57 {
+    n = narrow(n * 10 + (xs[i] - 48)) else fail Malformed
+    i = i + 1
+  }
+  if i + 1 >= xs.len { fail Partial }
+  if i == first || xs[i] != 13 || xs[i + 1] != 10 { fail Malformed }
+  let next: Int in 0..=2147483647 = narrow(i + 2) else fail Malformed
+  if minus { return Size { n: -1, next } }
+  return Size { n, next }
+}
+
+/// Reads a line of words with spaces between them.
+fn words(xs: View[U8], at: Int in 0..=2147483647, args: inout List[Span, max 1024]) -> Int in 0..=2147483647 or RespError
+  requires at < xs.len
+  ensures result > at
+{
+  let len = bytes.index_byte(xs[at..], b: 10) else fail Partial
+  var from: Int in 0..=2147483647 = 0
+  while bytes.fields_seq(xs[at..min(at + len, xs.len)], at: from) is some(f) {
+    let start: Int in 0..=2147483647 = narrow(at + f.at) else fail Malformed
+    args.push(Span { at: start, len: f.len }) else fail Malformed
+  }
+  return narrow(at + len + 1) else fail Malformed
+}

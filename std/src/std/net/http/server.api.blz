@@ -1,0 +1,164 @@
+// The server's side of one HTTP/1.1 connection, for a light task that serves it:
+// a server is one simple task for each client, on every core. It keeps the
+// connection alive, takes requests that come one behind another, reads bodies of
+// either kind, and lets go of a client that is silent or slow.
+//
+//   var clients: Tasks[max 1000] = tasks()
+//   while true {
+//     let conn = net.accept(listener, within: 3600000) else |e| { ... }
+//     go light serve(net, clock, conn) in clients else |e| { net.drop(conn) ... }
+//   }
+//
+//   fn serve(net: Net, clock: Clock, conn: Conn) {
+//     var s: server.Session[max 8192] = server.new(conn)
+//     while server.next(net, clock, s) is some(ask) {
+//       server.answer(net, s, status: 200, kind: "text/plain", body: "Hello") else return
+//     }
+//   }
+//
+// A body that is larger than the session is read in pieces, and an answer sent in pieces:
+//
+//   while server.next_head(net, clock, s) is some(ask) {
+//     var piece: Bytes[max 4096] = []
+//     while server.read(net, clock, s, into: piece)? { keep(piece) piece = [] }
+//     server.begin(net, s, status: 200, headers: "", len: none)?
+//     server.send(net, s, piece: "...")?
+//     server.finish(net, s)?
+//   }
+//
+// It asks for no memory: a session is part of the task that has it. It speaks TLS
+// when the listener does (std.crypto.tls). `net_max` in project.toml has to be more
+// than the clients, and `light_max` as many.
+
+use std.bytes
+use std.net.http
+use std.net.http.pieces
+
+/// A request, as places in the `input` of its session. `path` is the target up to a
+/// `?`, without a host before it: "/" for "http://a.org".
+type Ask {
+  request: http.Request
+  path:    bytes.Span
+  body:    bytes.Span
+}
+
+/// How long it waits, in ms: `idle` for the next request to begin, `ms` for the
+/// rest of it, and for the client to take some of an answer.
+type Limits {
+  idle: Int in 1..=3600000
+  ms:   Int in 1..=3600000
+}
+
+/// What of an answer is to be sent yet: none; so many bytes; chunks; or all until the
+/// connection closes, for HTTP/1.0, which has no chunks.
+enum Sending { Nothing, Sized, Chunked, UntilClose }
+
+/// One connection, whose requests have N bytes at most, head and body, but for a body
+/// that is read in pieces. `input`
+/// starts with the request that is being answered, and `headers` are its headers.
+type Session[max N] {
+  conn:    Conn
+  limits:  Limits
+  input:   Bytes[max N]
+  headers: List[http.Header, max 64]
+  /// What is to be sent.
+  out: Bytes[max 4096]
+  /// What the Date header says, and the second since 1970 that it tells.
+  date:   Text[max 29]
+  second: Int in 0..=253402300799
+  /// How much of `input` the request took.
+  size: Int in 0..=2147483647
+  /// It is not answered yet.
+  asked: Bool
+  /// Another request may follow this one.
+  alive: Bool
+  /// It asks whether to send the body, and was told yes.
+  expects: Bool
+  told:    Bool
+  /// 0 when it speaks HTTP/1.0.
+  minor: Int in 0..=1
+  /// What was not read of the body, after `next_head`.
+  rest: pieces.Rest
+  /// Some of it was read.
+  begun: Bool
+  /// How the answer goes on that `begin` began, and how many bytes it owes.
+  sending: Sending
+  owed:    Int in 0..=9223372036854775807
+  /// The answer is to a HEAD.
+  silent: Bool
+  /// Why there are no more requests, once it is over: the connection is then
+  /// closed.
+  end: End?
+}
+
+/// Left: the client closed, or said that this was its last. Silent: no request came in
+/// time. Slow: one that had begun did not come whole in time, or an answer was not
+/// taken. Refused: what came was no request, or too large, and the client was told
+/// so. Broken: the line was cut. Closed: by `close`, or because the program had left
+/// more of a body unread than is worth reading away. Unfinished: the program left an
+/// answer in the middle, and the client sees that it was cut.
+error End { Left, Silent, Slow, Refused, Broken, Closed, Unfinished }
+
+/// Gone: the client is no more, and `end` says why. NotAsked: there is no request to
+/// answer, or it was answered, or none of whose body can be read. Malformed: a line end
+/// is in `kind`. Size: an answer in pieces has more or fewer bytes than `begin` said.
+error ServerError { Gone, NotAsked, Malformed, Size }
+
+/// A session that waits a minute for a request, and ten seconds for the rest of it.
+fn new[max N](conn: Conn) -> Session[max N]
+
+/// Waits for the next request. None: there are no more, and the connection is
+/// closed. One that was not answered is answered with 500 here.
+fn next[max N](net: Net, clock: Clock, s: inout Session[max N]) -> Ask?
+  ensures result == none || result.path.at + result.path.len <= s.input.len
+  ensures result == none || result.body.at + result.body.len <= s.input.len
+
+/// Answers the request, once. The body is left out for HEAD. When other requests
+/// have come already the answer goes out with theirs, at the latest in `next`. Its
+/// Date header is the moment when the request had come.
+fn answer[max N](net: Net, s: inout Session[max N], status: Int in 200..=999, kind: View[U8], body: View[U8]) -> or ServerError
+
+/// The same with any headers, as `http.write_header` writes them, in place of
+/// Content-Type. A Date among them takes the place of the session's.
+fn answer_with[max N](net: Net, s: inout Session[max N], status: Int in 200..=999, headers: View[U8], body: View[U8]) -> or ServerError
+
+/// Waits for the head of the next request only: `body` is empty in what it gives. The
+/// body is then read with `read`, or with `take`, or not at all: what is left of it is
+/// read away before the next request, and if that is more than 64 KiB, the connection is
+/// closed after the answer. A head has to leave 1 KiB of N free when a body follows.
+fn next_head[max N](net: Net, clock: Clock, s: inout Session[max N]) -> Ask?
+  ensures result == none || result.path.at + result.path.len <= s.input.len
+  ensures result == none || result.body.at + result.body.len <= s.input.len
+
+/// Waits for the whole body after `next_head`, and gives what `next` would have. Gone
+/// when it does not fit, and the client was told so. NotAsked once some of it was read.
+fn take[max N](net: Net, clock: Clock, s: inout Session[max N]) -> Ask or ServerError
+  ensures result.path.at + result.path.len <= s.input.len
+  ensures result.body.at + result.body.len <= s.input.len
+
+/// Adds more of the body to `into`, which should have room: at least a byte, and what
+/// is there already. False when there is no more. It waits `limits.ms` for some of it,
+/// so what a large body takes in all is for the program to limit. NotAsked too when an
+/// answer has begun and the client still waits to hear that it may send its body.
+fn read[max N, max M](net: Net, clock: Clock, s: inout Session[max N], into: inout Bytes[max M]) -> Bool or ServerError
+
+/// Begins an answer whose body follows in pieces. `len` is how long it is in all; none
+/// when the program does not know: it then goes in chunks, and to HTTP/1.0 until the
+/// connection closes, where a client cannot tell a cut one from a whole one. `headers`
+/// are as in `answer_with`.
+fn begin[max N](net: Net, s: inout Session[max N], status: Int in 200..=999, headers: View[U8], len: Int in 0..=9223372036854775807?) -> or ServerError
+
+/// Sends a piece, at once. Those of an answer to HEAD are counted and not sent.
+fn send[max N](net: Net, s: inout Session[max N], piece: View[U8]) -> or ServerError
+
+/// Ends the answer. Size when bytes are missing, and the connection is then closed, as
+/// it is when `next` or `close` comes before this.
+fn finish[max N](net: Net, s: inout Session[max N]) -> or ServerError
+
+/// Sends bytes as they are, for what comes after HTTP (std.net.websocket.line).
+fn write[max N](net: Net, s: inout Session[max N], xs: View[U8]) -> or ServerError
+
+/// Ends it before the client does: what was answered is sent, and the connection
+/// closed. A request that was not answered is answered with 500, and an answer that was
+/// not finished is cut.
+fn close[max N](net: Net, s: inout Session[max N])

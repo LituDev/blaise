@@ -1,0 +1,64 @@
+/// A row that a pattern names is a view, as one that a let names is.
+fn matched(id: ItemId) -> U64 {
+  return match items.get(id) {
+    some(r) -> {
+      swaps()
+      r.xs.len
+    }
+    none -> 0
+  }
+}
+
+fn tested(id: ItemId) -> U64 {
+  if items.get(id) is some(r) {
+    swaps()
+    return r.xs.len
+  }
+  return 0
+}
+
+fn edited(id: ItemId) -> U64 {
+  if items.edit(id) is some(r) {
+    swaps()
+    r.n = 3
+  }
+  return 0
+}
+
+fn walked(id: ItemId) -> U64 {
+  while items.get(id) is some(r) {
+    swaps()
+    return r.xs.len
+  }
+  return 0
+}
+
+fn else_of(id: ItemId) -> U64 {
+  let r = items.get(id) else return 0
+  swaps()
+  return r.xs.len
+}
+
+fn inner(id: ItemId) -> U64 {
+  let r = items.get(id) else return 0
+  if r.o is some(x) {
+    swaps()
+    return x
+  }
+  return 0
+}
+
+fn var_of(id: ItemId) -> U64 {
+  let n = match items.get(id) {
+    some(r) -> r.n
+    none    -> 0
+  }
+  swaps()
+  return n
+}
+
+fn swaps()
+  writes items
+{
+  let _r = items.remove_where(.n >= 0)
+}

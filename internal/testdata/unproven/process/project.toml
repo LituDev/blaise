@@ -1,0 +1,4 @@
+name       = "process"
+kind       = "lib"
+stack_max  = 262144
+[dependencies]

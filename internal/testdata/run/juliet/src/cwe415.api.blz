@@ -1,0 +1,47 @@
+/// Juliet: CWE415_Double_Free__malloc_free_char_01.c
+fn cwe415_malloc_free_char_01_bad() -> Int in 0..=4
+  writes m415_char
+
+/// Juliet: CWE415_Double_Free__malloc_free_char_01.c
+fn cwe415_malloc_free_char_01_good() -> Int in 0..=4
+  writes m415_char
+
+/// Juliet: CWE415_Double_Free__malloc_free_int_01.c
+fn cwe415_malloc_free_int_01_bad() -> Int in 0..=4
+  writes m415_int
+
+/// Juliet: CWE415_Double_Free__malloc_free_int_01.c
+fn cwe415_malloc_free_int_01_good() -> Int in 0..=4
+  writes m415_int
+
+/// Juliet: CWE415_Double_Free__malloc_free_int64_t_01.c
+fn cwe415_malloc_free_int64_t_01_bad() -> Int in 0..=4
+  writes m415_int64_t
+
+/// Juliet: CWE415_Double_Free__malloc_free_int64_t_01.c
+fn cwe415_malloc_free_int64_t_01_good() -> Int in 0..=4
+  writes m415_int64_t
+
+/// Juliet: CWE415_Double_Free__malloc_free_struct_01.c
+fn cwe415_malloc_free_struct_01_bad() -> Int in 0..=4
+  writes m415_struct
+
+/// Juliet: CWE415_Double_Free__malloc_free_struct_01.c
+fn cwe415_malloc_free_struct_01_good() -> Int in 0..=4
+  writes m415_struct
+
+/// Juliet: CWE415_Double_Free__new_delete_array_char_01.cpp
+fn cwe415_new_delete_array_char_01_bad() -> Int in 0..=4
+  writes m415_array_char
+
+/// Juliet: CWE415_Double_Free__new_delete_array_char_01.cpp
+fn cwe415_new_delete_array_char_01_good() -> Int in 0..=4
+  writes m415_array_char
+
+/// Juliet: CWE415_Double_Free__new_delete_array_int_01.cpp
+fn cwe415_new_delete_array_int_01_bad() -> Int in 0..=4
+  writes m415_array_int
+
+/// Juliet: CWE415_Double_Free__new_delete_array_int_01.cpp
+fn cwe415_new_delete_array_int_01_good() -> Int in 0..=4
+  writes m415_array_int

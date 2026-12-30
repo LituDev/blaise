@@ -1,0 +1,11 @@
+// CRC-64, for finding damage and not for secrets.
+
+/// Iso is that of ISO 3309, Ecma that of ECMA 182, which xz uses.
+enum Polynomial { Iso, Ecma }
+
+/// The checksum of `xs`.
+fn checksum(xs: View[U8], polynomial: Polynomial) -> U64
+
+/// For bytes in pieces: start with 0, and give each call the result of the
+/// one before.
+fn update(xs: View[U8], before: U64, polynomial: Polynomial) -> U64

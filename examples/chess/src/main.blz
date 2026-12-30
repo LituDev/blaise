@@ -1,0 +1,221 @@
+use chess.attacks
+use chess.board
+use chess.search
+use std.bytes
+use std.fmt
+use std.os
+use std.strconv
+
+// A chess engine. `chess uci` speaks the Universal Chess Interface on its input
+// and output, so any chess program can play against it.
+
+error ChessError { Usage, File(os.OsError), Position(board.FenError), Depth(board.DepthError), Search(search.SearchError), NoSuchMove }
+
+fn main(sys: System) -> Exit
+  writes attacks.tables, search.mind
+{
+  search.start()
+  run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("chess uci")
+      sys.stderr.write_line("chess best MILLISECONDS [POSITION]")
+      sys.stderr.write_line("chess count DEPTH [POSITION]")
+      sys.stderr.write_line("chess play MILLISECONDS     a game against itself")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or ChessError
+  writes search.mind
+  reads attacks.tables
+{
+  let what = argument(sys.args, at: 0)?
+  if what == "uci" { return uci(sys) }
+  let n = number(argument(sys.args, at: 1)?)?
+  var b = board.initial()
+  if os.arg_count(sys.args) > 2 { b = board.parse(argument(sys.args, at: 2)?) else |e| fail Position(e) }
+  if what == "count" {
+    count(b, depth: clamp(n, lo: 1, hi: 10), clock: sys.clock, out: sys.stdout)?
+  } else if what == "best" {
+    let a = search.best(b, clock: sys.clock, ms: n, most: 60) else |e| fail Search(e)
+    tell(a, out: sys.stdout)
+    answer(a.move, out: sys.stdout)
+  } else if what == "play" {
+    play(b, ms: n, clock: sys.clock, out: sys.stdout)?
+  } else {
+    fail Usage
+  }
+}
+
+fn argument(args: Args, at: Int in 0..=2) -> Text[max 4096] or ChessError {
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(args, at, into: raw) else fail Usage
+  return utf8(raw) else fail Usage
+}
+
+fn number(xs: View[U8]) -> Int in 1..=3600000 or ChessError {
+  let n = strconv.atoi(xs) else fail Usage
+  return clamp(n, lo: 1, hi: 3600000)
+}
+
+fn count(b: board.Board, depth: Int in 1..=10, clock: Clock, out: Out) -> or ChessError
+  reads attacks.tables
+{
+  let before = clock.millis()
+  let n = board.count_games(b, depth) else |e| fail Depth(e)
+  let after = clock.millis()
+  let took = if after > before { after - before } else { 1 }
+  out.write(describe(n))
+  out.write(" games, ")
+  out.write(describe(took))
+  out.write(" ms, ")
+  out.write(fmt.fixed(to_f64(n) / to_f64(took) / 1000.0, digits: 0))
+  out.write_line(" million a second")
+}
+
+/// A game of the engine against itself, until it is over or 300 half moves long.
+fn play(start: board.Board, ms: Int in 1..=3600000, clock: Clock, out: Out) -> or ChessError
+  writes search.mind
+  reads attacks.tables
+{
+  var b = start
+  for i in 0..300 {
+    let a = search.best(b, clock, ms, most: 60) else |e| {
+      if e != NoMoves { fail Search(e) }
+      out.write_line(if board.in_check(b) { "mate" } else { "stalemate" })
+      return
+    }
+    if i % 2 == 0 {
+      out.write(describe(i / 2 + 1))
+      out.write(". ")
+    }
+    out.write(board.name(a.move))
+    if i % 2 == 0 { out.write(" ") } else { out.write_line("") }
+    search.played(b)
+    b = board.after(b, m: a.move)
+    if b.quiet >= 100 { break }
+  }
+  out.write_line("draw")
+}
+
+fn uci(sys: System) -> or ChessError
+  writes search.mind
+  reads attacks.tables
+{
+  var input = os.open(sys.fs, path: "/dev/stdin") else |e| fail File(e)
+  var line: Bytes[max 4096] = []
+  var b = board.initial()
+  while true {
+    let _ = os.read_line(input, into: line) else |e| match e {
+      End -> return
+      _   -> fail File(e)
+    }
+    var at: Int in 0..=2147483647 = 0
+    let first = word(line, at)
+    if first == "quit" { return }
+    if first == "uci" {
+      sys.stdout.write_line("id name Blaise")
+      sys.stdout.write_line("uciok")
+    } else if first == "isready" {
+      sys.stdout.write_line("readyok")
+    } else if first == "ucinewgame" {
+      search.new_game()
+    } else if first == "position" {
+      b = position(line, from: at)?
+    } else if first == "go" {
+      let a = search.best(b, clock: sys.clock, ms: time_for(line, from: at, turn: b.turn)?, most: 60) else |e| fail Search(e)
+      tell(a, out: sys.stdout)
+      answer(a.move, out: sys.stdout)
+    }
+  }
+}
+
+/// The next word of a line, "" after the last.
+fn word(line: View[U8], at: inout Int in 0..=2147483647) -> Text[max 90] {
+  let f = bytes.fields_seq(line, at) else return ""
+  var w: Bytes[max 90] = []
+  if f.len > 90 || f.at + f.len > line.len { return "" }
+  w.append(line[f.at..f.at + f.len]) else return ""
+  return utf8(w) else ""
+}
+
+/// "startpos moves e2e4 e7e5" or "fen ... moves ...".
+fn position(line: Bytes[max 4096], from: Int in 0..=2147483647) -> board.Board or ChessError
+  writes search.mind
+  reads attacks.tables
+{
+  var at = from
+  var b = board.initial()
+  search.forget_game()
+  if word(line, at) == "fen" { b = board.parse(bytes_after(line, at)) else |e| fail Position(e) }
+  while true {
+    let w = word(line, at)
+    if w == "moves" { break }
+    if w == "" { return b }
+  }
+  while true {
+    let w = word(line, at)
+    if w == "" { return b }
+    search.played(b)
+    b = moved(b, w)?
+  }
+}
+
+/// The rest of a line, without the spaces it starts with.
+fn bytes_after(line: Bytes[max 4096], at: Int in 0..=2147483647) -> Bytes[max 4096] {
+  var rest: Bytes[max 4096] = []
+  var from = at
+  while from < line.len && line[from] == 32 { from = from + 1 }
+  if from < line.len { rest.append(line[from..]) else return [] }
+  return rest
+}
+
+fn moved(b: board.Board, w: Text[max 90]) -> board.Board or ChessError
+  reads attacks.tables
+{
+  for m in board.moves(b, takes_only: false) {
+    if board.name(m) == w { return board.after(b, m) }
+  }
+  fail NoSuchMove
+}
+
+/// How long to think: what is asked for, or a thirtieth of what is left.
+fn time_for(line: Bytes[max 4096], from: Int in 0..=2147483647, turn: Int in 0..=1) -> Int in 1..=3600000 or ChessError {
+  var at = from
+  while true {
+    let w = word(line, at)
+    if w == "" { return 1000 }
+    let own = (w == "wtime" && turn == 0) || (w == "btime" && turn == 1)
+    if w == "movetime" || own {
+      let n = number(word(line, at))?
+      return if own { max(n / 30, 1) } else { n }
+    }
+  }
+}
+
+fn tell(a: search.Answer, out: Out)
+  reads search.mind
+{
+  out.write("info depth ")
+  out.write(describe(a.depth))
+  out.write(" score ")
+  if abs(a.score) > search.MATE - 200 {
+    out.write("mate ")
+    let left = (search.MATE - abs(a.score) + 1) / 2
+    out.write(describe(if a.score > 0 { left } else { 0 - left }))
+  } else {
+    out.write("cp ")
+    out.write(describe(a.score))
+  }
+  out.write(" nodes ")
+  out.write_line(describe(search.nodes()))
+}
+
+fn answer(m: board.Move, out: Out) {
+  out.write("bestmove ")
+  out.write_line(board.name(m))
+}

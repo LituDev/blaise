@@ -1,0 +1,10 @@
+use b
+use nowhere
+
+import cpp "stdint.h" {
+  type A = owned "int*" release "free"
+
+  fn f() -> b.B
+    = "nullptr"
+    nothrow
+}

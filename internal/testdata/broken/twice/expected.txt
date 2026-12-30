@@ -1,0 +1,7 @@
+imports/lb.contract:4:8: S009 Buf is already declared at line 2
+imports/lb.contract:10:6: S009 one is already declared at line 6
+src/help.test.blz:5:4: S009 two is already declared at line 1
+src/main.blz:6:7: S009 LIMIT is already declared at line 4
+src/main.blz:12:6: S009 Note is already declared at line 8
+src/main.blz:25:4: S009 zero is already declared at line 21
+src/main.test.blz:1:4: S009 zero is already declared at src/main.blz:21

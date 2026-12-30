@@ -1,0 +1,65 @@
+use std.math.rand
+
+/// The rule as it is said, cell by cell.
+fn slow(before: Array[Bool, 4096], x: Int in 0..=63, y: Int in 0..=63) -> Bool {
+  var n: Int in 0..=9 = 0
+  for dy in 0..3 {
+    for dx in 0..3 {
+      let there = before[(y + 63 + dy) % 64 * 64 + (x + 63 + dx) % 64]
+      if there && (dx != 1 || dy != 1) && n < 9 { n = n + 1 }
+    }
+  }
+  return n == 3 || (n == 2 && before[y * 64 + x])
+}
+
+test "as the rule says, for a field that repeats" {
+  // 64 by 64 cells, over and over, are the same after a step as such a field
+  // whose own edges meet.
+  var r = rand.new(1970)
+  var small: Array[Bool, 4096] = filled(false)
+  for i in 0..4096 { small[i] = rand.int_n(r, n: 3) == 0 }
+  clear()
+  for y in 0..SIDE {
+    for x in 0..SIDE {
+      if small[y % 64 * 64 + x % 64] { set_alive(x, y) }
+    }
+  }
+  for _round in 0..5 {
+    var later: Array[Bool, 4096] = filled(false)
+    for y in 0..64 {
+      for x in 0..64 { later[y * 64 + x] = slow(small, x, y) }
+    }
+    small = later
+    step()
+    for y in 0..64 {
+      for x in 0..64 {
+        expect is_alive(x, y) == small[y * 64 + x]
+        expect is_alive(x + 4032, y: y + 1984) == small[y * 64 + x]
+      }
+    }
+  }
+}
+
+test "the gun makes a glider every 30 generations" {
+  place(embed("patterns/gun.rle")) else fail
+  expect population() == 36
+  for _i in 0..15 { step_twice() }
+  expect population() == 41
+  for _i in 0..150 { step_twice() }
+  expect population() == 36 + 11 * 5
+}
+
+test "the acorn settles as it is known to" {
+  place(embed("patterns/acorn.rle")) else fail
+  for _i in 0..2603 { step_twice() }
+  expect population() == 633
+}
+
+test "what is no pattern is refused" {
+  let wrong: List[Text[max 16], max 4] = ["3o", "3z!", "5000o!", "99999$!"]
+  for w in wrong {
+    var refused = false
+    place(w) else |e| { refused = e != TooLarge || w.len > 3 }
+    expect refused
+  }
+}

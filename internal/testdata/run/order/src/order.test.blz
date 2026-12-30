@@ -1,0 +1,38 @@
+use std.maps
+
+test "a failure passes on from inside an expression" {
+  let a = mixed(8, y: 6) else fail
+  expect a == 37
+  let _ = mixed(8, y: -6) else |e| {
+    expect e == Neg
+    return
+  }
+  fail
+}
+
+test "what && does not reach does not fail" {
+  let a = guarded(0, y: -5) else fail
+  expect !a
+  let b = guarded(1, y: 8) else fail
+  expect b
+  let _ = guarded(1, y: -5) else |e| {
+    expect e == Neg
+    return
+  }
+  fail
+}
+
+test "calls run before what they are given to" {
+  var w = World { way: 3, rng: 5 }
+  expect wander(w) == 9
+  expect w.rng == 6
+  expect twice(w) == 8
+  expect rand(w.rng) + rand(w.rng) == 15
+}
+
+test "a state made by a generic function" {
+  expect total() == 0
+  maps.put(book.sums, key: 1, v: 40) else fail
+  maps.put(book.sums, key: 2, v: 2) else fail
+  expect total() == 42
+}

@@ -1,0 +1,71 @@
+fn put(key: U64, value: sink Bytes[max 256]) -> or CacheError {
+  if entries.find(.key == key) is some(id) {
+    let ev = entries.edit_at(id)
+    ev.value = value
+    unlink(id)?
+    push_front(id)?
+    return
+  }
+  if entries.len == entries.cap { evict_tail()? }
+  let id = entries.insert(Entry { key, value, prev: none, next: none }) else fail Corrupt
+  push_front(id)?
+}
+
+fn get(key: U64) -> Bytes[max 256] or CacheError {
+  let id = entries.find(.key == key) else fail Miss
+  unlink(id)?
+  push_front(id)?
+  let ev = entries.get(id) else fail Corrupt
+  return copy(ev.value)
+}
+
+fn unlink(id: EntryId) -> or CacheError
+  writes entries, order
+{
+  let e = entries.get(id) else fail Corrupt
+  let prev = e.prev
+  let next = e.next
+
+  if prev is some(p) {
+    let pv = entries.edit(p) else fail Corrupt
+    pv.next = next
+  } else {
+    order.head = next
+  }
+
+  if next is some(n) {
+    let nv = entries.edit(n) else fail Corrupt
+    nv.prev = prev
+  } else {
+    order.tail = prev
+  }
+
+  let ev = entries.edit_at(id)
+  ev.prev = none
+  ev.next = none
+}
+
+fn push_front(id: EntryId) -> or CacheError
+  writes entries, order
+{
+  let ev = entries.edit(id) else fail Corrupt
+  let old_head = order.head
+  ev.prev = none
+  ev.next = old_head
+
+  order.head = some(id)
+  if order.tail is none { order.tail = some(id) }
+
+  if old_head is some(h) {
+    let hv = entries.edit(h) else fail Corrupt
+    hv.prev = some(id)
+  }
+}
+
+fn evict_tail() -> or CacheError
+  writes entries, order
+{
+  let tail = order.tail else fail Corrupt
+  unlink(tail)?
+  entries.remove(tail) else fail Corrupt
+}

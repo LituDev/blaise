@@ -1,0 +1,67 @@
+// Mistakes in a process library's contract.
+
+import process "cstdlib" {
+  error E {
+    Crashed
+    Slow
+  }
+
+  error Other {
+    X
+  }
+
+  error Rich {
+    Crashed
+    Code(I32)
+  }
+
+  type Handle = owned "void*" release "std::free"
+
+  callback Tick(n: I32) -> Bool = "bool (*)(int)"
+
+  type Pair = struct "div_t" {
+    quot: I32
+    rem:  I32
+  }
+
+  fn no_traps(a: I32) -> I32 or E
+    = "$a"
+    nothrow
+
+  fn no_error(a: I32) -> I32
+    = "$a"
+    traps -> E.Crashed
+    nothrow
+
+  fn wrong_error(a: I32) -> I32 or E
+    = "$a"
+    traps -> Other.X
+    timeout 10 ms -> Other.X
+    nothrow
+
+  fn handle_result() -> Handle or E
+    = "std::malloc(1)"
+    traps -> E.Crashed
+    nothrow
+
+  fn callback_param(t: Tick) -> or E
+    = "$t(1)"
+    traps -> E.Crashed
+    nothrow
+
+  fn struct_param(p: Pair) -> or E
+    = "(void)$p"
+    traps -> E.Crashed
+    nothrow
+
+  fn payload_error(a: I32) -> I32 or Rich
+    = "$a"
+    traps -> Rich.Crashed
+    nothrow
+
+  /// The same with no result.
+  fn payload_alone(a: I32) -> or Rich
+    = "(void)$a"
+    traps -> Rich.Crashed
+    nothrow
+}

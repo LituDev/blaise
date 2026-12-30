@@ -1,0 +1,163 @@
+use std.bytes
+use std.strconv
+
+fn next(xs: View[U8], at: inout Int in 0..=2147483647) -> Element or Asn1Error {
+  if at >= xs.len { fail Malformed }
+  let first = xs[at]
+  at = at + 1
+  let class: Class = match first >> 6 {
+    0 -> Universal
+    1 -> Application
+    2 -> Context
+    _ -> Private
+  }
+  var tag: Int in 0..=2147483647 = first & 31
+  if tag == 31 {
+    tag = base_128(xs, at)?
+    // The short form is the only right one for these.
+    if tag < 31 { fail Malformed }
+  }
+  let len = length(xs, at)?
+  let from = at
+  if from + len > xs.len { fail Malformed }
+  at = from + len
+  return Element { class, tag, holds: (first & 32) != 0, body: bytes.Span { at: from, len } }
+}
+
+fn int(body: View[U8]) -> I64 or Asn1Error {
+  if body.len == 0 { fail Malformed }
+  if body.len > 1 && ((body[0] == 0 && body[1] < 128) || (body[0] == 255 && body[1] >= 128)) { fail Malformed }
+  if body.len > 8 { fail OutOfRange }
+  var n: Wrap[U64] = if body[0] >= 128 { 18446744073709551615 } else { 0 }
+  for b in body { n = (n << 8) | b }
+  let u = bits(n)
+  return if u >= 9223372036854775808 { u - 18446744073709551616 } else { u }
+}
+
+fn boolean(body: View[U8]) -> Bool or Asn1Error {
+  if body.len != 1 || (body[0] != 0 && body[0] != 255) { fail Malformed }
+  return body[0] == 255
+}
+
+fn object_id(body: View[U8], out: inout Bytes) -> or Asn1Error {
+  if body.len == 0 { fail Malformed }
+  var at: Int in 0..=2147483647 = 0
+  let first = base_128(body, at)?
+  // The first two numbers are written as one.
+  let one = min(first / 40, 2)
+  out.append(describe(one)) else fail NoMemory
+  out.push(0x2E) else fail NoMemory
+  out.append(describe(first - one * 40)) else fail NoMemory
+  while at < body.len {
+    let n = base_128(body, at)?
+    out.push(0x2E) else fail NoMemory
+    out.append(describe(n)) else fail NoMemory
+  }
+}
+
+fn write(out: inout Bytes, class: Class, tag: Int in 0..=2147483647, holds: Bool, body: View[U8]) -> or NoMemory {
+  let top: Int in 0..=192 = match class {
+    Universal   -> 0
+    Application -> 64
+    Context     -> 128
+    Private     -> 192
+  }
+  let form = if holds { 32 } else { 0 }
+  if tag < 31 {
+    out.push(top + form + tag)?
+  } else {
+    out.push(top + form + 31)?
+    write_128(out, n: tag)?
+  }
+  let n = body.len
+  if n < 128 {
+    out.push(n)?
+  } else {
+    var raw: Array[U8, 8] = filled(0)
+    let wide: U64 = n
+    write_be(raw, at: 0, value: wide)
+    var from: Int in 0..=7 = 0
+    while from < 7 && raw[from] == 0 { from = from + 1 }
+    out.push(128 + 8 - from)?
+    out.append(raw[from..])?
+  }
+  out.append(body)?
+}
+
+fn write_int(out: inout Bytes, n: I64) -> or NoMemory {
+  var raw: Array[U8, 8] = filled(0)
+  let whole: Wrap[U64] = bits(n)
+  write_be(raw, at: 0, value: bits(whole))
+  var from: Int in 0..=7 = 0
+  while from < 7 && ((raw[from] == 0 && raw[from + 1] < 128) || (raw[from] == 255 && raw[from + 1] >= 128)) { from = from + 1 }
+  write(out, class: Universal, tag: INTEGER, holds: false, body: raw[from..])?
+}
+
+fn write_object_id(out: inout Bytes, id: View[U8]) -> or Asn1Error {
+  var body: Bytes = []
+  var at: Int in 0..=2147483647 = 0
+  var first: Int in 0..=2147483647 = 0
+  var count: Int in 0..=2147483647 = 0
+  while bytes.split_seq(id, sep: 0x2E, at) is some(s) {
+    let n = strconv.parse_uint(id[s.at..s.at + s.len], base: 10) else fail Malformed
+    if n > 2147483647 { fail OutOfRange }
+    if count == 0 {
+      if n > 2 { fail Malformed }
+      first = n
+    } else if count == 1 {
+      if first < 2 && n > 39 { fail Malformed }
+      let both = first * 40 + n
+      if both > 2147483647 { fail OutOfRange }
+      write_128(body, n: both) else fail NoMemory
+    } else {
+      write_128(body, n) else fail NoMemory
+    }
+    count = min(count + 1, 2147483647)
+  }
+  if count < 2 { fail Malformed }
+  write(out, class: Universal, tag: OBJECT_ID, holds: false, body) else fail NoMemory
+}
+
+/// A number of seven bits in each byte, the highest first; the last has no
+/// upper bit.
+fn base_128(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=2147483647 or Asn1Error {
+  var n: Int in 0..=2147483647 = 0
+  // A zero at the front has no place in it.
+  if at < xs.len && xs[at] == 128 { fail Malformed }
+  while at < xs.len {
+    let b = xs[at]
+    at = at + 1
+    let more = n * 128 + (b & 127)
+    if more > 2147483647 { fail OutOfRange }
+    n = more
+    if b < 128 { return n }
+  }
+  fail Malformed
+}
+
+fn write_128(out: inout Bytes, n: Int in 0..=2147483647) -> or NoMemory {
+  for i in 0..4 {
+    let shift: Int in 7..=28 = (4 - i) * 7
+    if (n >> shift) > 0 { out.push(128 + ((n >> shift) & 127))? }
+  }
+  out.push(n & 127)?
+}
+
+fn length(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=2147483647 or Asn1Error {
+  if at >= xs.len { fail Malformed }
+  let first = xs[at]
+  at = at + 1
+  if first < 128 { return first }
+  // 128 alone is a length that is not said, which DER does not have.
+  let size = first & 127
+  if size == 0 || size > 4 || at + size > xs.len || xs[at] == 0 { fail Malformed }
+  var n: Int in 0..=4294967295 = 0
+  for _i in 0..size {
+    if at < xs.len {
+      n = min(n * 256 + xs[at], 4294967295)
+      at = at + 1
+    }
+  }
+  if n < 128 || n > 2147483647 { fail Malformed }
+  return n
+}

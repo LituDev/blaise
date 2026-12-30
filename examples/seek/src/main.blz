@@ -1,0 +1,102 @@
+use seek.needle
+use seek.search
+use seek.tree
+use std.os
+
+const WORKERS: Int in 1..=16 = 16
+
+type Options {
+  want: search.Want
+  root: Text[max 4096]
+}
+
+error SeekError { Usage, File(os.OsError), Start(TaskError), Lost(ChanError), TooDeep }
+
+fn main(sys: System) -> Exit {
+  let found = run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("seek [-c] TEXT [PATH]    prints the lines that have TEXT, or their number")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  if found.lines == 0 { return Exit.Failure }
+  return Exit.Success
+}
+
+fn run(sys: System) -> tree.Tally or SeekError {
+  var at: Int in 0..=2 = 0
+  let first = argument(sys.args, at: 0)?
+  let count = first == "-c"
+  if count { at = 1 }
+  let text = argument(sys.args, at)?
+  if text.len > 256 { fail Usage }
+  var part: Bytes[max 256] = []
+  part.append(text) else fail Usage
+  let n = needle.new(part) else fail Usage
+  var root: Text[max 4096] = "."
+  if os.arg_count(sys.args) > at + 1 { root = argument(sys.args, at: at + 1)? }
+  let o = Options { want: search.Want { text: n, quiet: count }, root }
+  let jobs: Chan[tree.Job, max 64] = chan() else |e| fail Start(e)
+  let news: Chan[tree.News, max 256] = chan() else |e| fail Start(e)
+  let desk = tree.Desk { jobs, news }
+  let tallies: Chan[tree.Tally, max 16] = chan() else |e| fail Start(e)
+  var all = tree.Tally { lines: 0, files: 0, failed: 0 }
+  crew(sys, o, left: WORKERS, desk, tallies, all)?
+  if count { sys.stdout.write_line(describe(all.lines)) }
+  if all.failed > 0 { sys.stderr.write_line("some files could not be read") }
+  return all
+}
+
+fn argument(args: Args, at: Int in 0..=3) -> Text[max 4096] or SeekError {
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(args, at, into: raw) else fail Usage
+  return utf8(raw) else fail Usage
+}
+
+/// Starts `left` workers, gives them the root, and waits until all is searched.
+fn crew(sys: System, o: Options, left: Int in 0..=16, desk: tree.Desk, tallies: Chan[tree.Tally, max 16], all: inout tree.Tally) -> or SeekError
+  recurses max 17 else TooDeep
+{
+  if left == 0 {
+    var failed: SeekError? = none
+    hand_out(sys.fs, root: o.root, desk) else |e| { failed = some(e) }
+    desk.jobs.close()
+    if failed is some(e) { fail e }
+    return
+  }
+  let task = go heavy tree.work(sys.fs, want: o.want, desk, tallies, out: sys.stdout, log: sys.stderr) else |e| fail Start(e)
+  var failed: SeekError? = none
+  crew(sys, o, left: left - 1, desk, tallies, all) else |e| { failed = some(e) }
+  let t = tallies.recv(within: 3600000) else |e| {
+    failed = some(Lost(e))
+    tree.Tally { lines: 0, files: 0, failed: 0 }
+  }
+  task.join(within: 60000) else |e| fail Start(e)
+  if failed is some(e) { fail e }
+  all.lines = add(all.lines, b: t.lines)
+  all.files = add(all.files, b: t.files)
+  all.failed = add(all.failed, b: t.failed)
+}
+
+fn add(a: Count, b: Count) -> Count {
+  if b > 4294967295 { return a }
+  return a + b
+}
+
+/// Sends what is at `root`, and waits until every job that comes of it is done.
+fn hand_out(fs: FsRead, root: Text[max 4096], desk: tree.Desk) -> or SeekError {
+  var info = os.Info { size: 0, modified: 0, mode: 0, folder: false, link: false }
+  os.stat(fs, path: root, out: info) else |e| fail File(e)
+  let first: tree.Job = if info.folder { Folder(root) } else { File(root) }
+  desk.jobs.send(first, within: 0) else |e| fail Lost(e)
+  var open: Count = 1
+  while open > 0 {
+    let n = desk.news.recv(within: 3600000) else |e| fail Lost(e)
+    match n {
+      More -> { open = open + 1 }
+      Done -> { open = open - 1 }
+    }
+  }
+}

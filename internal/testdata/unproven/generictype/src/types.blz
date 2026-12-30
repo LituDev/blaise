@@ -1,0 +1,27 @@
+fn uses(p: Pair[U8, Bool]) -> U8 {
+  let a = Pair { first: 1, second: p.second }
+  let b: Pair[U8, U8] = Pair { first: 1, second: true }
+  let c: Pair[U8, U8] = p
+  let d = Missing
+  let e = Got(3)
+  let f = Got(p.first, 2)
+  let g = Pair { first: p.first }
+  let h = Pair { first: p.first, second: p.first, third: 1 }
+  let i: Maybe[U8] = Got(true)
+  let j = Pair { first: nothing, second: 1 }
+  let k = match i {
+    Got(x) -> x
+  }
+  let xs: List[U8, max 2] = [1]
+  let l = Pair { first: xs, second: p }
+  return l.second.first + k
+}
+
+fn wrong(a: Pair, b: Pair[U8], c: Pair[U8, 4], d: Maybe[List[U8]], e: Pair[View[U8], U8], n: U8[Bool]) {
+}
+
+fn same[T](a: Pair[T, T], b: T) -> Bool {
+  let c = Pair { first: copy(b), second: copy(a.first) }
+  let d: Pair[T, U8] = c
+  return a == c || d.second > 3
+}

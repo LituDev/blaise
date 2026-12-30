@@ -1,0 +1,2 @@
+src/shop/cart.blz:5:1: S002 test is not allowed here: test blocks belong in the .test.blz beside this file
+src/shop/cart.test.blz:5:1: S002 example is not allowed here: example blocks belong in the .api.blz

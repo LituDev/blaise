@@ -1,0 +1,59 @@
+use libc
+
+test "a C struct result becomes a record" {
+  let q = libc.div(17, b: 5)
+  expect q.quot == 3
+  expect q.rem == 2
+}
+
+test "a C string result is copied" {
+  expect home_set()
+  let v = libc.getenv("BLAISE_CABI_SET") else |_e| {
+    fail
+  }
+  expect v == "a=b é"
+}
+
+test "a null C string becomes an error" {
+  let _v = libc.getenv("BLAISE_SURELY_UNSET_VARIABLE") else |e| {
+    expect e == Unset
+    return
+  }
+  fail
+}
+
+test "text with a zero byte is not passed as a C string" {
+  let _v = libc.getenv("A\u{0}B") else |e| {
+    expect e == HasNul
+    return
+  }
+  fail
+}
+
+test "floats cross both ways" {
+  let x = libc.atof("2.5") else |_e| {
+    fail
+  }
+  expect x == 2.5
+  expect libc.half(3.0) == 1.5
+}
+
+test "a set C struct is read back after the call" {
+  var p = libc.Point { x: 1, y: 1.5 }
+  libc.shift(p, dx: -3)
+  expect p.x == -2
+  expect p.y == 3.0
+  expect libc.sum(p) == 1.0
+  libc.place(p, x: 4)
+  expect p.x == 4
+  expect p.y == 8.0
+}
+
+test "a false bool result fails a call that returns nothing" {
+  libc.positive(3) else fail
+  libc.positive(-3) else |e| {
+    expect e == HasNul
+    return
+  }
+  fail
+}

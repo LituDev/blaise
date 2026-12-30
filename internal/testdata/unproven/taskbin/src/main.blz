@@ -1,0 +1,57 @@
+// In a program, the code beside a task is what main and the tasks
+// reach (spec 13.3): peek runs in the program and reads the
+// task's state; probe only runs in a test that starts no task, so it
+// shares nothing with one. The program and each test run on their own, so
+// a test may start the task main starts, once.
+
+type Tally {
+  seen: Bool
+}
+
+state tally: Tally = Tally { seen: false }
+
+fn counts(done: Chan[Bool, max 1])
+  writes tally
+{
+  tally.seen = true
+  done.send(tally.seen, within: 1000) else {
+    done.close()
+  }
+}
+
+fn peek() -> Bool
+  reads tally
+{
+  return tally.seen
+}
+
+fn probe() -> Bool
+  reads tally
+{
+  return !tally.seen
+}
+
+fn main(sys: System) -> Exit
+  reads tally
+{
+  let done: Chan[Bool, max 1] = chan() else |_e| {
+    sys.stderr.write_line("no channel")
+    return Exit.Failure
+  }
+  let t = go heavy counts(done) else |_e| {
+    sys.stderr.write_line("no task")
+    return Exit.Failure
+  }
+  let seen = done.recv(within: 1000) else |_e| {
+    sys.stderr.write_line("nothing counted")
+    false
+  }
+  t.join(within: 1000) else |_e| {
+    sys.stderr.write_line("still counting")
+    return Exit.Failure
+  }
+  if seen != peek() {
+    sys.stderr.write_line("tally moved")
+  }
+  return Exit.Success
+}

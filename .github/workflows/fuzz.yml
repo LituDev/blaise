@@ -1,0 +1,50 @@
+name: fuzz
+
+# blaise fuzz mutates the example projects and runs every mutant the checker
+# still accepts under ASan and UBSan, and against its release build. A
+# finding is a program that checks and then misbehaves: a bug in the
+# checker, the emitter or the runtime. It runs every night, and by hand for
+# as long as asked.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to fuzz, in minutes
+        default: "45"
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install z3 and libopus
+        run: sudo apt-get update && sudo apt-get install -y z3 libopus-dev libssl-dev libsqlite3-dev pkg-config
+      - name: Fuzz
+        env:
+          MINUTES: ${{ inputs.minutes || '45' }}
+        run: |
+          go build -o blaise ./cmd/blaise
+          seeds=$(for d in examples/*/ bench/ports/*/ internal/testdata/proven/*/ internal/testdata/run/*/; do
+            [ -f "$d/project.toml" ] && echo "${d%/}"; done)
+          # The run number seeds the random choices: each night explores
+          # other mutants, and a run can be repeated with -rand.
+          ./blaise fuzz -for "${MINUTES}m" -rand "${{ github.run_number }}" -out findings $seeds
+          # Programs of tasks, light against heavy.
+          ./blaise fuzz -tasks -for 10m -rand "${{ github.run_number }}" -out findings-tasks
+      - name: Keep the findings
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings-${{ github.run_number }}
+          path: |
+            findings
+            findings-tasks
+          retention-days: 30

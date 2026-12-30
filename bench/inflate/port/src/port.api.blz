@@ -1,0 +1,7 @@
+use std.compress.flate
+
+/// Adds what the deflate stream `xs` stands for to `out`.
+fn unpack(xs: View[U8], out: inout Bytes) -> or flate.FlateError
+
+/// Adds `xs` as a deflate stream to `out`.
+fn pack(xs: View[U8], out: inout Bytes) -> or NoMemory

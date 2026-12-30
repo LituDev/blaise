@@ -1,0 +1,79 @@
+fn sum_of(c: Chan[U32, max 4], n: U32) -> U32 or ChanError {
+  var sum: U32 = 0
+  for _i in 0..n {
+    let x = c.recv(within: 5000)?
+    sum = (sum + x % 100) % 1000
+  }
+  return sum
+}
+
+test "a group is joined as one" {
+  let from: Chan[U32, max 4] = chan() else fail
+  let to: Chan[U32, max 4] = chan() else fail
+  var g: Tasks[max 6] = made()
+  starts(g, from, to: to) else fail
+  from.send(20, within: 100) else fail
+  from.send(22, within: 100) else fail
+  ends(g) else fail
+  let sum = sum_of(to, n: 2) else fail
+  expect sum == 42
+}
+
+test "a group with no task in it" {
+  let g: Tasks[max 6] = tasks()
+  g.join(within: 0) else fail
+}
+
+test "a full group" {
+  let gate: Chan[U32, max 4] = chan() else fail
+  let n = taken(gate) else fail
+  expect n == 3
+}
+
+test "a task that has ended leaves its group" {
+  let to: Chan[U32, max 4] = chan() else fail
+  var g: Tasks[max 1] = tasks()
+  var tries: U32 = 0
+  var done: U32 = 0
+  while done < 20 && tries < 20000000 {
+    tries = tries + 1
+    go heavy gives(to, n: 1, times: 1) in g else |e| {
+      if e == Full { continue }
+      fail
+    }
+    let _n = to.recv(within: 5000) else fail
+    done = done + 1
+  }
+  g.join(within: 5000) else fail
+  expect done == 20
+}
+
+test "groups within a group" {
+  let to: Chan[U32, max 4] = chan() else fail
+  var g: Tasks[max 1] = tasks()
+  go heavy parent(to) in g else fail
+  let n = to.recv(within: 5000) else fail
+  g.join(within: 5000) else fail
+  expect n == 30
+}
+
+test "a group joined too late runs on" {
+  let from: Chan[U32, max 4] = chan() else fail
+  let to: Chan[U32, max 4] = chan() else fail
+  var g: Tasks[max 6] = tasks()
+  starts(g, from, to: to) else fail
+  var late = false
+  g.join(within: 10) else |e| match e {
+    Timeout -> {
+      late = true
+    }
+    Full -> fail
+  }
+  expect late
+  g = tasks()
+  starts(g, from, to: to) else fail
+  for i in 1..5 { from.send(i, within: 1000) else fail }
+  let sum = sum_of(to, n: 4) else fail
+  g.join(within: 5000) else fail
+  expect sum == 10
+}

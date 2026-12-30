@@ -1,0 +1,65 @@
+use std.slices
+
+type Held {
+  xs: Array[U8, 4]
+}
+
+state held: Held = Held { xs: filled(0) }
+
+fn reverse[T](xs: inout View[T]) {
+  for i in 0..xs.len / 2 {
+    let j = xs.len - 1 - i
+    let was = copy(xs[i])
+    xs[i] = copy(xs[j])
+    xs[j] = was
+  }
+}
+
+fn shift[T](xs: inout View[T], x: T) {
+  if xs.len == 0 { return }
+  for i in 1..xs.len { xs[xs.len - i] = copy(xs[xs.len - i - 1]) }
+  xs[0] = copy(x)
+}
+
+fn set_first(xs: inout View[U8], x: U8) {
+  xs[0] = x
+}
+
+fn count_up(xs: inout View[Item]) {
+  for i in 0..xs.len {
+    if xs[i].n < 255 { xs[i].n = xs[i].n + 1 }
+  }
+}
+
+fn head(xs: inout View[U8], n: U16) {
+  write_be(xs, at: 0, value: n)
+}
+
+/// Sorts and reads through the same view: the length is known throughout.
+fn largest(xs: inout View[U8]) -> U8 {
+  if xs.len == 0 { return 0 }
+  slices.sort_func(xs, before: less)
+  let last = xs[xs.len - 1]
+  set_first(xs[xs.len - 1..], x: last)
+  return top(xs)
+}
+
+fn fill_words(p: inout Pack) {
+  reverse(p.words)
+  let n = p.words.len
+  if n > 1 { reverse(p.words[1..n]) }
+}
+
+fn bump_state() -> U8 {
+  set_first(held.xs, x: 3)
+  set_first(held.xs[2..], x: 4)
+  return held.xs[0] | held.xs[2]
+}
+
+fn top(xs: View[U8]) -> U8 {
+  return if xs.len > 0 { xs[xs.len - 1] } else { 0 }
+}
+
+fn less(a: U8, b: U8) -> Bool {
+  return a < b
+}

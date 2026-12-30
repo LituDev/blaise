@@ -1,0 +1,5 @@
+name       = "gostd"
+kind       = "bin"
+stack_max  = 262144
+heap_max   = 1073741824
+[dependencies]

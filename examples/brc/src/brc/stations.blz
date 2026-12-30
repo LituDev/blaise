@@ -1,0 +1,209 @@
+use std.bytes
+use std.math.bits
+use std.slices
+
+const ONES: U64 = 0x0101_0101_0101_0101
+const HIGHS: U64 = 0x8080_8080_8080_8080
+const SEMICOLONS: U64 = 0x3B3B_3B3B_3B3B_3B3B
+
+/// A name in a line: its first sixteen bytes, zeros after its end, and how long
+/// it is.
+type Name {
+  first:  U64
+  second: U64
+  len:    Int in 0..=100
+}
+
+/// A number, and how many bytes it and the line's end take.
+type Reading {
+  tenths: Int in -999..=999
+  len:    Int in 4..=6
+}
+
+fn none_yet() -> Stations {
+  let empty = Row { first: 0, second: 0, sum: 0, count: 0, least: 999, most: -999, place: 0, len: 0 }
+  return Stations { rows: filled(empty), names: [], places: [] }
+}
+
+fn add_lines(all: inout Stations, xs: View[U8], upto: Int in 0..=2147483647) -> Int in 0..=2147483647 or StationsError {
+  // Three places are read in turn: the processor works on all three at once,
+  // where in one it waits for the end of a line to know where the next starts.
+  let second = line_after(xs, from: upto / 3)
+  let third = line_after(xs, from: upto / 3 * 2)
+  var a: Int in 0..=2147483647 = 0
+  var b = second
+  var c = third
+  while a < second && b < third && c < upto && a < upto && b < upto {
+    a = add_line(all, xs, at: a)?
+    b = add_line(all, xs, at: b)?
+    c = add_line(all, xs, at: c)?
+  }
+  while a < second && a < upto { a = add_line(all, xs, at: a)? }
+  while b < third && b < upto { b = add_line(all, xs, at: b)? }
+  while c < upto { c = add_line(all, xs, at: c)? }
+  return max(a, max(b, c))
+}
+
+fn merge(all: inout Stations, one: Station) -> or StationsError {
+  if one.name.len > 100 || one.name.len == 0 { fail Malformed }
+  var padded: Array[U8, 128] = filled(0)
+  for i in 0..one.name.len { padded[i] = one.name[i] }
+  padded[one.name.len] = 59
+  let name = name_at(padded, at: 0)?
+  let row = row_of(all, name, xs: one.name)?
+  let r = all.rows[row]
+  all.rows[row].least = min(r.least, one.least)
+  all.rows[row].most = max(r.most, one.most)
+  all.rows[row].sum = narrow(r.sum + one.sum) else fail TooMany
+  all.rows[row].count = r.count + one.count
+}
+
+fn station(all: Stations, at: Int in 0..=65535) -> Station {
+  let row = all.places.get(at) else 0
+  let r = all.rows[row]
+  return Station { name: all.names[at], least: r.least, most: r.most, sum: r.sum, count: r.count }
+}
+
+fn sorted(all: Stations) -> List[U16, max 10000] {
+  var order: List[U16, max 10000] = []
+  for i in 0..all.names.len {
+    if order.len < 10000 { let _ = order.push(i) else return order }
+  }
+  slices.sort_func(order, before: fn(a, b) -> before(all, a, b))
+  return order
+}
+
+fn before(all: Stations, a: U16, b: U16) -> Bool {
+  if a >= all.names.len || b >= all.names.len { return false }
+  return bytes.compare(all.names[a], b: all.names[b]) < 0
+}
+
+/// Where the first line after `from` starts; 0 when `from` is 0 or none does
+/// soon.
+fn line_after(xs: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647
+  requires from + 128 <= xs.len
+{
+  if from == 0 { return 0 }
+  for i in 0..128 {
+    if xs[from + i] == 10 { return from + i + 1 }
+  }
+  return 0
+}
+
+/// Adds the line at `at`, and says where the next one starts.
+fn add_line(all: inout Stations, xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=2147483647 or StationsError
+  requires at + 128 <= xs.len
+  ensures result > at
+{
+  let name = name_at(xs, at)?
+  let from = at + name.len + 1
+  let word: U64 = read_le(xs, at: from)
+  let r = reading(word)?
+  let row = row_of(all, name, xs: xs[at..at + name.len])?
+  add(all.rows[row], tenths: r.tenths)
+  return narrow(from + r.len) else fail TooMany
+}
+
+/// 128 in each byte of `word` that is a semicolon, up to the first.
+fn semicolons(word: U64) -> U64 {
+  let x: Wrap[U64] = word ^ SEMICOLONS
+  return bits(x - ONES) & (bits(x) ^ 0xFFFF_FFFF_FFFF_FFFF) & HIGHS
+}
+
+/// Every bit below the byte in which the lowest bit of `mark` is.
+fn below(mark: U64) -> U64 {
+  let m: Wrap[U64] = mark
+  return bits(m ^ (m - 1)) >> 8
+}
+
+fn name_at(xs: View[U8], at: Int in 0..=2147483647) -> Name or StationsError
+  requires at + 128 <= xs.len
+{
+  let a: U64 = read_le(xs, at: at)
+  let b: U64 = read_le(xs, at: at + 8)
+  let in_a = semicolons(a)
+  let in_b = semicolons(b)
+  let short = in_a != 0
+  let second = bits.pick(short, a: 0, b: b & below(in_b))
+  if (in_a | in_b) == 0 { return long_name(xs, at, first: a, second: b)? }
+  let first = a & bits.pick(short, a: below(in_a), b: 0xFFFF_FFFF_FFFF_FFFF)
+  let len = bits.pick(short, a: bits.trailing_zeros(in_a) / 8, b: 8 + bits.trailing_zeros(in_b) / 8)
+  if len == 0 || len > 100 { fail Malformed }
+  return Name { first, second, len }
+}
+
+fn long_name(xs: View[U8], at: Int in 0..=2147483647, first: U64, second: U64) -> Name or StationsError
+  requires at + 128 <= xs.len
+{
+  for i in 16..=100 {
+    if xs[at + i] == 59 { return Name { first, second, len: i } }
+  }
+  fail Malformed
+}
+
+/// Reads "-12.3\n", "4.5\n" and the like from the lowest byte of `word` up,
+/// without a branch that depends on the number: 4.5 becomes 04.5, and then every
+/// byte has one place.
+fn reading(word: U64) -> Reading or StationsError {
+  let minus = (word & 0xFF) == 45
+  let digits = bits.pick(minus, a: word >> 8, b: word)
+  let two = ((digits >> 8) & 0xFF) != 46
+  let one: Wrap[U64] = digits
+  let line = bits.pick(two, a: digits, b: bits(one << 8) | 48) & 0xFF_FFFF_FFFF
+  let x = line ^ 0x0A_302E_3030
+  if (((x + 0x0600_0606) | x) & 0xFF_F0FF_F0F0) != 0 { fail Malformed }
+  let n = (x & 15) * 100 + ((x >> 8) & 15) * 10 + ((x >> 24) & 15)
+  if n > 999 { fail Malformed }
+  let len = bits.pick(two, a: 5, b: 4) + bits.pick(minus, a: 1, b: 0)
+  if len > 6 || len < 4 { fail Malformed }
+  if minus { return Reading { tenths: 0 - n, len } }
+  return Reading { tenths: n, len }
+}
+
+/// The row of the station of that name, which is a new one when it is not
+/// there. `xs` is the whole name.
+fn row_of(all: inout Stations, name: Name, xs: View[U8]) -> Int in 0..=32767 or StationsError {
+  let mixed: Wrap[U64] = name.first ^ bits.rotate_left(name.second, n: 23)
+  let row: Int in 0..=32767 = bits(mixed * 0x9E37_79B9_7F4A_7C15) >> 49
+  let r = all.rows[row]
+  // Nearly always it is the first that is looked at.
+  if r.first == name.first && r.second == name.second && r.len == name.len && name.len <= 16 { return row }
+  return search(all, from: row, name, xs)?
+}
+
+/// The same, one row after another from `from` on.
+fn search(all: inout Stations, from: Int in 0..=32767, name: Name, xs: View[U8]) -> Int in 0..=32767 or StationsError {
+  var row = from
+  while true {
+    let r = all.rows[row]
+    if r.first == name.first && r.second == name.second && r.len == name.len {
+      if name.len <= 16 { return row }
+      let known = all.names.get(max(r.place, 1) - 1) else fail TooMany
+      if bytes.equal(known, b: xs) { return row }
+    }
+    if r.place == 0 {
+      start(all, row, name, xs)?
+      return row
+    }
+    row = (row + 1) & 32767
+  }
+}
+
+fn start(all: inout Stations, row: Int in 0..=32767, name: Name, xs: View[U8]) -> or StationsError {
+  if all.names.len >= NAMES { fail TooMany }
+  var whole: Bytes[max 100] = []
+  whole.append(xs) else fail Malformed
+  all.names.push(whole) else fail TooMany
+  all.places.push(row) else fail TooMany
+  all.rows[row].first = name.first
+  all.rows[row].second = name.second
+  all.rows[row].len = name.len
+  all.rows[row].place = all.names.len
+}
+
+fn add(r: inout Row, tenths: Int in -999..=999) {
+  r.least = min(r.least, tenths)
+  r.most = max(r.most, tenths)
+  if abs(r.sum) < 9_000_000_000_000_000_000 { r.sum = r.sum + tenths }
+  r.count = r.count + 1
+}

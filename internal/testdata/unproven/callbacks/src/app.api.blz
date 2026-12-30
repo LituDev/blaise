@@ -1,0 +1,30 @@
+type Keys {
+  n:  I32
+  xs: List[I32, max 8]
+}
+
+type Sound {
+  level: F32
+}
+
+state keys: Keys = Keys { n: 0, xs: [] }
+state sound: Sound = Sound { level: 0.0 }
+state quit: Chan[Bool, max 1] = chan()
+state wrong: Chan[Bool, max 1] = none
+
+fn start()
+
+fn kept() -> I32
+  writes keys
+
+fn known() -> I32
+  writes keys
+
+fn held()
+  writes keys
+
+fn loud()
+  writes sound
+
+fn reset()
+  writes quit

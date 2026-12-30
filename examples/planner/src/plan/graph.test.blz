@@ -1,0 +1,32 @@
+test "a cycle is reported" {
+  let a = add_task("a") else fail
+  let b = add_task("b") else fail
+  depend(a, on: b) else fail
+  depend(b, on: a) else fail
+  var steps: List[TaskId, max 128]
+  order(steps) else |e| {
+    expect e == Cycle
+    return
+  }
+  fail
+}
+
+test "a task cannot depend on itself" {
+  let a = add_task("a") else fail
+  depend(a, on: a) else |e| {
+    expect e == Cycle
+    return
+  }
+  fail
+}
+
+test "order can be computed twice" {
+  let a = add_task("a") else fail
+  let b = add_task("b") else fail
+  depend(b, on: a) else fail
+  var first: List[TaskId, max 128]
+  order(first) else fail
+  var second: List[TaskId, max 128]
+  order(second) else fail
+  expect second.len == 2
+}

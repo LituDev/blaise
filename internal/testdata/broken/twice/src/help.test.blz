@@ -1,0 +1,11 @@
+fn two(a: U8) -> U8 {
+  return a
+}
+
+fn two(a: U8) -> U8 {
+  return a
+}
+
+test "z" {
+  expect two(1) == 1
+}

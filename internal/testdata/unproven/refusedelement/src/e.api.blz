@@ -1,0 +1,9 @@
+fn f(n: U32) -> U32
+
+fn g(n: U32) -> U32
+
+fn h(n: U32) -> U32
+
+fn k(n: U32) -> U32
+
+fn l(n: U32) -> U32

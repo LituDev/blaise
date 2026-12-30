@@ -1,0 +1,25 @@
+// Generic types: a record and an enum of any types, and functions of them.
+
+/// Two values kept together.
+type Pair[A, B] {
+  first:  A
+  second: B
+}
+
+enum Found[T] {
+  At(T, U32)
+  Nowhere
+}
+
+/// At most eight entries, each key once.
+type Small[K, V] {
+  entries: List[Pair[K, V], max 8]
+}
+
+fn swap[A, B](p: Pair[A, B]) -> Pair[B, A]
+
+fn find[T](xs: View[T], wanted: fn(T) -> Bool) -> Found[T]
+
+fn put[K, V](m: inout Small[K, V], key: K, v: V, same: fn(K, K) -> Bool) -> or Full
+
+fn get[K, V](m: Small[K, V], key: K, same: fn(K, K) -> Bool) -> V?

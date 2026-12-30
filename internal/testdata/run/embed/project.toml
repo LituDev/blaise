@@ -1,0 +1,4 @@
+name       = "embed"
+kind       = "lib"
+stack_max  = 4096
+[dependencies]

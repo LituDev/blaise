@@ -1,0 +1,48 @@
+/// The two ends of the recency list.
+type Order {
+  head: EntryId?
+  tail: EntryId?
+}
+
+error CacheError { Miss, Corrupt }
+
+/// Cached values, linked from most to least recently used.
+table entries: Entry[max 4] {
+  key:   U64
+  value: Bytes[max 256]
+  prev:  EntryId?
+  next:  EntryId?
+}
+
+state order: Order = Order { head: none, tail: none }
+
+/// Stores `value` under `key` and marks it most recently used.
+/// When the cache is full, the least recently used entry is evicted first.
+fn put(key: U64, value: sink Bytes[max 256]) -> or CacheError
+  writes entries, order
+
+/// Returns a copy of the value under `key` and marks it most recently used.
+fn get(key: U64) -> Bytes[max 256] or CacheError
+  writes entries, order
+
+example "the least recently used entry is evicted" {
+  put(1, value: [1]) else fail
+  put(2, value: [2]) else fail
+  put(3, value: [3]) else fail
+  put(4, value: [4]) else fail
+  let _ = get(1) else fail
+  put(5, value: [5]) else fail
+  let _ = get(2) else |e| {
+    expect e == Miss
+    return
+  }
+  fail
+}
+
+example "putting an existing key replaces its value" {
+  put(7, value: [1, 2]) else fail
+  put(7, value: [3]) else fail
+  let v = get(7) else fail
+  expect v.len == 1
+  expect entries.len == 1
+}

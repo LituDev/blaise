@@ -1,0 +1,7 @@
+test "cwe196_basic_01 good" {
+  expect cwe196_basic_01_good(1) == some(1103527590)
+  expect cwe196_basic_01_good(2) == none
+  expect cwe196_basic_01_good(3) == none
+  expect cwe196_basic_01_good(7) == none
+  expect cwe196_basic_01_good(12) == some(357293397)
+}

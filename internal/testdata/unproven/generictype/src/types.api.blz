@@ -1,0 +1,45 @@
+type Pair[A, B] {
+  first:  A
+  second: B
+}
+
+enum Maybe[T] {
+  Got(T)
+  Missing
+}
+
+/// Holds nothing of its T.
+type Empty[T] {
+  n: U8
+}
+
+type Twice[T, T] {
+  x: T
+}
+
+type Lower[t] {
+  x: t
+}
+
+type Taken[Pair] {
+  x: Pair
+}
+
+type Unknown[T] {
+  x: T
+  y: Missed
+}
+
+type Grows[T] {
+  xs: List[T]
+}
+
+error Failed[T] {
+  With(T)
+}
+
+fn uses(p: Pair[U8, Bool]) -> U8
+
+fn wrong(a: Pair, b: Pair[U8], c: Pair[U8, 4], d: Maybe[List[U8]], e: Pair[View[U8], U8], n: U8[Bool])
+
+fn same[T](a: Pair[T, T], b: T) -> Bool

@@ -1,0 +1,2 @@
+src/m.blz:7:11: C027 down waits and calls itself; a light task has memory for one call of each function that waits (expected go heavy walk(...), or no wait in down)
+src/m.blz:9:20: C002 a task's function returns nothing and cannot fail; gives returns U8, and a task's results leave it through channels

@@ -1,0 +1,1 @@
+fn last(seed: U8) -> U8 or Full

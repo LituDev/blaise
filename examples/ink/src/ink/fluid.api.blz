@@ -1,0 +1,73 @@
+use sdl
+
+/// The size of the picture, one cell of fluid for each pixel.
+const WIDTH: U32 = 1280
+const HEIGHT: U32 = 720
+const CELLS: U32 = 921_600
+
+/// How fast the fluid moves in a cell, in cells a second.
+type Flow {
+  x: F32
+  y: F32
+}
+
+/// How much ink of each colour a cell holds.
+type Ink {
+  r: F32
+  g: F32
+  b: F32
+}
+
+type Fluid {
+  flow: Array[Flow, 921_600]
+  ink:  Array[Ink, 921_600]
+}
+
+type Work {
+  flow:   Array[Flow, 921_600]
+  ink:    Array[Ink, 921_600]
+  curl:   Array[F32, 921_600]
+  spread: Array[F32, 921_600]
+  push:   Array[F32, 921_600]
+  other:  Array[F32, 921_600]
+}
+
+type Screen {
+  pixels: Array[U32, 921_600]
+}
+
+/// The fluid as it is now.
+state now: Fluid = Fluid { flow: filled(Flow { x: 0.0, y: 0.0 }), ink: filled(Ink { r: 0.0, g: 0.0, b: 0.0 }) }
+
+/// What a step works with.
+state work: Work = Work { flow: filled(Flow { x: 0.0, y: 0.0 }), ink: filled(Ink { r: 0.0, g: 0.0, b: 0.0 }), curl: filled(0.0), spread: filled(0.0), push: filled(0.0), other: filled(0.0) }
+
+/// The picture, 0xRRGGBB for each cell.
+state screen: Screen = Screen { pixels: filled(0) }
+
+/// Moves the fluid on by `dt` seconds. The work is cut into parts of `rows`
+/// rows; with all of them in one part, one core does it.
+fn step(dt: F32, rows: Int in 1..=720)
+  writes now, work
+
+/// Makes the picture.
+fn paint(rows: Int in 1..=720)
+  reads now
+  writes screen
+
+/// Adds ink to the cell at (x, y), if there is one.
+fn drop_ink(x: F32, y: F32, ink: Ink)
+  writes now
+
+/// Pushes the fluid around (x, y) and adds ink there, less and less up to
+/// `size` cells away.
+fn stir(x: F32, y: F32, flow: Flow, ink: Ink, size: Int in 1..=200)
+  writes now
+
+/// Takes all the ink and the movement away.
+fn clear()
+  writes now
+
+/// Gives the picture its pixels.
+fn give(view: inout sdl.Picture) -> or sdl.SdlError
+  reads screen

@@ -1,0 +1,86 @@
+// Programs that fill the terminal: each key as it is pressed, and the size of the
+// window. std.term.screen draws.
+//
+//   term.open(sys)?
+//   while true {
+//     let size = screen.begin(sys)
+//     let _ = screen.write(2, y: 1, text: "Hello. q ends.", style: screen.plain())
+//     screen.show(sys)?
+//     let e = term.next(sys, within: 60000) else |e| { if e == Timeout { continue } fail e }
+//     match e {
+//       Pressed(p) -> { if p.key == Char(0x71) { break } }
+//       Resized(_) -> {}                      // it is drawn again above
+//     }
+//   }
+//   term.close(sys)
+//
+// The terminal is put back when the program ends, also without `close`: by itself,
+// by a trap or by a signal. Ctrl-C and Ctrl-Z do not end or stop the program while
+// it is open: they are keys, Char(0x63) and Char(0x7A) with `ctrl`.
+//
+// Works in every terminal of Linux and macOS, and in those of Windows 10 and later.
+
+enum Key {
+  /// What was typed, as a character. With `ctrl`, the small letter.
+  Char(Int in 0..=1114111)
+  Enter
+  Tab
+  Backspace
+  Escape
+  Up
+  Down
+  Left
+  Right
+  Home
+  End
+  PageUp
+  PageDown
+  Insert
+  Delete
+  /// F1 to F12.
+  Function(Int in 1..=12)
+}
+
+/// A key, and what was held with it as far as the terminal tells: most do not say
+/// it of `shift` with a character, which is then another one, nor of `ctrl` with
+/// Enter.
+type Press {
+  key:   Key
+  ctrl:  Bool
+  alt:   Bool
+  shift: Bool
+}
+
+/// In characters. A larger window is used in part: 512 across, and 65,536 in all.
+type Size {
+  width:  Int in 1..=512
+  height: Int in 1..=512
+}
+
+enum Event {
+  Pressed(Press)
+  Resized(Size)
+}
+
+/// Keys of which a part has come.
+type Typed { pending: Bytes[max 128] }
+
+/// NoTerminal: input or output is a file or a pipe. Timeout: no key in that time.
+/// Closed: the terminal is gone, or was not opened.
+error TermError { Timeout, Closed, NoTerminal, Failed }
+
+state typed: Typed = Typed { pending: [] }
+
+/// Takes the terminal over, with an empty screen and no cursor.
+fn open(sys: System) -> or TermError
+  writes typed
+
+/// Puts it back as it was. `open` may be called again.
+fn close(sys: System)
+
+/// The size of the window now; 80 by 24 when that is not known.
+fn size(sys: System) -> Size
+
+/// The next key or change of size, waiting up to `within` milliseconds.
+fn next(sys: System, within: Int in 0..=3600000) -> Event or TermError
+  writes typed

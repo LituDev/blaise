@@ -1,0 +1,46 @@
+// Perlin's improved noise in three dimensions, as stb_perlin.h computes it:
+// the same tables, so the same values.
+
+type Point {
+  x: F32
+  y: F32
+  z: F32
+}
+
+/// After how many units the noise repeats along each axis: a power of two
+/// up to 256 for `noise`, any length up to 256 for `noise_any`; 0 is 256.
+type Period {
+  x: Int in 0..=256
+  y: Int in 0..=256
+  z: Int in 0..=256
+}
+
+/// How a fractal adds up its octaves: each has `lacunarity` times the
+/// frequency of the one before and `gain` times its weight.
+type Fractal {
+  lacunarity: F32
+  gain:       F32
+  octaves:    Int in 0..=256
+}
+
+/// Noise between about -1 and 1, 0 at whole coordinates. Coordinates beyond
+/// a billion are taken as a billion.
+fn noise(p: Point, period: Period, seed: U8) -> F32
+
+/// Noise whose period need not be a power of two (the original's
+/// stb_perlin_noise3_wrap_nonpow2).
+fn noise_any(p: Point, period: Period, seed: U8) -> F32
+
+/// The sum of the octaves.
+fn fbm(p: Point, f: Fractal) -> F32
+
+/// The sum of the octaves' sizes: billows.
+fn turbulence(p: Point, f: Fractal) -> F32
+
+/// Sharp ridges where the noise crosses 0; `offset` is about 1.
+fn ridge(p: Point, f: Fractal, offset: F32) -> F32
+
+example "whole coordinates are 0" {
+  let p = Point { x: 3.0, y: -2.0, z: 7.0 }
+  expect noise(p, period: Period { x: 0, y: 0, z: 0 }, seed: 9) == 0.0
+}

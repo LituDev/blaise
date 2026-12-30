@@ -1,0 +1,18 @@
+error DepthError { TooDeep }
+
+// Juliet: CWE674_Uncontrolled_Recursion__infinite_recursive_call_01.c
+fn cwe674_infinite_recursive_call_01_bad() -> U32 {
+  // FLAW: calls itself with no end
+  return cwe674_infinite_recursive_call_01_bad()
+}
+
+// Juliet: CWE674_Uncontrolled_Recursion__unbounded_recursive_call_01.c
+fn cwe674_unbounded_recursive_call_01_bad() -> U32 {
+  return cwe674_unbounded_recursive_call_01_helper_bad(4294967295)
+}
+
+fn cwe674_unbounded_recursive_call_01_helper_bad(level: U32) -> U32 {
+  if level == 0 { return 0 }
+  // FLAW: as deep as level, which is UINT_MAX
+  return cwe674_unbounded_recursive_call_01_helper_bad(level - 1)
+}

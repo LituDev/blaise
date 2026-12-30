@@ -1,0 +1,4 @@
+use stdio
+
+/// Juliet: CWE391_Unchecked_Error_Condition__strtol_01.c
+fn cwe391_strtol_01_good() -> I32 or stdio.IoError

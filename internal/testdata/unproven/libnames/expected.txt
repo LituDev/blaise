@@ -1,0 +1,2 @@
+imports/m.contract:1:1: C016 library m has the name of a module
+imports/main.contract:1:1: C016 library main has the name of a module

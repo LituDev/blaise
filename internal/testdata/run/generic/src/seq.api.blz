@@ -1,0 +1,32 @@
+// Generic functions over sequences, used by main with types this module has
+// never heard of.
+
+error Lacking { Lacking }
+
+/// The first element that is wanted.
+fn find[T](xs: View[T], wanted: fn(T) -> Bool) -> T?
+
+/// Appends what `f` makes of each element.
+fn map[T, U](xs: View[T], out: inout List[U], f: fn(T) -> U) -> or NoMemory
+  ensures out.len <= old(out.len) + xs.len
+
+fn fold[T, A](xs: View[T], start: A, f: fn(A, T) -> A) -> A
+
+fn swap[T](a: inout T, b: inout T)
+
+fn fill[T](x: T, out: set Array[T, 3])
+
+/// Gives back what it was given.
+fn hand[T](x: sink T) -> T
+
+fn must[T](x: T?) -> T or Lacking
+
+/// The most that `f` makes of the first n numbers.
+fn peak(f: fn(U8) -> U8, n: U8) -> U8
+  ensures result >= f(0)
+
+/// Halves the list until one is left, on the side `right` says.
+fn descend[T](xs: View[T], right: fn(T) -> Bool) -> T or Lacking
+  recurses max 40 else Lacking
+
+fn ends[T](rows: View[Array[T, 2]], out: inout List[T], last: fn(View[T]) -> T) -> or NoMemory

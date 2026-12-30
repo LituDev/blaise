@@ -1,0 +1,142 @@
+fn index(xs: Array[U8, 4]) -> U8 {
+  var i: Int in 0..=250 = 3
+  return xs[i + bump(i)]
+}
+
+fn target(xs: inout Array[U8, 4]) {
+  var i: Int in 0..=250 = 3
+  xs[i] = bump(i)
+}
+
+fn argument() -> Int in 0..=505 {
+  var i: Int in 0..=250 = 3
+  return two(i, b: bump(i))
+}
+
+fn of_state() -> Int in 0..=505 {
+  return s.n + up()
+}
+
+fn range() -> Count {
+  var i: Int in 0..=250 = 3
+  var n: Count = 0
+  for _k in i..bump(i) { n = n + 1 }
+  return n
+}
+
+fn elements() -> Array[Int in 0..=250, 2] {
+  var i: Int in 0..=250 = 3
+  return [i, bump(i)]
+}
+
+fn field(r: inout Num) -> Int in 0..=510 {
+  return r.buf[1] + next(r)
+}
+
+fn stale(q: inout List[U8, max 4]) -> U8 {
+  if q.len != 1 { return 0 }
+  return put(q, n: less(q), at: 0)
+}
+
+fn tail(xs: View[U8]) -> U64 {
+  let rest = xs[0..xs.len]
+  return rest.len
+}
+
+fn parts_of_list(xs: inout List[U8, max 4]) {
+  parallel for p in split(xs, size: size(xs)) { let _ = p.at }
+}
+
+fn parts_of_range(xs: inout List[U8, max 4]) {
+  parallel for p in split(0..xs.len, size: size(xs)) { let _ = p.at }
+}
+
+fn parts_between() {
+  var i: Int in 0..=250 = 3
+  parallel for p in split(i..bump(i), size: 1) { let _ = p.at }
+}
+
+fn wrapped() -> U8 {
+  var i: Int in 0..=250 = 3
+  return small(some(i), b: bump(i))
+}
+
+/// The list of a method is the one that the arguments leave.
+fn cut(xs: inout List[U8, max 4]) {
+  if xs.len == 3 { xs.truncate(size(xs)) }
+}
+
+fn four(xs: inout List[U8, max 4]) -> U64 {
+  xs.push(size(xs)) else { return 4 }
+  return xs.len
+}
+
+fn one(xs: inout List[U8, max 4]) -> U64 {
+  xs.push(size(xs)) else { return 1 }
+  return xs.len
+}
+
+/// A compound assignment would find its target twice.
+fn twice(ns: inout Array[U8, 4]) {
+  var i: Int in 0..=250 = 0
+  ns[bump(i)] *= 1
+}
+
+fn twice_state(ns: inout Array[U8, 4]) {
+  ns[up() & 3] += 0
+}
+
+fn once(ns: inout Array[U8, 4]) {
+  var i: Int in 0..=250 = 0
+  ns[bump(i)] = 1
+  let at = bump(i)
+  ns[at] *= 1
+  ns[s.n & 3] -= 0
+}
+
+fn bump(x: inout Int in 0..=250) -> U8
+  ensures result == 0
+{
+  if x < 100 { x = 250 }
+  return 0
+}
+
+fn up() -> U8
+  writes s
+{
+  s.n = 200
+  return 0
+}
+
+fn two(a: Int in 0..=250, b: U8) -> Int in 0..=505 {
+  return a + b
+}
+
+fn next(r: inout Num) -> U8 {
+  if r.n < 250 { r.n = r.n + 1 }
+  return r.buf[0]
+}
+
+fn put(q: inout List[U8, max 4], n: U8, at: Int in 0..=4) -> U8
+  requires at < q.len
+{
+  q[at] = n
+  return n
+}
+
+fn less(q: inout List[U8, max 4]) -> U8 {
+  return q.pop() else 0
+}
+
+fn size(q: inout List[U8, max 4]) -> Int in 1..=2
+  ensures q.len == 0
+{
+  q = []
+  return 1
+}
+
+fn small(a: U8?, b: U8) -> U8
+  requires (a else 0) < 9
+{
+  return max(a else 0, b)
+}

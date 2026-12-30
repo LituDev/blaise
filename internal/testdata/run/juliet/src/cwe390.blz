@@ -1,0 +1,16 @@
+use stdio
+
+// Juliet: CWE390_Error_Without_Action__fopen_01.c
+fn cwe390_fopen_01_good() -> Int in 0..=100 or stdio.IoError {
+  // FIX: the failure is reported to the caller
+  let file = stdio.fopen("file.txt") else fail NotFound
+  let data = stdio.fread(file)?
+  return data.len
+}
+
+// Juliet: CWE390_Error_Without_Action__fgets_char_01.c
+fn cwe390_fgets_char_01_good() -> Int in 0..=100 or stdio.IoError {
+  // FIX: the failure is reported to the caller
+  let data = stdio.fgets()?
+  return data.len
+}

@@ -1,0 +1,37 @@
+// Matrices of four by four, a column after another, for column vectors: `mul(a, b)`
+// does `b` first.
+
+type Mat {
+  m: Array[F32, 16]
+}
+
+type Vec {
+  x: F32
+  y: F32
+  z: F32
+}
+
+fn mul(a: Mat, b: Mat) -> Mat
+
+/// What an eye sees that looks at `to`, with y up.
+fn look(from: Vec, to: Vec) -> Mat
+
+/// Far things smaller. `slope` is the tangent of half the angle seen upwards.
+fn perspective(slope: F32, aspect: F32, near: F32, far: F32) -> Mat
+  requires slope > 0.0 && aspect > 0.0 && near > 0.0 && far > near
+
+/// All as large, from -w to w and -h to h, and 0 to `far` away.
+fn flat(w: F32, h: F32, far: F32) -> Mat
+  requires w > 0.0 && h > 0.0 && far > 0.0
+
+/// Where a point goes, after the division: x and y from -1 to 1, z from 0 to 1.
+fn apply(m: Mat, p: Vec) -> Vec
+
+/// The same direction with a length of 1; up for a length of 0.
+fn unit(v: Vec) -> Vec
+
+example "what is looked at is in the middle" {
+  let see = look(Vec { x: 3.0, y: 4.0, z: 5.0 }, to: Vec { x: 0.0, y: 0.0, z: 0.0 })
+  let p = apply(mul(perspective(1.0, aspect: 1.5, near: 0.1, far: 100.0), b: see), p: Vec { x: 0.0, y: 0.0, z: 0.0 })
+  expect abs(p.x) < 0.0001 && abs(p.y) < 0.0001 && p.z > 0.9 && p.z < 1.0
+}

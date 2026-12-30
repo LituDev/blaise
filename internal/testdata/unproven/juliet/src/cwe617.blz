@@ -1,0 +1,34 @@
+use input
+
+fn assert_above(data: I32) -> I32
+  requires data > 5
+{
+  return data
+}
+
+// Juliet: CWE617_Reachable_Assertion__fgets_01.c
+fn cwe617_fgets_01_bad(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  // FLAW: the assertion can be reached with data <= 5
+  return assert_above(data)
+}
+
+// Juliet: CWE617_Reachable_Assertion__fscanf_01.c
+fn cwe617_fscanf_01_bad(data: I32) -> I32 {
+  // FLAW: the assertion can be reached with data <= 5
+  return assert_above(data)
+}
+
+// Juliet: CWE617_Reachable_Assertion__rand_01.c
+fn cwe617_rand_01_bad(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  // FLAW: the assertion can be reached with data <= 5
+  return assert_above(data)
+}
+
+// Juliet: CWE617_Reachable_Assertion__fixed_01.c
+fn cwe617_fixed_01_bad() -> I32 {
+  let data: I32 = 4
+  // FLAW: the assertion can be reached with data <= 5
+  return assert_above(data)
+}

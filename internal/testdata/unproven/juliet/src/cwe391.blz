@@ -1,0 +1,8 @@
+use stdio
+
+// Juliet: CWE391_Unchecked_Error_Condition__strtol_01.c
+fn cwe391_strtol_01_bad() -> I32 {
+  // FLAW: the number does not fit, and the failure is not looked at
+  let long_number = stdio.strtol("68719476735")
+  return long_number
+}

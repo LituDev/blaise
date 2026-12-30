@@ -1,0 +1,6 @@
+use opus
+
+/// Encodes one 20 ms mono frame at 48 kHz, decodes it again, and returns
+/// how many decoded samples are not silent.
+fn roundtrip(pcm: List[I16, max 2880]) -> Int in 0..=5760 or opus.OpusError
+  requires pcm.len == 960

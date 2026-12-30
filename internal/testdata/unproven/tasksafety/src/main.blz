@@ -1,0 +1,87 @@
+// Ways two threads could share what a task touches, found in review of
+// tasks (spec 13.3): each is refused.
+use res
+
+type Tally {
+  n: U32
+}
+
+state tally: Tally = Tally { n: 0 }
+
+/// Drops the buffers it receives: each drop calls the library's release.
+fn drops(bufs: Chan[res.Buf, max 64]) {
+  let _b = bufs.recv(within: 1000) else {
+    bufs.close()
+    return
+  }
+}
+
+fn counts()
+  writes tally
+{
+  if tally.n < 1000 {
+    tally.n = tally.n + 1
+  }
+}
+
+/// Called twice by main: two tasks of counts would share tally.
+fn start() -> Task or TaskError {
+  return go heavy counts()
+}
+
+/// Leaves three tasks running.
+fn leaks(c: Chan[U8, max 1]) -> or TaskError {
+  for _i in 0..3 {
+    let _t = go heavy idle(c)?
+  }
+}
+
+fn idle(c: Chan[U8, max 1]) {
+  let _ = c.recv(within: 1000) else {
+    c.close()
+    return
+  }
+}
+
+fn main(sys: System) -> Exit {
+  let bufs: Chan[res.Buf, max 64] = chan() else |_e| {
+    sys.stderr.write_line("no chan")
+    return Exit.Failure
+  }
+  let t = go heavy drops(bufs) else |_e| {
+    sys.stderr.write_line("no task")
+    return Exit.Failure
+  }
+  let b = res.alloc()
+  bufs.send(b, within: 1000) else |_e| {
+    sys.stderr.write_line("full")
+  }
+  t.join(within: 5000) else |_e| {
+    sys.stderr.write_line("late")
+  }
+  let a = start() else |_e| {
+    sys.stderr.write_line("no task")
+    return Exit.Failure
+  }
+  let d = start() else |_e| {
+    sys.stderr.write_line("no task")
+    a.join(within: 5000) else |_e| {
+      sys.stderr.write_line("late")
+    }
+    return Exit.Failure
+  }
+  a.join(within: 5000) else |_e| {
+    sys.stderr.write_line("late")
+  }
+  d.join(within: 5000) else |_e| {
+    sys.stderr.write_line("late")
+  }
+  let c: Chan[U8, max 1] = chan() else |_e| {
+    sys.stderr.write_line("no chan")
+    return Exit.Failure
+  }
+  leaks(c) else |_e| {
+    sys.stderr.write_line("no task")
+  }
+  return Exit.Success
+}

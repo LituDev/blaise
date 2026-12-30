@@ -1,0 +1,276 @@
+use std.fmt
+use std.math.bits
+use std.simd
+use std.slices
+
+fn double(xs: inout View[U32], size: U32) {
+  parallel for part in split(xs, size) {
+    for i in 0..part.xs.len {
+      if part.xs[i] < 1_000_000 { part.xs[i] = part.xs[i] * 2 }
+    }
+  }
+}
+
+fn total(xs: View[F64], size: U32) -> F64 {
+  var sum = 0.0
+  parallel for part in split(xs, size) {
+    var mine = 0.0
+    for x in part.xs { mine = mine + x }
+    mine
+  } in order |mine| {
+    sum = sum + mine
+  }
+  return sum
+}
+
+fn step() -> Bool {
+  if world.x.len != world.dx.len { return false }
+  parallel for p in split(world.x, world.dx, size: 3) {
+    for i in 0..p.x.len {
+      p.x[i] = p.x[i] + p.dx[i] * world.speed
+    }
+    p.end - p.at
+  } in order |n| {
+    if world.hits < 1000 { world.hits = world.hits + n }
+  }
+  return true
+}
+
+fn order(n: U32, size: U32) -> List[U32, max 64] {
+  var out: List[U32, max 64] = []
+  parallel for part in split(0..n, size) {
+    let mine: U32 = part.at * 10 + part.end - part.at
+    mine
+  } in order |mine| {
+    if out.len < 64 { out.push(mine) else |_e| {} }
+  }
+  return out
+}
+
+fn fails(xs: inout View[U32], bad: View[U32]) -> or Odd {
+  line.parts = []
+  parallel for part in split(xs, size: 4) {
+    for i in 0..part.xs.len {
+      if part.xs[i] < 1000 { part.xs[i] = part.xs[i] + 1 }
+    }
+    for b in bad {
+      if b == part.number { fail At(b) }
+    }
+    part.number
+  } in order |n| {
+    line.parts.push(n) else fail Full
+  }
+}
+
+fn late(xs: inout View[U32], at: U32) -> U32 or Odd {
+  line.parts = []
+  parallel for part in split(xs, size: 4) {
+    for i in 0..part.xs.len {
+      if part.xs[i] < 1000 { part.xs[i] = part.xs[i] + 1 }
+    }
+    if part.number > at { fail At(part.number) }
+    part.number
+  } in order |n| {
+    if n == at { fail Late(n) }
+    line.parts.push(n) else fail Full
+  }
+  return 7
+}
+
+fn last_numbers() -> U64 {
+  var seen: U64 = 0
+  parallel for part in split(9_223_372_036_854_775_800..=9_223_372_036_854_775_807, size: 3) {
+    part.end - part.at
+  } in order |n| {
+    if seen < 100 { seen = seen * 10 + n }
+  }
+  return seen
+}
+
+fn below(from: I32, to: I32) -> I64 {
+  var sum: I64 = 0
+  parallel for part in split(from..to, size: 5) {
+    let mine: I64 = part.at
+    mine
+  } in order |at| {
+    if abs(sum) < 1_000_000_000 { sum = sum + at }
+  }
+  return sum
+}
+
+fn squares(n: U32) -> U64 {
+  var all: U64 = 0
+  parallel for a in split(0..n, size: 4) {
+    var row: U64 = 0
+    parallel for b in split(0..n, size: 3) {
+      cells(a.at, a_end: a.end, b_at: b.at, b_end: b.end)
+    } in order |c| {
+      if row < 1_000_000 && c < 1_000_000 { row = row + c }
+    }
+    row
+  } in order |row| {
+    if all < 1_000_000 && row < 1_000_000 { all = all + row }
+  }
+  return all
+}
+
+fn walk_and_change() -> U32 {
+  var xs: List[U32, max 8] = [1, 2, 3, 4]
+  var seen: U32 = 0
+  for x in xs {
+    parallel for part in split(xs, size: 2) {
+      for i in 0..part.xs.len { part.xs[i] = 9 }
+    }
+    if seen < 100_000 && x < 10 { seen = seen * 10 + x }
+  }
+  return seen
+}
+
+fn swap_in(was: View[U32], xs: inout View[U32]) {
+  parallel for part in split(xs, from: was, size: 2) {
+    for i in 0..part.xs.len { part.xs[i] = part.from[i] }
+  }
+}
+
+fn heaped(n: U32) -> U32 or NoMemory {
+  var xs: List[U32] = []
+  for i in 0..n { xs.push(i)? }
+  double(xs, size: 7)
+  var most: U32 = 0
+  parallel for part in split(xs, size: 10) {
+    var top: U32 = 0
+    for x in part.xs { top = max(top, x) }
+    top
+  } in order |top| {
+    most = max(most, top)
+  }
+  return most
+}
+
+fn counted() -> U32 {
+  var n: U32 = 0
+  parallel for part in split(0..4, size: 1) {
+    var there: Count = 0
+    for m in marks { if m.n == part.at { there = there + 1 } }
+    min(there, 16)
+  } in order |c| {
+    if n < 1000 { n = n * 2 + c }
+  }
+  return n
+}
+
+fn mark(n: U32) -> or Full {
+  let _ = marks.insert(Mark { n })?
+}
+
+fn nearest(xs: View[U32], to: U32) -> U32? {
+  var best: U32? = none
+  parallel for part in split(xs, size: 3) {
+    slices.fold(part.xs, from: none_yet(), with: fn(b, x) -> nearer(b, x, to))
+  } in order |mine| {
+    if mine is some(m) { best = nearer(best, x: m, to) }
+  }
+  return best
+}
+
+fn waiter(asks: Chan[U32, max 4], answers: Chan[U32, max 4]) {
+  var kept: List[U32, max 16] = [3, 1, 4, 1, 5, 9, 2, 6]
+  var sum: U32 = 0
+  while true {
+    let by = asks.recv(within: 5000) else |e| match e {
+      Timeout -> continue
+      Closed  -> {
+        answers.close()
+        return
+      }
+    }
+    parallel for part in split(kept, size: 3) {
+      raise(part.kept, by)
+      slices.fold(part.kept, from: from_zero(), with: fn(a, b) -> max(a, b))
+    } in order |top| {
+      if sum < 100_000 && top < 5000 { sum = sum * 3 + top }
+    }
+    answers.send(sum, within: 5000) else |e| match e {
+      Timeout -> answers.close()
+      Closed  -> return
+    }
+  }
+}
+
+fn zeros(n: U8) -> U64 {
+  var sum: U64 = 0
+  parallel for part in split(0..n, size: 7) {
+    var own: U64 = 0
+    for i in part.at..part.end {
+      if own < 1000 { own = own + bits.trailing_zeros(i) }
+    }
+    own
+  } in order |own| {
+    if sum < 100_000 && own < 5000 { sum = sum + own }
+  }
+  return sum
+}
+
+fn equal_to(xs: View[U8], b: U8) -> U64 {
+  var sum: U64 = 0
+  parallel for part in split(xs, size: 32) {
+    var own: U64 = 0
+    for k in 0..part.xs.len / 16 {
+      if k * 16 + 16 <= part.xs.len && own < 1000 {
+        own = own + count(simd.equal(simd.load(part.xs, at: k * 16), b: simd.splat(b)))
+      }
+    }
+    own
+  } in order |own| {
+    if sum < 100_000 && own < 5000 { sum = sum + own }
+  }
+  return sum
+}
+
+fn digits(n: U8) -> U64 {
+  var sum: U64 = 0
+  parallel for part in split(0..n, size: 3) {
+    let text = fmt.hex(part.at, width: 4)
+    text.len
+  } in order |len| {
+    if sum < 100_000 { sum = sum + len }
+  }
+  return sum
+}
+
+fn count(same: Array[U8, 16]) -> U8 {
+  var n: U8 = 0
+  for x in same {
+    if x != 0 && n < 16 { n = n + 1 }
+  }
+  return n
+}
+
+fn raise(xs: inout View[U32], by: U32) {
+  for i in 0..xs.len {
+    if xs[i] < 1000 && by < 1000 { xs[i] = xs[i] + by }
+  }
+}
+
+fn from_zero() -> U32 { return 0 }
+
+fn cells(a_at: U32, a_end: U32, b_at: U32, b_end: U32) -> U64
+  requires a_end <= 32 && b_end <= 32
+{
+  var sum: U64 = 0
+  for a in a_at..a_end {
+    for b in b_at..b_end {
+      if sum < 1_000_000 { sum = sum + a * b }
+    }
+  }
+  return sum
+}
+
+fn none_yet() -> U32? { return none }
+
+fn nearer(best: U32?, x: U32, to: U32) -> U32? {
+  let b = best else return some(x)
+  let was = max(b, to) - min(b, to)
+  let is_now = max(x, to) - min(x, to)
+  return if is_now < was { some(x) } else { some(b) }
+}

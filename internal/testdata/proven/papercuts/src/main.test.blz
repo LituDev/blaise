@@ -1,0 +1,17 @@
+use std.math
+
+test "a record constant's fields are known" {
+  expect BODY.weight == 400
+  expect TITLE.face.weight == 700 && TITLE.face.bold
+  expect need_heavy(TITLE.face.weight) == 700
+}
+
+test "float literals take the expected type" {
+  expect px(8.0 + 64.0) == 144.0
+}
+
+test "ceil and exp" {
+  expect math.ceil(2.5) == 3.0
+  expect math.ceil(-2.5) == -2.0
+  expect math.exp(0.0) == 1.0
+}

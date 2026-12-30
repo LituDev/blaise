@@ -1,0 +1,29 @@
+const HALF: F64 = 0.5
+
+const DROP: F32 = -2
+
+type Point {
+  x: I32
+  y: I32
+}
+
+error Shown {
+  At(Point, F64)
+  Many(List[U8, max 4], U8?)
+  Small(F32, U8?)
+}
+
+test "float constants" {
+  expect HALF * 4.0 == 2.0
+  let d: F32 = DROP
+  expect d < 0.0
+}
+
+test "describe renders records, floats, lists and optionals" {
+  let p = Point { x: 1, y: -2 }
+  expect describe(At(p, 0.1)) == "At(Point { x: 1, y: -2 }, 0.1)"
+  expect describe(At(p, 2.0)) == "At(Point { x: 1, y: -2 }, 2.0)"
+  let xs: List[U8, max 4] = [3, 4]
+  expect describe(Many(xs, some(5))) == "Many([3, 4], some(5))"
+  expect describe(Small(0.25, none)) == "Small(0.25, none)"
+}

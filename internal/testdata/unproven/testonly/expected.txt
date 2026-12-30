@@ -1,0 +1,5 @@
+src/shop.blz:1:1: C033 module fixtures is a .test.blz alone, which only the test build has; only a .test.blz may use it
+src/shop.blz:4:10: C033 this names what src/shop.test.blz declares, which only the test build has; move it to the .blz or the use to a test
+src/shop.blz:7:4: C032 function spare is never used
+src/shop.blz:11:4: C032 function small is used only by tests; code the program never runs belongs in the .test.blz or nowhere
+src/shop.test.blz:7:4: C032 function lonely is never used

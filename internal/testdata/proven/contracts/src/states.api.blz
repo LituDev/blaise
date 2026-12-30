@@ -1,0 +1,29 @@
+// What is known of a state lasts between two writes of it: a check on a
+// field of a state proves the access that follows (internal/testdata/unproven/state
+// holds what must be forgotten).
+
+type Store {
+  bytes: Bytes[max 1024]
+  count: Int in 0..=1024
+}
+
+error KeepError { Outside }
+
+state store: Store = Store { bytes: [], count: 0 }
+
+fn byte_at(at: Int in 0..=1024) -> U8 or KeepError
+  reads store
+
+fn sum(at: Int in 0..=1024, len: Int in 0..=1024) -> U32 or KeepError
+  reads store
+
+fn word(at: Int in 0..=1024) -> U16 or KeepError
+  reads store
+
+/// Counts up to the capacity; the fact about `count` survives the push.
+fn note(b: U8) -> or KeepError
+  writes store
+
+fn first(buf: Bytes[max 1024], at: Int in 0..=1024, len: Int in 0..=1024) -> U8
+  requires len > 0
+  requires at + len <= buf.len

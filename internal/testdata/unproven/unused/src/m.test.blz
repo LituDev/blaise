@@ -1,0 +1,9 @@
+use unit
+
+test "a binding the test forgets" {
+  let h = head([1], hint: 0) else |e| {
+    expect e == Empty
+    return
+  }
+  let _first = head([2], hint: 0) else |_e| return
+}

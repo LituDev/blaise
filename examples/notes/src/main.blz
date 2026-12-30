@@ -1,0 +1,110 @@
+// Notes in a database, with a search through all their words.
+//
+//   notes FILE add TEXT        adds one
+//   notes FILE import LINES    adds each line of a file
+//   notes FILE find WORDS      shows those with all the words, best first
+//   notes FILE list            shows the latest
+//   notes FILE remove NUMBER   deletes one
+
+use std.database.sqlite
+use std.os
+use std.strconv
+use std.time
+
+const SCHEMA: Text[max 256] = "create virtual table if not exists notes using fts5 (body, at unindexed, tokenize = 'unicode61 remove_diacritics 2')"
+
+error Stop { Sql(sqlite.SqlError), File(os.OsError), NoNumber, Usage }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    let words: Text[max 128] = if e == Usage { "notes FILE add TEXT | import LINES | find WORDS | list | remove NUMBER" } else { describe(e) }
+    sys.stderr.write_line(words)
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or Stop {
+  let path = arg(sys, at: 0)?
+  let what = arg(sys, at: 1)?
+  var db = sqlite.open(sys.fs, path) else |e| fail Sql(e)
+  sqlite.wait(db, ms: 5000)
+  sqlite.exec(db, sql: SCHEMA) else |e| fail Sql(e)
+  if what == "add" {
+    let body = arg(sys, at: 2)?
+    var s = adding(db)?
+    add(s, body, now: time.now(sys.clock))?
+  } else if what == "import" {
+    let from = arg(sys, at: 2)?
+    import_lines(sys, db, from)?
+  } else if what == "find" {
+    let words = arg(sys, at: 2)?
+    find(sys, db, words)?
+  } else if what == "list" {
+    var s = sqlite.prepare(db, sql: "select rowid, body from notes order by rowid desc limit 20") else |e| fail Sql(e)
+    show(sys, s)?
+  } else if what == "remove" {
+    let digits = arg(sys, at: 2)?
+    let n = strconv.atoi(digits) else fail NoNumber
+    var s = sqlite.prepare(db, sql: "delete from notes where rowid = ?") else |e| fail Sql(e)
+    sqlite.bind_int(s, at: 1, x: n) else |e| fail Sql(e)
+    let _ = sqlite.step(s) else |e| fail Sql(e)
+    if sqlite.changes(db) == 0 { fail NoNumber }
+  } else {
+    fail Usage
+  }
+}
+
+fn arg(sys: System, at: Int in 0..=9) -> Text[max 4096] or Stop {
+  var held: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at, into: held) else fail Usage
+  return utf8(held) else fail Usage
+}
+
+fn adding(db: inout sqlite.Db) -> sqlite.Stmt or Stop {
+  let s = sqlite.prepare(db, sql: "insert into notes (body, at) values (?, ?)") else |e| fail Sql(e)
+  return s
+}
+
+fn add(s: inout sqlite.Stmt, body: View[U8], now: I64) -> or Stop {
+  sqlite.bind_text(s, at: 1, x: body) else |e| fail Sql(e)
+  sqlite.bind_int(s, at: 2, x: now) else |e| fail Sql(e)
+  let _ = sqlite.step(s) else |e| fail Sql(e)
+}
+
+/// All the lines or, when something goes wrong, none.
+fn import_lines(sys: System, db: inout sqlite.Db, from: Text[max 4096]) -> or Stop {
+  var f = os.open(sys.fs, path: from) else |e| fail File(e)
+  let now = time.now(sys.clock)
+  var s = adding(db)?
+  sqlite.exec(db, sql: "begin") else |e| fail Sql(e)
+  var line: Bytes[max 4096] = []
+  var n: Count = 0
+  while true {
+    let _ = os.read_line(f, into: line) else |e| {
+      if e == End { break }
+      fail File(e)
+    }
+    add(s, body: line, now)?
+    n = n + 1
+  }
+  sqlite.exec(db, sql: "commit") else |e| fail Sql(e)
+  sys.stdout.write_line(describe(n))
+}
+
+fn find(sys: System, db: inout sqlite.Db, words: Text[max 4096]) -> or Stop {
+  var s = sqlite.prepare(db, sql: "select rowid, highlight(notes, 0, '[', ']') from notes where notes match ? order by rank limit 20") else |e| fail Sql(e)
+  sqlite.bind_text(s, at: 1, x: words) else |e| fail Sql(e)
+  show(sys, s)?
+}
+
+fn show(sys: System, s: inout sqlite.Stmt) -> or Stop {
+  while true {
+    let more = sqlite.step(s) else |e| fail Sql(e)
+    if !more { return }
+    let body = sqlite.text(s, at: 1) else |e| fail Sql(e)
+    sys.stdout.write(describe(sqlite.int(s, at: 0)))
+    sys.stdout.write("  ")
+    sys.stdout.write_line(body)
+  }
+}

@@ -1,0 +1,38 @@
+// Finds values in a line of JSON without reading the rest of it: what no path
+// asks for is passed over sixteen bytes at a time, and the line is left as soon as
+// all are found.
+
+const PATHS: U32 = 6
+
+/// Where a value is, as ".user.country": the names from the outside in, as they
+/// are written in the file.
+type Path {
+  names: List[Bytes[max 60], max 6]
+}
+
+/// Where a value is in the line; `len` is 0 when it is not there. Text is
+/// without its quotes, still escaped.
+type Value {
+  at:      Int in 0..=2147483647
+  len:     Int in 0..=2147483647
+  is_text: Bool
+}
+
+error LineError { Malformed }
+
+fn parse_path(text: View[U8]) -> Path or LineError
+
+/// Finds the value of each path in the object that starts at `from`, and which
+/// ends before `to`.
+fn find(xs: View[U8], from: Int in 0..=2147483647, to: Int in 0..=2147483647, paths: List[Path, max 6], out: inout Array[Value, 6]) -> or LineError
+  requires from <= to && to + 16 <= xs.len
+
+/// Reads a number.
+fn number(xs: View[U8]) -> F64 or LineError
+
+example "a path and a number" {
+  let p = parse_path(".user.id") else fail
+  expect p.names.len == 2 && p.names.get(1) == some([105, 100])
+  let n = number("-12.75") else fail
+  expect n == -12.75
+}

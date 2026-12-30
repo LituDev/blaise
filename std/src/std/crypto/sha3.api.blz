@@ -1,0 +1,17 @@
+// SHA-3 and SHAKE (FIPS 202).
+
+/// A sponge: it takes bytes, `rate` at a time, and then gives any number.
+type Sponge {
+  lanes: Array[U64, 25]
+  at:    Int in 0..=199
+  rate:  Int in 1..=199
+}
+
+fn sum256(xs: View[U8]) -> Array[U8, 32]
+
+fn sum512(xs: View[U8]) -> Array[U8, 64]
+
+/// Fills `out` with SHAKE128 of `xs`.
+fn shake128(xs: View[U8], out: inout View[U8])
+
+fn shake256(xs: View[U8], out: inout View[U8])

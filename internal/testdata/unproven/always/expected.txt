@@ -1,0 +1,2 @@
+src/m.blz:9:3: V009 ys.push(3) fails every time it runs here, so its else branch always leaves
+src/m.blz:22:10: C002 Wrap[U8] may have wrapped; bits(x) takes its bit pattern as U8, or keep it Wrap[U8] (expected bits(x))

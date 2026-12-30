@@ -1,0 +1,68 @@
+type Seen {
+  n: U32
+}
+
+table items: Item[max 4] {
+  xs: List[U8, max 8]
+  ys: List[U8, max 8]
+  n:  U32
+}
+
+state seen: Seen = Seen { n: 0 }
+
+fn by_idx() -> U32
+  writes items, seen
+
+fn by_slice() -> U32
+  writes items, seen
+
+fn by_val() -> U32
+  writes items, seen
+
+fn by_validx() -> U32
+  writes items, seen
+
+fn by_op() -> U32
+  writes items, seen
+
+fn by_read() -> U32
+  writes items, seen
+
+fn by_bin() -> U32
+  writes items, seen
+
+fn by_argl() -> U32
+  writes items, seen
+
+fn by_argv() -> U32
+  writes items, seen
+
+fn by_argi() -> U32
+  writes items, seen
+
+fn by_argiv() -> U32
+  writes items, seen
+
+fn by_arr() -> U32
+  writes items, seen
+
+fn by_len() -> U32
+  writes items, seen
+
+fn by_push() -> U32
+  writes items, seen
+
+fn by_trunc() -> U32
+  writes items, seen
+
+fn by_wbe() -> U32
+  writes items, seen
+
+fn by_append() -> U32
+  writes items, seen
+
+fn by_cmp() -> U32
+  writes items, seen
+
+fn by_some() -> U32
+  writes items, seen

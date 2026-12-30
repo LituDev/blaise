@@ -1,0 +1,196 @@
+use cmath
+
+fn sqrt(x: F64) -> F64 {
+  return cmath.sqrt(x)
+}
+
+fn ceil(x: F64) -> F64 {
+  return -floor(-x)
+}
+
+fn whole(x: F64) -> I64 {
+  return cmath.whole(x)
+}
+
+fn sin(x: F64) -> F64 {
+  return cmath.sin(x)
+}
+
+fn cos(x: F64) -> F64 {
+  return cmath.cos(x)
+}
+
+fn exp(x: F64) -> F64 {
+  return cmath.exp(x)
+}
+
+fn pow(x: F64, y: F64) -> F64 {
+  return cmath.pow(x, y)
+}
+
+fn atan2(y: F64, x: F64) -> F64 {
+  return cmath.atan2(y, x)
+}
+
+fn log(x: F64) -> F64 {
+  return cmath.log(x)
+}
+
+fn log2(x: F64) -> F64 {
+  return cmath.log2(x)
+}
+
+fn log10(x: F64) -> F64 {
+  return cmath.log10(x)
+}
+
+fn tan(x: F64) -> F64 {
+  return cmath.tan(x)
+}
+
+fn asin(x: F64) -> F64 {
+  return cmath.asin(x)
+}
+
+fn acos(x: F64) -> F64 {
+  return cmath.acos(x)
+}
+
+fn atan(x: F64) -> F64 {
+  return cmath.atan(x)
+}
+
+fn sinh(x: F64) -> F64 {
+  return cmath.sinh(x)
+}
+
+fn cosh(x: F64) -> F64 {
+  return cmath.cosh(x)
+}
+
+fn tanh(x: F64) -> F64 {
+  return cmath.tanh(x)
+}
+
+fn cbrt(x: F64) -> F64 {
+  return cmath.cbrt(x)
+}
+
+fn mod(x: F64, y: F64) -> F64 {
+  return cmath.fmod(x, y)
+}
+
+fn trunc(x: F64) -> F64 {
+  return cmath.trunc(x)
+}
+
+fn round(x: F64) -> F64 {
+  return cmath.round(x)
+}
+
+fn round_to_even(x: F64) -> F64 {
+  return cmath.round_to_even(x)
+}
+
+fn exp2(x: F64) -> F64 {
+  return cmath.exp2(x)
+}
+
+fn expm1(x: F64) -> F64 {
+  return cmath.expm1(x)
+}
+
+fn log1p(x: F64) -> F64 {
+  return cmath.log1p(x)
+}
+
+fn gamma(x: F64) -> F64 {
+  return cmath.gamma(x)
+}
+
+fn lgamma(x: F64) -> F64 {
+  return cmath.lgamma(x)
+}
+
+fn erf(x: F64) -> F64 {
+  return cmath.erf(x)
+}
+
+fn erfc(x: F64) -> F64 {
+  return cmath.erfc(x)
+}
+
+fn asinh(x: F64) -> F64 {
+  return cmath.asinh(x)
+}
+
+fn acosh(x: F64) -> F64 {
+  return cmath.acosh(x)
+}
+
+fn atanh(x: F64) -> F64 {
+  return cmath.atanh(x)
+}
+
+fn copysign(x: F64, sign: F64) -> F64 {
+  return cmath.copysign(x, sign)
+}
+
+fn remainder(x: F64, y: F64) -> F64 {
+  let r = cmath.remainder(x, y)
+  // A 0 has the sign of x. glibc 2.41 has it wrong for some y near 0.
+  return if r == 0.0 { copysign(r, sign: x) } else { r }
+}
+
+fn fma(x: F64, y: F64, z: F64) -> F64 {
+  return cmath.fma(x, y, z)
+}
+
+fn ldexp(x: F64, by: Int in -2147483648..=2147483647) -> F64 {
+  return cmath.ldexp(x, by)
+}
+
+fn is_nan(x: F64) -> Bool {
+  return x != x
+}
+
+fn is_inf(x: F64) -> Bool {
+  return abs(x) == inf(false)
+}
+
+fn signbit(x: F64) -> Bool {
+  return bits(x) >> 63 == 1
+}
+
+fn inf(minus: Bool) -> F64 {
+  return from_bits(if minus { 0xFFF0000000000000 } else { 0x7FF0000000000000 })
+}
+
+fn nan() -> F64 {
+  return from_bits(0x7FF8000000000001)
+}
+
+fn exponent(x: F64) -> Int in -1100..=1100 {
+  if x == 0.0 || is_inf(x) || is_nan(x) { return 0 }
+  let e = (bits(x) >> 52) & 2047
+  // Below the smallest normal number the exponent is 0: scaled up by 2^52.
+  if e == 0 { return ((bits(x * 4503599627370496.0) >> 52) & 2047) - 1022 - 52 }
+  return clamp(e - 1022, lo: -1100, hi: 1100)
+}
+
+fn mantissa(x: F64) -> F64 {
+  if x == 0.0 || is_inf(x) || is_nan(x) { return x }
+  return ldexp(x, by: -exponent(x))
+}
+
+fn hypot(x: F64, y: F64) -> F64 {
+  let a = max(abs(x), abs(y))
+  let b = min(abs(x), abs(y))
+  if a == 0.0 || a == 1.0 / 0.0 { return a }
+  let r = b / a
+  return a * sqrt(1.0 + r * r)
+}
+
+fn unit(bits64: U64) -> F64 {
+  return to_f64(bits64 >> 11) / 9007199254740992.0
+}

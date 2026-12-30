@@ -1,0 +1,4 @@
+name       = "sqlite_test"
+kind       = "bin"
+stack_max  = 524288
+[dependencies]

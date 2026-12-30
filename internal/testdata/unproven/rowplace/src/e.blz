@@ -1,0 +1,181 @@
+// The view of a row is used once all parts of the expression have run: none of them may
+// change its table, though they stand after its name.
+
+fn by_idx() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  row.xs[swaps()] = 7
+  return 1
+}
+
+fn by_slice() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  wipes(row.xs[0..swaps()])
+  return 1
+}
+
+fn by_val() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  row.n = u(swaps())
+  return 1
+}
+
+fn by_validx() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  row.xs[7] = by(swaps())
+  return 1
+}
+
+fn by_op() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  row.n *= u(swaps()) - u(swaps())
+  return 1
+}
+
+fn by_read() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q = row.xs[swaps()]
+  return 1
+}
+
+fn by_bin() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q = row.n / 2 + u(swaps())
+  return 1
+}
+
+fn by_argl() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q = two(row.n, k: swaps())
+  return 1
+}
+
+fn by_argv() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q = view(row.xs, k: swaps())
+  return 1
+}
+
+fn by_argi() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  edit2(row.n, k: swaps())
+  return 1
+}
+
+fn by_argiv() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  edit3(row.xs, k: swaps())
+  return 1
+}
+
+fn by_arr() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q: Array[U32, 2] = [row.n, u(swaps())]
+  return 1
+}
+
+fn by_len() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q = row.xs.len + swaps()
+  return 1
+}
+
+fn by_push() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  row.ys.push(by(swaps())) else { seen.n = 2 }
+  return 1
+}
+
+fn by_trunc() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  row.xs.truncate(swaps())
+  return 1
+}
+
+fn by_wbe() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  write_be(row.xs, at: swaps() - 7, value: w())
+  return 1
+}
+
+fn by_append() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  row.ys.append(row.xs[7..swaps()]) else { seen.n = 2 }
+  return 1
+}
+
+fn by_cmp() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q = row.n == u(swaps())
+  return 1
+}
+
+fn by_some() -> U32 {
+  let id = items.find(.n == 3) else return 0
+  let row = items.edit_at(id)
+  if row.xs.len < 8 { return 0 }
+  let _q = (some(row.n) else 0) + u(swaps())
+  return 1
+}
+
+fn swaps() -> Int in 7..=7
+  writes items, seen
+{
+  let _r = items.remove_where(.n >= 0)
+  let _s = items.insert(Item { xs: [], ys: [], n: 77 }) else {
+    seen.n = 1
+    return 7
+  }
+  return 7
+}
+
+fn u(n: Int in 0..=7) -> Int in 0..=7 { return n }
+
+fn by(n: Int in 0..=7) -> U8 { return n }
+
+fn w() -> U32 { return 9 }
+
+fn wipes(xs: inout View[U8]) { for i in 0..xs.len { xs[i] = 0 } }
+
+fn two(n: U32, k: Int in 0..=7) -> Bool { return n == k }
+
+fn view(xs: View[U8], k: Int in 0..=7) -> Bool { return xs.len == k }
+
+fn edit2(n: inout U32, k: Int in 0..=7) { n = k }
+
+fn edit3(xs: inout List[U8, max 8], k: Int in 0..=7) { xs.truncate(min(k, xs.len)) }

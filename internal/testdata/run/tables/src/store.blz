@@ -1,0 +1,41 @@
+type Stats {
+  calls: Count
+}
+
+error ChainError { Broken, TooLong }
+
+table items: Item[max 8] {
+  n:    U32
+  next: ItemId?
+}
+
+state stats: Stats = Stats { calls: 0 }
+
+fn add(n: U32, next: ItemId?) -> ItemId or Full {
+  stats.calls = stats.calls + 1
+  return items.insert(Item { n, next })
+}
+
+fn length(id: ItemId) -> U32 or ChainError {
+  let it = items.get(id) else fail Broken
+  let rest = match it.next {
+    some(c) -> length(c)?
+    none    -> 0
+  }
+  return narrow(rest + 1) else fail TooLong
+}
+
+fn double_big(min: U32) -> or OutOfRange {
+  for row in edit items {
+    if row.n >= min { row.n = narrow(row.n * 2)? }
+  }
+}
+
+fn total() -> U64 {
+  var sum: Count = 0
+  for id, _row in items {
+    let again = items.at(id)
+    sum = sum + again.n
+  }
+  return sum
+}

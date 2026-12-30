@@ -1,0 +1,18 @@
+test "nothing touches the device before open" {
+  send("x") else |e| {
+    expect e == NotOpen
+    expect !interrupt()
+    expect receive() == none
+    expect lost() == 0
+    return
+  }
+  fail
+}
+
+test "what was received comes out in order" {
+  port.received.push(1) else fail
+  port.received.push(2) else fail
+  expect receive() == some(1)
+  expect receive() == some(2)
+  expect receive() == none
+}

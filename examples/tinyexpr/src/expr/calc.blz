@@ -1,0 +1,338 @@
+use std.math
+
+enum Token {
+  Num(F64)
+  Var(Int in 0..=15)
+  Named(F64)
+  Fun1(Op)
+  Fun2(Op)
+  Infix(Op)
+  Open
+  Close
+  Sep
+  End
+  Bad
+}
+
+/// What waits for its last operand: an operator with its left side read, a
+/// sign or a function before its operand, or an open parenthesis, which may
+/// be that of a call.
+enum Wait { Binary, Prefix, Group, Call }
+
+type Frame {
+  wait: Wait
+  op:   Op
+  left: Int in 0..=1023
+  full: Bool
+}
+
+/// The compiler between two tokens: the operators that wait, which registers
+/// are constants, and the register of the operand just read.
+type Work {
+  stack: List[Frame, max 512]
+  known: Array[Bool, 1024]
+  cur:   Int in 0..=1023
+  minus: Bool // the signs read before the next operand:
+  nots:  Int in 0..=2 // none, a ! or a pair of them
+}
+
+fn compile(text: Bytes[max 65535], names: List[Text[max 16], max 16], p: set Program, regs: inout Array[F64, 1024]) -> or ExprError {
+  p = Program { code: [], used: names.len, answer: 0 }
+  var w: Work = Work { stack: [], known: filled(false), cur: 0, minus: false, nots: 0 }
+  var at: Int in 0..=65535 = 0
+  var want = true
+  while true {
+    let t = next(text, at, names)
+    if want {
+      want = operand(t, text, at, w, p, regs)?
+    } else if t == End {
+      reduce(w, prec: 1, p, regs)?
+      if w.stack.len > 0 { fail Syntax(max(at, 1)) }
+      p.answer = w.cur
+      return
+    } else {
+      want = operator(t, at, w, p, regs)?
+    }
+  }
+}
+
+fn eval(p: Program, regs: inout Array[F64, 1024]) -> F64 {
+  for c in p.code { regs[c.to] = apply(c.op, a: regs[c.a], b: regs[c.b]) }
+  return regs[p.answer]
+}
+
+fn apply(op: Op, a: F64, b: F64) -> F64 {
+  return match op {
+    Add       -> a + b
+    Sub       -> a - b
+    Mul       -> a * b
+    Div       -> a / b
+    Mod       -> math.mod(a, y: b)
+    Pow       -> math.pow(a, y: b)
+    Comma     -> b
+    Less      -> truth(a < b)
+    LessEq    -> truth(a <= b)
+    More      -> truth(a > b)
+    MoreEq    -> truth(a >= b)
+    Equal     -> truth(a == b)
+    NotEqual  -> truth(a != b)
+    And       -> truth(a != 0.0 && b != 0.0)
+    Or        -> truth(a != 0.0 || b != 0.0)
+    Not       -> truth(a == 0.0)
+    NotNot    -> truth(a != 0.0)
+    Neg       -> -a
+    NegNot    -> minus(a == 0.0)
+    NegNotNot -> minus(a != 0.0)
+    Abs       -> abs(a)
+    Acos      -> math.acos(a)
+    Asin      -> math.asin(a)
+    Atan      -> math.atan(a)
+    Atan2     -> math.atan2(a, x: b)
+    Ceil      -> math.ceil(a)
+    Cos       -> math.cos(a)
+    Cosh      -> math.cosh(a)
+    Exp       -> math.exp(a)
+    Fac       -> factorial(a)
+    Floor     -> floor(a)
+    Ln        -> math.log(a)
+    Log10     -> math.log10(a)
+    Ncr       -> choose(a, r: b)
+    Npr       -> choose(a, r: b) * factorial(b)
+    Sin       -> math.sin(a)
+    Sinh      -> math.sinh(a)
+    Sqrt      -> math.sqrt(a)
+    Tan       -> math.tan(a)
+    Tanh      -> math.tanh(a)
+  }
+}
+
+fn truth(b: Bool) -> F64 {
+  return if b { 1.0 } else { 0.0 }
+}
+
+/// A truth negated: false stays 0, not -0.
+fn minus(b: Bool) -> F64 {
+  return if b { -1.0 } else { 0.0 }
+}
+
+fn factorial(a: F64) -> F64 {
+  if !(a >= 0.0) { return 0.0 / 0.0 }
+  if a > 4294967295.0 { return 1.0 / 0.0 }
+  let n: U32 = to_int(a) else 0
+  var r: U64 = 1
+  for i in 1..=n {
+    if r == 0 || i > 18446744073709551615 / r { return 1.0 / 0.0 }
+    let w: Wrap[U64] = r
+    r = bits(w * i)
+  }
+  return to_f64(r)
+}
+
+/// The greatest number that divides both.
+fn divisor(a: U64, b: U64) -> U64 {
+  var x = a
+  var y = b
+  while y != 0 {
+    let r = x % y
+    x = y
+    y = r
+  }
+  return x
+}
+
+/// How many ways there are to choose r of n.
+fn choose(n: F64, r: F64) -> F64 {
+  if !(n >= 0.0) || !(r >= 0.0) || n < r { return 0.0 / 0.0 }
+  if n > 4294967295.0 || r > 4294967295.0 { return 1.0 / 0.0 }
+  let un: U32 = to_int(n) else 0
+  var ur: U32 = to_int(r) else 0
+  if ur > un { return 0.0 / 0.0 }
+  if ur > un / 2 { ur = un - ur }
+  var ways: U64 = 1
+  for i in 1..=ur {
+    // ways * m / i is whole: what of i does not divide ways divides m.
+    let g = divisor(ways, b: i)
+    if g == 0 { return 0.0 / 0.0 }
+    ways = ways / g
+    if ur > un { return 0.0 / 0.0 }
+    let part: Int in 0..=4294967295 = i / g
+    if part == 0 { return 0.0 / 0.0 }
+    let top: Int in 0..=8589934590 = un - ur + i
+    let m = top / part
+    if m == 0 || ways > 18446744073709551615 / m { return 1.0 / 0.0 }
+    let w: Wrap[U64] = ways
+    ways = bits(w * m)
+  }
+  return to_f64(ways)
+}
+
+/// How tightly an operator binds; 0 for one that only stands before its
+/// operand.
+fn binding(op: Op) -> Int in 0..=8 {
+  return match op {
+    Comma    -> 1
+    Or       -> 2
+    And      -> 3
+    Equal    -> 4
+    NotEqual -> 4
+    Less     -> 5
+    LessEq   -> 5
+    More     -> 5
+    MoreEq   -> 5
+    Add      -> 6
+    Sub      -> 6
+    Mul      -> 7
+    Div      -> 7
+    Mod      -> 7
+    Pow      -> 8
+    _        -> 0
+  }
+}
+
+fn fresh(p: inout Program) -> Int in 0..=1023 or ExprError {
+  let r = p.used
+  if r > 1023 { fail TooLong }
+  p.used = r + 1
+  return r
+}
+
+fn constant(v: F64, w: inout Work, p: inout Program, regs: inout Array[F64, 1024]) -> or ExprError {
+  let r = fresh(p)?
+  regs[r] = v
+  w.known[r] = true
+  w.cur = r
+}
+
+/// Makes `w.cur` the result of an operation, worked out now if it can be.
+fn emit(op: Op, a: Int in 0..=1023, w: inout Work, p: inout Program, regs: inout Array[F64, 1024]) -> or ExprError {
+  let b = w.cur
+  if w.known[a] && w.known[b] { return constant(apply(op, a: regs[a], b: regs[b]), w, p, regs) }
+  let to = fresh(p)?
+  p.code.push(Inst { op, a, b, to }) else fail TooLong
+  w.cur = to
+}
+
+/// Applies the operators that wait and bind at least as tightly as `prec`.
+fn reduce(w: inout Work, prec: Int in 1..=8, p: inout Program, regs: inout Array[F64, 1024]) -> or ExprError {
+  while w.stack.len > 0 {
+    let f = w.stack[w.stack.len - 1]
+    if f.wait != Binary || binding(f.op) < prec { return }
+    w.stack.truncate(w.stack.len - 1)
+    emit(f.op, a: f.left, w, p, regs)?
+  }
+}
+
+/// Applies the signs and functions that waited for this operand.
+fn prefixes(w: inout Work, p: inout Program, regs: inout Array[F64, 1024]) -> or ExprError {
+  while w.stack.len > 0 {
+    let f = w.stack[w.stack.len - 1]
+    if f.wait != Prefix { return }
+    w.stack.truncate(w.stack.len - 1)
+    let x = w.cur
+    emit(f.op, a: x, w, p, regs)?
+  }
+}
+
+/// Takes a token where an operand may start; true while one is still to come.
+fn operand(t: Token, text: Bytes[max 65535], at: inout Int in 0..=65535, w: inout Work, p: inout Program, regs: inout Array[F64, 1024]) -> Bool or ExprError {
+  if t == Infix(Add) { return true }
+  if t == Infix(Sub) {
+    // A minus after a ! changes nothing: !(-x) is !x.
+    if w.nots == 0 { w.minus = !w.minus }
+    return true
+  }
+  if t == Infix(Not) {
+    w.nots = if w.nots == 1 { 2 } else { 1 }
+    return true
+  }
+  signs(w)?
+  match t {
+    Num(v)   -> constant(v, w, p, regs)?
+    Named(v) -> {
+      constant(v, w, p, regs)?
+      if accept(text, at, c: 40) && !accept(text, at, c: 41) { fail Syntax(at) }
+    }
+    Var(r)   -> { w.cur = r }
+    Fun1(op) -> {
+      push(w, f: Frame { wait: Prefix, op, left: 0, full: false })?
+      return true
+    }
+    Fun2(op) -> {
+      if !accept(text, at, c: 40) { fail Syntax(at) }
+      push(w, f: Frame { wait: Call, op, left: 0, full: false })?
+      return true
+    }
+    Open -> {
+      push(w, f: Frame { wait: Group, op: Comma, left: 0, full: false })?
+      return true
+    }
+    _ -> fail Syntax(max(at, 1))
+  }
+  prefixes(w, p, regs)?
+  return false
+}
+
+/// Takes a token after an operand; true when another operand must follow.
+fn operator(t: Token, at: Int in 0..=65535, w: inout Work, p: inout Program, regs: inout Array[F64, 1024]) -> Bool or ExprError {
+  if t is Infix(op) {
+    let prec = binding(op)
+    if prec == 0 { fail Syntax(max(at, 1)) }
+    return waits(op, prec, w, p, regs)
+  }
+  if t == Sep {
+    reduce(w, prec: 2, p, regs)?
+    if w.stack.len > 0 && w.stack[w.stack.len - 1].wait == Call {
+      var f = w.stack[w.stack.len - 1]
+      if f.full { fail Syntax(at) }
+      f.full = true
+      f.left = w.cur
+      w.stack[w.stack.len - 1] = f
+      return true
+    }
+    return waits(Comma, prec: 1, w, p, regs)
+  }
+  if t != Close { fail Syntax(max(at, 1)) }
+  reduce(w, prec: 1, p, regs)?
+  if w.stack.len == 0 { fail Syntax(max(at, 1)) }
+  let f = w.stack[w.stack.len - 1]
+  if f.wait == Call && !f.full { fail Syntax(at) }
+  w.stack.truncate(w.stack.len - 1)
+  if f.wait == Call { emit(f.op, a: f.left, w, p, regs)? }
+  prefixes(w, p, regs)?
+  return false
+}
+
+/// Leaves an operator waiting for its right side.
+fn waits(op: Op, prec: Int in 1..=8, w: inout Work, p: inout Program, regs: inout Array[F64, 1024]) -> Bool or ExprError {
+  reduce(w, prec, p, regs)?
+  push(w, f: Frame { wait: Binary, op, left: w.cur, full: false })?
+  return true
+}
+
+fn push(w: inout Work, f: Frame) -> or ExprError {
+  w.stack.push(f) else fail TooLong
+}
+
+/// Leaves the signs just read waiting for their operand.
+fn signs(w: inout Work) -> or ExprError {
+  let minus = w.minus
+  let nots = w.nots
+  w.minus = false
+  w.nots = 0
+  if !minus && nots == 0 { return }
+  let op = match nots {
+    0 -> Neg
+    1 -> if minus { NegNot } else { Not }
+    _ -> if minus { NegNotNot } else { NotNot }
+  }
+  return push(w, f: Frame { wait: Prefix, op, left: 0, full: false })
+}
+
+/// Steps past the byte `c`, and spaces before it, if it is what comes next.
+fn accept(text: Bytes[max 65535], at: inout Int in 0..=65535, c: U8) -> Bool {
+  var i = at
+  while i < text.len && (text[i] == 32 || (text[i] >= 9 && text[i] <= 10) || text[i] == 13) { i = i + 1 }
+  if i >= text.len || text[i] != c { return false }
+  at = i + 1
+  return true
+}

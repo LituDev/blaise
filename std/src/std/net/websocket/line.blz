@@ -1,0 +1,79 @@
+use std.net.http.pieces
+use std.net.http.server
+use std.net.websocket
+use std.slices
+
+fn upgrade[max N](net: Net, s: inout server.Session[max N], ask: server.Ask) -> or server.ServerError {
+  if s.end != none { fail Gone }
+  if !s.asked { fail NotAsked }
+  if !pieces.is_over(s.rest) { fail Malformed }
+  var out: Bytes = []
+  websocket.accept(s.input, r: ask.request, headers: s.headers, out) else fail Malformed
+  s.asked = false
+  if s.size <= s.input.len { slices.delete(s.input, from: 0, to: s.size) }
+  s.size = 0
+  server.write(net, s, xs: out)?
+}
+
+fn hear[max N, max M](net: Net, s: inout server.Session[max N], r: inout websocket.Reader[max M], within: Int in 0..=3600000) -> websocket.Event? {
+  while s.end == none {
+    let event = take(net, s, r) else |e| {
+      refuse(net, s, e)
+      return none
+    }
+    if event == Close {
+      over(net, s, why: Left)
+      return none
+    }
+    if event != More { return some(event) }
+    let _ = net.read(s.conn, into: s.input, within: within) else |e| {
+      let why: server.End = if e == Closed { Left } else { Broken }
+      if e != Wait { over(net, s, why) }
+      return none
+    }
+  }
+  return none
+}
+
+fn send_text[max N](net: Net, s: inout server.Session[max N], xs: View[U8]) -> or server.ServerError {
+  var out: Bytes = []
+  websocket.write_text(out, xs, mask: none) else fail Gone
+  server.write(net, s, xs: out)?
+}
+
+fn send_binary[max N](net: Net, s: inout server.Session[max N], xs: View[U8]) -> or server.ServerError {
+  var out: Bytes = []
+  websocket.write_binary(out, xs, mask: none) else fail Gone
+  server.write(net, s, xs: out)?
+}
+
+/// The next event in the input, answered if the RFC asks for that.
+fn take[max N, max M](net: Net, s: inout server.Session[max N], r: inout websocket.Reader[max M]) -> websocket.Event or websocket.WsError {
+  var at: Int in 0..=2147483647 = 0
+  let event = websocket.read(r, buf: s.input, at)?
+  if at <= s.input.len { slices.delete(s.input, from: 0, to: at) }
+  var out: Bytes = []
+  websocket.respond(r, event, out, mask: none) else fail NoMemory
+  if out.len > 0 {
+    server.write(net, s, xs: out) else fail Protocol // it is over by that
+  }
+  return event
+}
+
+/// Tells the client what is wrong with what it sent.
+fn refuse[max N](net: Net, s: inout server.Session[max N], e: websocket.WsError) {
+  tell(net, s, e) else |_| { over(net, s, why: Broken) }
+  over(net, s, why: Refused)
+}
+
+fn tell[max N](net: Net, s: inout server.Session[max N], e: websocket.WsError) -> or server.ServerError {
+  var out: Bytes = []
+  websocket.write_close(out, code: websocket.close_for(e), reason: describe(e), mask: none) else fail Gone
+  server.write(net, s, xs: out)?
+}
+
+fn over[max N](net: Net, s: inout server.Session[max N], why: server.End) {
+  if s.end != none { return }
+  server.close(net, s)
+  s.end = some(why)
+}

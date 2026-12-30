@@ -1,0 +1,299 @@
+use cterm
+use std.internal.widths
+use std.term
+use std.unicode.utf8
+
+/// A blank, and what the second half of a wide character holds.
+const BLANK: Int in 0..=1114111 = 32
+const HALF: Int in 0..=1114111 = 0
+
+/// Color as a number: 0 to 255, 2^24 and the three parts, or this.
+const DEFAULT: Int in 0..=33554432 = 33554432
+
+/// Where the next character goes, if that is known, and how the last one looks.
+type Pen {
+  at:    Spot?
+  style: Cell
+}
+
+fn begin(sys: System) -> term.Size {
+  let size = term.size(sys)
+  let serial = cterm.serial(sys)
+  if size.width != drawn.width || size.height != drawn.height || serial != drawn.serial { resize(size) }
+  drawn.serial = serial
+  for i in 0..drawn.now.len {
+    if i < drawn.now.len { drawn.now[i] = blank() }
+  }
+  drawn.cursor = none
+  return size
+}
+
+fn plain() -> Style {
+  return colors(Default, back: Default)
+}
+
+fn colors(fore: Color, back: Color) -> Style {
+  return Style { fore, back, bold: false, dim: false, italic: false, underline: false, reverse: false }
+}
+
+fn width(c: Int in 0..=1114111) -> Int in 0..=2 {
+  return widths.width(c)
+}
+
+fn text_width(text: View[U8]) -> Int in 0..=4294967294 {
+  var at: Int in 0..=2147483647 = 0
+  var all: Int in 0..=4294967294 = 0
+  while at < text.len {
+    let r = utf8.look(text, at)
+    at = min(at + max(r.size, 1), 2147483647)
+    all = min(all + drawn_width(r.c), 4294967294)
+  }
+  return all
+}
+
+fn put(x: I32, y: I32, c: Int in 0..=1114111, style: Style) {
+  let shown = if controls(c) { 0xFFFD } else { c }
+  let wide = widths.width(shown)
+  if wide == 0 { return }
+  if wide == 1 {
+    set_cell(x, y, to: cell(shown, style))
+    return
+  }
+  // Half of it alone, at an edge, is a blank.
+  if x >= 0 && x + 1 < drawn.width {
+    set_cell(x, y, to: cell(shown, style))
+    set_half(x + 1, y, to: cell(HALF, style))
+  } else {
+    set_cell(x, y, to: cell(BLANK, style))
+    if x < 2147483647 { set_cell(x + 1, y, to: cell(BLANK, style)) }
+  }
+}
+
+fn write(x: I32, y: I32, text: View[U8], style: Style) -> I32 {
+  var at: Int in 0..=2147483647 = 0
+  var to: I32 = x
+  while at < text.len {
+    let r = utf8.look(text, at)
+    at = min(at + max(r.size, 1), 2147483647)
+    put(to, y, c: r.c, style)
+    to = min(to + drawn_width(r.c), 2147483647)
+  }
+  return to
+}
+
+fn fill(x: I32, y: I32, width: Int in 0..=65535, height: Int in 0..=65535, c: Int in 0..=1114111, style: Style) {
+  let wide = max(drawn_width(c), 1)
+  let right = min(x + width, drawn.width)
+  let bottom = min(y + height, drawn.height)
+  for row in max(y, 0)..max(bottom, 0) {
+    var to: I32 = x
+    // From the first that can be seen.
+    if to < -1 { to = -((-to) % wide) }
+    while to + wide <= right {
+      put(to, y: row, c, style)
+      to = to + wide
+    }
+    if to < right { put(to, y: row, c: BLANK, style) }
+  }
+}
+
+fn cursor(x: I32, y: I32) {
+  drawn.cursor = none
+  if x >= 0 && y >= 0 && x < drawn.width && y < drawn.height && x < 512 && y < 512 { drawn.cursor = some(Spot { x, y }) }
+}
+
+fn show(sys: System) -> or ScreenError {
+  var out: Bytes = []
+  changes(out) else |e| {
+    // A part of it is noted as shown and is not.
+    drawn.fresh = true
+    fail e
+  }
+  if out.len == 0 { return }
+  cterm.write(sys, xs: out) else |e| {
+    drawn.fresh = true
+    fail if e == Closed { Closed } else { Failed }
+  }
+}
+
+fn resize(size: term.Size)
+  writes drawn
+{
+  drawn.width = size.width
+  drawn.height = size.height
+  drawn.now.truncate(0)
+  drawn.shown.truncate(0)
+  for _i in 0..min(size.width * size.height, 65536) {
+    if drawn.now.len < 65536 { drawn.now.push(blank()) else return }
+    if drawn.shown.len < 65536 { drawn.shown.push(blank()) else return }
+  }
+  drawn.fresh = true
+}
+
+/// Adds what makes the terminal show the screen, and notes that it does. The
+/// terminal is asked to draw it at once (mode 2026), which those that cannot pass over.
+fn changes(out: inout Bytes) -> or ScreenError
+  writes drawn
+{
+  let from = out.len
+  say(out, text: "\u{1B}[?2026h")?
+  if drawn.was != none || drawn.fresh { say(out, text: "\u{1B}[?25l")? }
+  say(out, text: "\u{1B}[0m")?
+  if drawn.fresh {
+    say(out, text: "\u{1B}[2J")?
+    for i in 0..drawn.shown.len {
+      if i < drawn.shown.len { drawn.shown[i] = blank() }
+    }
+  }
+  let head = out.len
+  var pen = Pen { at: none, style: blank() }
+  for y in 0..drawn.height { row(y, pen, out)? }
+  if out.len == head && !drawn.fresh && drawn.cursor == drawn.was {
+    out.truncate(min(from, out.len))
+    return
+  }
+  if drawn.cursor is some(c) {
+    move(out, x: c.x, y: c.y)?
+    say(out, text: "\u{1B}[?25h")?
+  }
+  say(out, text: "\u{1B}[?2026l")?
+  drawn.was = drawn.cursor
+  drawn.fresh = false
+}
+
+/// As `write` draws it: what is no character of its own has the width of U+FFFD.
+fn drawn_width(c: Int in 0..=1114111) -> Int in 0..=2 {
+  return if controls(c) { 1 } else { widths.width(c) }
+}
+
+fn controls(c: Int in 0..=1114111) -> Bool {
+  return c < 32 || (c >= 127 && c < 160) || (c >= 0xD800 && c <= 0xDFFF)
+}
+
+/// The place of a character in the lists, if it is on the drawn.
+fn place(x: I32, y: I32) -> Int in 0..=65535?
+  reads drawn
+{
+  if x < 0 || y < 0 || x >= drawn.width || y >= drawn.height { return none }
+  let at = y * drawn.width + x
+  return if at < 65536 && at < drawn.now.len { some(at) } else { none }
+}
+
+fn cell(c: Int in 0..=1114111, style: Style) -> Cell {
+  let a = if style.bold { 1 } else { 0 }
+  let b = if style.dim { 2 } else { 0 }
+  let d = if style.italic { 4 } else { 0 }
+  let e = if style.underline { 8 } else { 0 }
+  let f = if style.reverse { 16 } else { 0 }
+  return Cell { c, fore: number(style.fore), back: number(style.back), marks: a + b + d + e + f }
+}
+
+/// Sets a cell, and blanks the other half of a wide character it takes one of.
+fn set_cell(x: I32, y: I32, to: Cell)
+  writes drawn
+{
+  let at = place(x, y) else return
+  if at >= drawn.now.len { return }
+  if drawn.now[at].c == HALF && x > 0 && at > 0 { drawn.now[at - 1].c = BLANK }
+  drawn.now[at] = to
+  if x + 1 < drawn.width && at + 1 < drawn.now.len && drawn.now[at + 1].c == HALF { drawn.now[at + 1].c = BLANK }
+}
+
+/// The second half: what is before it stays.
+fn set_half(x: I32, y: I32, to: Cell)
+  writes drawn
+{
+  let at = place(x, y) else return
+  if at >= drawn.now.len { return }
+  drawn.now[at] = to
+  if x < 2147483647 && x + 1 < drawn.width && at + 1 < drawn.now.len && drawn.now[at + 1].c == HALF { drawn.now[at + 1].c = BLANK }
+}
+
+fn row(y: Int in 0..=511, pen: inout Pen, out: inout Bytes) -> or ScreenError
+  writes drawn
+{
+  let start = y * drawn.width
+  for x in 0..drawn.width {
+    let at = start + x
+    if at >= drawn.now.len || at >= drawn.shown.len { return }
+    let c = drawn.now[at]
+    if c == drawn.shown[at] { continue }
+    drawn.shown[at] = copy(c)
+    if c.c == HALF { continue }
+    let here = Spot { x, y }
+    if pen.at != some(here) { move(out, x, y)? }
+    if c.fore != pen.style.fore || c.back != pen.style.back || c.marks != pen.style.marks { dress(out, c)? }
+    utf8.append_rune(c.c, out) else fail NoMemory
+    pen.style = copy(c)
+    // At the end of a line, and after what terminals disagree on the width of,
+    // the place is said anew.
+    pen.at = if x + 1 < drawn.width && c.c < 0x1100 { some(Spot { x: min(x + 1, 511), y }) } else { none }
+  }
+}
+
+fn say(out: inout Bytes, text: Text[max 128]) -> or ScreenError {
+  out.append(text) else fail NoMemory
+}
+
+/// Has the next characters look as `c` does.
+fn dress(out: inout Bytes, c: Cell) -> or ScreenError {
+  say(out, text: "\u{1B}[0")?
+  if (c.marks & 1) != 0 { say(out, text: ";1")? }
+  if (c.marks & 2) != 0 { say(out, text: ";2")? }
+  if (c.marks & 4) != 0 { say(out, text: ";3")? }
+  if (c.marks & 8) != 0 { say(out, text: ";4")? }
+  if (c.marks & 16) != 0 { say(out, text: ";7")? }
+  paint(out, color: c.fore, base: 30)?
+  paint(out, color: c.back, base: 40)?
+  say(out, text: "m")?
+}
+
+fn paint(out: inout Bytes, color: Int in 0..=33554432, base: Int in 30..=40) -> or ScreenError {
+  if color == DEFAULT { return }
+  say(out, text: ";")?
+  if color < 8 {
+    say(out, text: describe(base + color))?
+  } else if color < 16 {
+    say(out, text: describe(base + 52 + color))?
+  } else if color < 16777216 {
+    say(out, text: describe(base + 8))?
+    say(out, text: ";5;")?
+    say(out, text: describe(color % 256))?
+  } else {
+    say(out, text: describe(base + 8))?
+    say(out, text: ";2;")?
+    say(out, text: describe((color / 65536) % 256))?
+    say(out, text: ";")?
+    say(out, text: describe((color / 256) % 256))?
+    say(out, text: ";")?
+    say(out, text: describe(color % 256))?
+  }
+}
+
+fn blank() -> Cell {
+  return Cell { c: BLANK, fore: DEFAULT, back: DEFAULT, marks: 0 }
+}
+
+fn move(out: inout Bytes, x: Int in 0..=511, y: Int in 0..=511) -> or ScreenError {
+  say(out, text: "\u{1B}[")?
+  say(out, text: describe(y + 1))?
+  say(out, text: ";")?
+  say(out, text: describe(x + 1))?
+  say(out, text: "H")?
+}
+
+fn number(c: Color) -> Int in 0..=33554432 {
+  return match c {
+    Default      -> DEFAULT
+    Black        -> 0
+    Red          -> 1
+    Green        -> 2
+    Yellow       -> 3
+    Blue         -> 4
+    Magenta      -> 5
+    Cyan         -> 6
+    White        -> 7
+    Index(i)     -> i
+    Rgb(r, g, b) -> 16777216 + r * 65536 + g * 256 + b
+  }
+}

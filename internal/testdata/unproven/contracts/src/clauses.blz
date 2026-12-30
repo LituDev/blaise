@@ -1,0 +1,103 @@
+// False or malformed contracts: each must be rejected.
+
+type Span {
+  lo: Int in 0..=1000
+  hi: Int in 0..=1000
+}
+
+table items: Item[max 64] {
+  weight: Int in 0..=100
+}
+
+fn f_field(s: Span) -> Span
+  ensures result.lo <= result.hi
+{
+  return Span { lo: s.hi, hi: s.lo }
+}
+
+fn f_len(w: Int in 0..=100) -> or Full
+  writes items
+  ensures items.len == old(items.len) + 1
+{
+  if w == 0 {
+    return
+  }
+  let _ = items.insert(Item { weight: w })?
+}
+
+fn f_live(w: Int in 0..=100) -> ItemId or Full
+  writes items
+  ensures live(result)
+{
+  let id = items.insert(Item { weight: w }) else fail Full
+  items.drop(id)
+  return id
+}
+
+fn f_index(xs: Bytes[max 64]) -> U8
+  requires xs.len >= 2
+  ensures result == xs[0]
+{
+  return xs[1]
+}
+
+fn f_max(a: I64, b: I64) -> I64
+  ensures result == max(a, b)
+{
+  return a
+}
+
+fn f_opt(xs: Bytes[max 64]) -> U8?
+  ensures result == none || (result else 0) < xs.len
+{
+  return some(narrow(xs.len) else 0)
+}
+
+fn f_none(x: U8) -> U8?
+  ensures result != none
+{
+  if x > 3 { return none }
+  return some(x)
+}
+
+fn helper(x: Int in 0..=100) -> Int in 0..=200 {
+  return x + x
+}
+
+fn f_pure(x: Int in 0..=99) -> Int in 0..=200
+  ensures result == helper(x)
+{
+  return helper(x + 1)
+}
+
+fn f_count() -> Int in 0..=64
+  reads items
+  ensures result < items.len
+{
+  return items.len
+}
+
+fn f_unread() -> Bool
+  ensures items.len == 0
+{
+  return true
+}
+
+fn f_optcmp(x: U8) -> U8?
+  ensures result < 10
+{
+  return some(x)
+}
+
+fn f_oldlive(id: ItemId) -> Bool
+  reads items
+  ensures old(live(id))
+{
+  return true
+}
+
+fn f_root(x: Int in 0..=1000, y: Int in 1..=1000) -> Bool
+  ensures result
+{
+  return x * x != 2 * y * y
+}

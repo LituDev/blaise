@@ -1,0 +1,11 @@
+test "a struct in a struct, and an array, there and back" {
+  let c = moved(0.5)
+  expect c.position.x == 1.5
+  expect c.target.z == 6.0
+  expect c.matrix == [1.0, 0.0, 0.5, 1.0]
+  expect c.kind == 1
+}
+
+test "a list of structs is read where it is" {
+  expect total() == 242.0
+}

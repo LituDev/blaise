@@ -1,0 +1,3 @@
+name      = "twice"
+kind      = "bin"
+stack_max = 65536

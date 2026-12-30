@@ -1,0 +1,11 @@
+// The system's calendar clock, for std.time. A Clock.fixed says its own time.
+import cpp "chrono" {
+  fn unix_millis(clock: Clock) -> Int in 0..=253402300799999
+    = "($clock.fixed ? static_cast<std::int64_t>($clock.at) : std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count())"
+    nothrow
+    never blocks from docs
+
+  fn sleep(clock: Clock, ms: Int in 0..=3600000)
+    = "$clock.fixed ? void() : std::this_thread::sleep_for(std::chrono::milliseconds($ms))"
+    nothrow
+}

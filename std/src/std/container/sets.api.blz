@@ -1,0 +1,20 @@
+// A set of at most N values, with no memory asked for (spec 17).
+
+use std.maps
+
+/// `for e in s.map.entries` gives every value, as `e.key`.
+type Set[T: Key, max N] {
+  map: maps.Map[T, Bool, max N]
+}
+
+fn new[T: Key, max N]() -> Set[T, max N]
+
+/// Puts x in, and says whether it was not there.
+fn add[T: Key, max N](s: inout Set[T, max N], x: T) -> Bool or Full
+
+fn has[T: Key, max N](s: Set[T, max N], x: T) -> Bool
+
+/// Takes x out, and says whether it was there.
+fn remove[T: Key, max N](s: inout Set[T, max N], x: T) -> Bool
+
+fn len[T: Key, max N](s: Set[T, max N]) -> U32

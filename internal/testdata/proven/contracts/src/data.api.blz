@@ -1,0 +1,33 @@
+fn first(xs: Bytes[max 64]) -> U8
+  requires xs.len >= 1
+  ensures result == xs[0]
+
+fn push_two(l: inout List[U8, max 8], a: U8, b: U8) -> or Full
+  ensures l.len == old(l.len) + 2
+
+fn longer(a: Bytes[max 64], b: Bytes[max 64]) -> Int in 0..=64
+  ensures result >= a.len && result >= b.len
+
+fn larger(a: I64, b: I64) -> I64
+  ensures result == max(a, b)
+
+fn find_byte(xs: Bytes[max 64], v: U8) -> U8?
+  ensures result == none || (result else 0) < xs.len
+
+fn span(xs: Bytes[max 64], from: Int in 0..=64) -> Span or SpanError
+  requires from <= xs.len
+  ensures result.next >= from && result.next <= xs.len
+
+/// What is known of a record result's fields survives the else that handles
+/// it, and the join of an if whose branches both give a record.
+fn after_span(xs: Bytes[max 64]) -> Int in 0..=64 or SpanError
+  ensures result <= xs.len
+
+/// A part of what an optional record or text holds can be promised.
+fn piece(xs: Bytes[max 64], from: Int in 0..=64) -> Piece?
+  ensures result == none || result.at + result.len <= xs.len
+
+fn halves(xs: Bytes[max 64]) -> Int in 0..=32
+  ensures result == xs.len / 2
+
+fn second_half(xs: Bytes[max 64]) -> U8

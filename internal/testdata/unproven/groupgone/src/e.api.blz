@@ -1,0 +1,3 @@
+fn given_away() -> Bool or TaskError
+
+fn given_heavy() -> Bool or TaskError

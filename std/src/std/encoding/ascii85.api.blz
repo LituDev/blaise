@@ -1,0 +1,11 @@
+// Ascii85, as PostScript, PDF and git's patches of old write bytes: five
+// characters for four.
+
+error Ascii85Error { Malformed, NoMemory }
+
+/// Adds the text of `xs` to `out`, with no <~ and ~> around it.
+fn encode(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Adds the bytes `xs` stands for to `out`. Spaces and control characters in
+/// it are skipped.
+fn decode(xs: View[U8], out: inout Bytes) -> or Ascii85Error

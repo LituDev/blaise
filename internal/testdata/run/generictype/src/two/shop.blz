@@ -1,0 +1,3 @@
+fn item() -> Item {
+  return Item { n: 70000 }
+}

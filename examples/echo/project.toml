@@ -1,0 +1,5 @@
+name       = "echo"
+kind       = "bin"
+stack_max  = 262144
+net_max    = 34
+[dependencies]

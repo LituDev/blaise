@@ -1,0 +1,19 @@
+use stdio
+
+test "cwe253_char_fgets_01 good" {
+  expect cwe253_char_fgets_01_good() == "Eof"
+  stdio.feed("hello")
+  expect cwe253_char_fgets_01_good() == "done"
+}
+
+test "cwe253_char_fputs_01 good" {
+  expect cwe253_char_fputs_01_good() == "done"
+}
+
+test "cwe253_char_rename_01 good" {
+  expect cwe253_char_rename_01_good() == "NotFound"
+}
+
+test "cwe253_char_sscanf_01 good" {
+  expect cwe253_char_sscanf_01_good() == "NoDigits"
+}

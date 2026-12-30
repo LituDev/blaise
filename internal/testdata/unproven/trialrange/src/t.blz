@@ -1,0 +1,14 @@
+/// Found by blaise fuzz: a trial run of the loop inference assumes the sum
+/// fits U64 and cut its range 2^65+1.. to U64, an empty range. Declared in
+/// the final run, it made every fact false, so the final run proved the sum
+/// fits too, and the slice after it trapped. The final run refuses the sum.
+fn f(buf: Bytes[max 4096]) -> U64 {
+  var at: Int in 0..=4096 = 0
+  var n: U64 = 0
+  while at < buf.len {
+    let start = at + 36893488147419103233
+    if start > 9 { n = 1 }
+    at = at + 1
+  }
+  return n
+}

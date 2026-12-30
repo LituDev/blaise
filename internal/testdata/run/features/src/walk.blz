@@ -1,0 +1,34 @@
+fn doubled(xs: List[Int in 0..=100, max 16]) -> List[Int in 0..=100, max 16] {
+  var out = xs
+  for x in copy(out) {
+    if out.len == out.cap { break }
+    out.push(x) else break
+  }
+  return out
+}
+
+fn grow_seen() -> Int in 0..=16 {
+  seen.xs = [1, 2, 3]
+  for x in copy(seen.xs) { add(x) }
+  return seen.xs.len
+}
+
+fn slots() -> Int in 0..=64 {
+  let a: Array[U8, SLOTS] = filled(0)
+  return a.len
+}
+
+fn capped(v: F64) -> Int in 0..=10 {
+  return to_int(clamp(v, lo: 0.0, hi: TOP)) else return 0
+}
+
+fn capped_slot(v: F64) -> Int in 0..=7 {
+  return to_int(clamp(v, lo: 0.0, hi: to_f64(SLOTS - 1))) else return 0
+}
+
+fn add(x: Int in 0..=100)
+  writes seen
+{
+  if seen.xs.len == seen.xs.cap { return }
+  seen.xs.push(x) else return
+}

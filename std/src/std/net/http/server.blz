@@ -1,0 +1,492 @@
+use std.bytes
+use std.fmt
+use std.net.http
+use std.net.http.pieces
+use std.slices
+use std.time
+
+/// The most of a body that is read away unread.
+const AWAY: Int in 0..=65536 = 65536
+/// What a head leaves free for a body that is read in pieces.
+const ROOM: Int in 0..=1024 = 1024
+
+fn new[max N](conn: Conn) -> Session[max N] {
+  return Session {
+    conn,
+    limits: Limits { idle: 60000, ms: 10000 },
+    input: [],
+    headers: [],
+    out: [],
+    date: "",
+    second: 0,
+    size: 0,
+    asked: false,
+    alive: true,
+    expects: false,
+    told: false,
+    minor: 1,
+    rest: nothing(),
+    begun: false,
+    sending: Nothing,
+    owed: 0,
+    silent: false,
+    end: none,
+  }
+}
+
+fn next[max N](net: Net, clock: Clock, s: inout Session[max N]) -> Ask? {
+  if !ready(net, clock, s) { return none }
+  let ask = hear(net, clock, s, all: true) else |e| {
+    over(net, s, why: e)
+    return none
+  }
+  s.asked = true
+  return some(ask)
+}
+
+fn answer[max N](net: Net, s: inout Session[max N], status: Int in 200..=999, kind: View[U8], body: View[U8]) -> or ServerError {
+  for c in kind {
+    if c < 0x20 || c == 0x7F { fail Malformed }
+  }
+  open_answer(net, s, status)?
+  date(net, s)?
+  say(net, s, xs: "Content-Type: ")?
+  say(net, s, xs: kind)?
+  say(net, s, xs: "\r\n")?
+  end_answer(net, s, status, body)?
+}
+
+fn answer_with[max N](net: Net, s: inout Session[max N], status: Int in 200..=999, headers: View[U8], body: View[U8]) -> or ServerError {
+  open_answer(net, s, status)?
+  if !has_date(headers) { date(net, s)? }
+  say(net, s, xs: headers)?
+  end_answer(net, s, status, body)?
+}
+
+fn next_head[max N](net: Net, clock: Clock, s: inout Session[max N]) -> Ask? {
+  if !ready(net, clock, s) { return none }
+  let ask = hear(net, clock, s, all: false) else |e| {
+    over(net, s, why: e)
+    return none
+  }
+  s.asked = true
+  return some(ask)
+}
+
+fn take[max N](net: Net, clock: Clock, s: inout Session[max N]) -> Ask or ServerError {
+  if s.end != none { fail Gone }
+  if !s.asked || s.begun { fail NotAsked }
+  let ask = hear(net, clock, s, all: true) else |e| {
+    s.asked = false
+    over(net, s, why: e)
+    fail Gone
+  }
+  return ask
+}
+
+fn read[max N, max M](net: Net, clock: Clock, s: inout Session[max N], into: inout Bytes[max M]) -> Bool or ServerError {
+  if s.end != none { fail Gone }
+  if pieces.is_over(s.rest) { return false }
+  if s.expects && !s.told {
+    if !s.asked { fail NotAsked }
+    s.told = true
+    if s.input.len <= s.size { say(net, s, xs: "HTTP/1.1 100 Continue\r\n\r\n")? }
+  }
+  s.begun = true
+  let had = into.len
+  piece(net, clock, s, into) else |e| {
+    if e == Refused && s.asked { refuse(net, s, status: 400) }
+    s.asked = false
+    s.sending = Nothing
+    over(net, s, why: e)
+    fail Gone
+  }
+  return into.len > had || !pieces.is_over(s.rest)
+}
+
+fn begin[max N](net: Net, s: inout Session[max N], status: Int in 200..=999, headers: View[U8], len: Int in 0..=9223372036854775807?) -> or ServerError {
+  open_answer(net, s, status)?
+  if !has_date(headers) { date(net, s)? }
+  say(net, s, xs: headers)?
+  s.sending = UntilClose
+  if len is some(n) {
+    s.sending = Sized
+    s.owed = n
+  } else if s.minor == 1 {
+    s.sending = Chunked
+  }
+  if status == 204 || status == 304 {
+    s.silent = true
+  } else if len is some(n) {
+    say(net, s, xs: "Content-Length: ")?
+    say(net, s, xs: describe(n))?
+    say(net, s, xs: "\r\n")?
+  } else if s.sending == Chunked {
+    say(net, s, xs: "Transfer-Encoding: chunked\r\n")?
+  } else {
+    s.alive = false
+  }
+  if !s.alive { say(net, s, xs: "Connection: close\r\n")? }
+  say(net, s, xs: "\r\n")?
+}
+
+fn send[max N](net: Net, s: inout Session[max N], piece: View[U8]) -> or ServerError {
+  if s.end != none { fail Gone }
+  if s.sending == Nothing { fail NotAsked }
+  if s.sending == Sized {
+    if piece.len > s.owed { fail Size }
+    s.owed = max(s.owed - piece.len, 0)
+  }
+  // No chunk of no bytes: that is the end of them.
+  if s.silent || piece.len == 0 { return }
+  if s.sending == Chunked {
+    say(net, s, xs: fmt.hex(piece.len, width: 1))?
+    say(net, s, xs: "\r\n")?
+  }
+  say(net, s, xs: piece)?
+  if s.sending == Chunked { say(net, s, xs: "\r\n")? }
+  flush(net, s) else fail Gone
+}
+
+fn finish[max N](net: Net, s: inout Session[max N]) -> or ServerError {
+  if s.end != none { fail Gone }
+  if s.sending == Nothing { fail NotAsked }
+  if s.sending == Sized && s.owed > 0 {
+    leave(net, s)
+    fail Size
+  }
+  let last = s.sending == Chunked && !s.silent
+  s.sending = Nothing
+  if last { say(net, s, xs: "0\r\n\r\n")? }
+  settle(net, s)?
+}
+
+fn write[max N](net: Net, s: inout Session[max N], xs: View[U8]) -> or ServerError {
+  say(net, s, xs)?
+  flush(net, s) else fail Gone
+}
+
+fn close[max N](net: Net, s: inout Session[max N]) {
+  if s.asked {
+    s.alive = false
+    answer_with(net, s, status: 500, headers: "", body: "") else { s.asked = false }
+  }
+  leave(net, s)
+  if s.end == none { over(net, s, why: Closed) }
+}
+
+fn nothing() -> pieces.Rest {
+  return pieces.rest(http.Body { framing: Length, len: 0 })
+}
+
+/// Ends the session when an answer is not finished.
+fn leave[max N](net: Net, s: inout Session[max N]) {
+  if s.sending == Nothing || s.end != none { return }
+  s.sending = Nothing
+  over(net, s, why: Unfinished)
+}
+
+/// Clears away what is left of the last request. False when there will be no other.
+fn ready[max N](net: Net, clock: Clock, s: inout Session[max N]) -> Bool {
+  if s.asked {
+    answer_with(net, s, status: 500, headers: "", body: "") else { s.asked = false }
+  }
+  leave(net, s)
+  if s.end != none { return false }
+  if !s.alive {
+    over(net, s, why: if pieces.is_over(s.rest) { Left } else { Closed })
+    return false
+  }
+  read_away(net, clock, s) else |e| {
+    over(net, s, why: e)
+    return false
+  }
+  s.rest = nothing()
+  if s.size <= s.input.len { slices.delete(s.input, from: 0, to: s.size) }
+  s.size = 0
+  s.told = false
+  s.begun = false
+  return true
+}
+
+/// Reads what the program did not read of a body, so that it is not taken for the next
+/// request.
+fn read_away[max N](net: Net, clock: Clock, s: inout Session[max N]) -> or End {
+  let start = clock.millis()
+  var read: Int in 0..=2147483647 = 0
+  while !pieces.is_over(s.rest) {
+    let now = clock.millis()
+    if now > start && now - start > s.limits.ms { fail Slow }
+    var some_of: Bytes[max 1024] = []
+    piece(net, clock, s, into: some_of)?
+    read = min(read + some_of.len, 2147483647)
+    if read > AWAY { fail Closed }
+  }
+}
+
+/// Moves some of the body to `into`, and waits for it when there is none.
+fn piece[max N, max M](net: Net, clock: Clock, s: inout Session[max N], into: inout Bytes[max M]) -> or End {
+  let start = clock.millis()
+  let had = into.len
+  while true {
+    if s.size > s.input.len { fail Broken }
+    pieces.read(s.rest, buf: s.input, from: s.size, into) else fail Refused
+    if into.len > had || pieces.is_over(s.rest) || into.len == into.cap { return }
+    if s.input.len == s.input.cap { fail Refused } // a line around a chunk that is too long
+    flush(net, s)?
+    let now = clock.millis()
+    let gone = if now > start { now - start } else { 0 }
+    if gone >= s.limits.ms { fail Slow }
+    let _ = net.read(s.conn, into: s.input, within: s.limits.ms - gone) else |e| {
+      fail if e == Wait { Slow } else { Broken }
+    }
+  }
+}
+
+/// Ends the session, once what was answered is sent.
+fn over[max N](net: Net, s: inout Session[max N], why: End) {
+  flush(net, s) else |e| {
+    s.end = some(e) // it is over by that
+    return
+  }
+  net.drop(s.conn)
+  s.end = some(why)
+}
+
+/// Reads until a request has come whole.
+fn hear[max N](net: Net, clock: Clock, s: inout Session[max N], all: Bool) -> Ask or End
+  ensures result.path.at + result.path.len <= s.input.len
+  ensures result.body.at + result.body.len <= s.input.len
+{
+  var since: U64? = none
+  var want = s.input.len == 0
+  while true {
+    if want { more(net, clock, s, since)? }
+    look(clock, s)
+    let full = s.input.len == s.input.cap
+    let ask = whole(s, all) else |e| {
+      if e == Partial && !full {
+        want = true
+        continue
+      }
+      refuse(net, s, status: if e == Malformed { 400 } else { 413 })
+      fail Refused
+    }
+    return ask
+  }
+}
+
+/// Tells the date anew when its second is over.
+fn look[max N](clock: Clock, s: inout Session[max N]) {
+  let now = time.now(clock)
+  if s.date.len > 0 && now / 1000 == s.second { return }
+  s.second = now / 1000
+  s.date = time.http(time.date(now))
+}
+
+/// Waits for more of a request, which began at `since`.
+fn more[max N](net: Net, clock: Clock, s: inout Session[max N], since: inout U64?) -> or End {
+  flush(net, s)?
+  let begun = s.input.len > 0
+  var wait: Int in 0..=3600000 = s.limits.idle
+  if begun {
+    let now = clock.millis()
+    let from = since else now
+    since = some(from)
+    let gone = if now > from { now - from } else { 0 }
+    if gone >= s.limits.ms { fail Slow }
+    wait = s.limits.ms - gone
+  }
+  let _ = net.read(s.conn, into: s.input, within: wait) else |e| {
+    if e == Wait { fail if begun { Slow } else { Silent } }
+    fail if e == Closed && !begun { Left } else { Broken }
+  }
+}
+
+/// The request at the start of the input; Partial when it has not come whole. Only its
+/// head has to when not `all`.
+fn whole[max N](s: inout Session[max N], all: Bool) -> Ask or http.HttpError
+  ensures result.path.at + result.path.len <= s.input.len
+  ensures result.body.at + result.body.len <= s.input.len
+{
+  let r = http.read_request(s.input, headers: s.headers)?
+  if r.minor == 1 && http.find(s.input, headers: s.headers, name: "host") == none { fail Malformed }
+  let path = path_of(s.input, target: r.target)
+  let body = http.request_body(s.input, r, headers: s.headers)?
+  s.minor = r.minor
+  s.expects = http.has_word(s.input, headers: s.headers, name: "expect", word: "100-continue")
+  s.rest = nothing()
+  var len: Int in 0..=2147483647 = 0
+  if all {
+    len = body_of(s, from: r.size, body) else |e| {
+      if e == Partial && s.expects && !s.told {
+        s.told = true
+        s.out.append("HTTP/1.1 100 Continue\r\n\r\n") else fail TooMany
+      }
+      fail e
+    }
+  } else {
+    s.rest = pieces.rest(body)
+    if !pieces.is_over(s.rest) && s.input.cap - r.size < ROOM { fail TooMany }
+  }
+  s.alive = http.keep_alive(s.input, headers: s.headers, minor: r.minor)
+  let method = r.method
+  s.silent = method.at + method.len <= s.input.len && s.input[method.at..method.at + method.len] == "HEAD"
+  s.size = r.size + len
+  if path.at + path.len > s.input.len { fail Malformed } // it is before the body
+  return Ask { path, body: bytes.Span { at: r.size, len }, request: r }
+}
+
+/// The length of the body, which starts at `from`. One in chunks is put together
+/// there.
+fn body_of[max N](s: inout Session[max N], from: Int in 0..=2147483647, body: http.Body) -> Int in 0..=2147483647 or http.HttpError
+  requires from <= s.input.len
+  ensures from + result <= s.input.len
+{
+  if body.framing != Chunked {
+    let len: Int in 0..=2147483647 = narrow(body.len) else fail TooMany
+    if len > s.input.cap - from { fail TooMany }
+    if len > s.input.len - from { fail Partial }
+    return len
+  }
+  var c = http.chunks()
+  var at: Int in 0..=2147483647 = from
+  var flat: Bytes = []
+  let done = http.read_chunks(c, buf: s.input, at, out: flat)?
+  if !done { fail Partial }
+  let end = from + flat.len
+  if end > at || at > s.input.len { fail Malformed }
+  for i in 0..flat.len { s.input[from + i] = flat[i] }
+  slices.delete(s.input, from: end, to: at)
+  return flat.len
+}
+
+fn path_of(input: View[U8], target: bytes.Span) -> bytes.Span
+  requires target.at + target.len <= input.len
+  ensures result.at + result.len <= input.len
+{
+  let all = local(input, target)
+  for i in all.at..all.at + all.len {
+    if input[i] == 0x3F { return bytes.Span { at: all.at, len: i - all.at } }
+  }
+  return all
+}
+
+/// The target without "http://a.org" before it, which a client says to a proxy, and
+/// which a server has to take too (RFC 9112, 3.2.2).
+fn local(input: View[U8], target: bytes.Span) -> bytes.Span
+  requires target.at + target.len <= input.len
+  ensures result.at + result.len <= input.len
+{
+  let end = target.at + target.len
+  if target.len < 8 || input[target.at] == 0x2F { return target }
+  let plain = bytes.equal_ascii_fold(input[target.at..target.at + 7], b: "http://")
+  if !plain && !bytes.equal_ascii_fold(input[target.at..target.at + 8], b: "https://") { return target }
+  let host = target.at + (if plain { 7 } else { 8 })
+  for i in host..end {
+    if input[i] == 0x2F { return bytes.Span { at: i, len: end - i } }
+    if input[i] == 0x3F { break }
+  }
+  // No path is the path "/": there is one in front of the host.
+  return bytes.Span { at: host - 1, len: 1 }
+}
+
+/// Says no to what cannot be read; the session then ends.
+fn refuse[max N](net: Net, s: inout Session[max N], status: Int in 400..=499) {
+  s.alive = false
+  s.silent = false
+  s.asked = true
+  answer_with(net, s, status, headers: "", body: "") else { s.asked = false }
+}
+
+/// The first line of an answer.
+fn open_answer[max N](net: Net, s: inout Session[max N], status: Int in 200..=999) -> or ServerError {
+  if s.end != none { fail Gone }
+  if !s.asked { fail NotAsked }
+  s.asked = false
+  // What is not read by now has to be read away: a client that waits to hear whether to
+  // send may do either, and the rest may be long.
+  if !pieces.is_over(s.rest) {
+    if s.expects && !s.told { s.alive = false }
+    if s.rest.framing == Length && s.rest.left > AWAY { s.alive = false }
+  }
+  say(net, s, xs: "HTTP/1.1 ")?
+  say(net, s, xs: describe(status))?
+  say(net, s, xs: " ")?
+  say(net, s, xs: http.status_text(status))?
+  say(net, s, xs: "\r\n")?
+}
+
+fn date[max N](net: Net, s: inout Session[max N]) -> or ServerError {
+  let now = copy(s.date)
+  say(net, s, xs: "Date: ")?
+  say(net, s, xs: now)?
+  say(net, s, xs: "\r\n")?
+}
+
+/// Whether the program wrote a Date of its own.
+fn has_date(headers: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  while bytes.split_seq(headers, sep: 10, at) is some(l) {
+    let end = l.at + 5
+    if l.len >= 5 && end <= headers.len && bytes.equal_ascii_fold(headers[l.at..end], b: "date:") { return true }
+  }
+  return false
+}
+
+/// The last headers and the body.
+fn end_answer[max N](net: Net, s: inout Session[max N], status: Int in 200..=999, body: View[U8]) -> or ServerError {
+  let has_body = status != 204 && status != 304
+  if has_body {
+    say(net, s, xs: "Content-Length: ")?
+    say(net, s, xs: describe(body.len))?
+    say(net, s, xs: "\r\n")?
+  }
+  if !s.alive { say(net, s, xs: "Connection: close\r\n")? }
+  say(net, s, xs: "\r\n")?
+  if has_body && !s.silent { say(net, s, xs: body)? }
+  settle(net, s)?
+}
+
+/// Sends what was answered, unless more can be answered first.
+fn settle[max N](net: Net, s: inout Session[max N]) -> or ServerError {
+  if s.size >= s.input.len { flush(net, s) else fail Gone }
+}
+
+/// Adds to what is to be sent, and sends when there is no room.
+fn say[max N](net: Net, s: inout Session[max N], xs: View[U8]) -> or ServerError {
+  if xs.len > s.out.cap - s.out.len { flush(net, s) else fail Gone }
+  if xs.len > s.out.cap - s.out.len {
+    push(net, s, xs) else fail Gone
+    return
+  }
+  s.out.append(xs) else fail Gone
+}
+
+fn flush[max N](net: Net, s: inout Session[max N]) -> or End {
+  if s.end is some(why) { fail why }
+  var at: Int in 0..=2147483647 = 0
+  while at < s.out.len {
+    let n = net.write(s.conn, bytes: s.out[at..s.out.len], within: s.limits.ms) else |e| fail lost(net, s, e)
+    at = min(at + n, s.out.len)
+  }
+  s.out = []
+}
+
+/// Sends all of it.
+fn push[max N](net: Net, s: inout Session[max N], xs: View[U8]) -> or End {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let n = net.write(s.conn, bytes: xs[at..xs.len], within: s.limits.ms) else |e| fail lost(net, s, e)
+    at = min(at + n, xs.len)
+  }
+}
+
+/// Ends the session when the client takes no more, and says why.
+fn lost[max N](net: Net, s: inout Session[max N], e: NetError) -> End {
+  net.drop(s.conn)
+  s.out = []
+  let why: End = if e == Wait { Slow } else { Broken }
+  s.end = some(why)
+  return why
+}

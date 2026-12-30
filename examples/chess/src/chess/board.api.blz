@@ -1,0 +1,62 @@
+// The game: where the pieces are, and which moves there are.
+
+use chess.attacks
+
+/// The kinds of pieces, as places in `Board.kinds`.
+const PAWN: U8 = 0
+const KNIGHT: U8 = 1
+const BISHOP: U8 = 2
+const ROOK: U8 = 3
+const QUEEN: U8 = 4
+const KING: U8 = 5
+
+/// `kinds` has the squares of each kind of piece, and `sides` those of white and
+/// of black.
+type Board {
+  kinds: Array[U64, 6]
+  sides: Array[U64, 2]
+  /// 0 when white is to move.
+  turn: Int in 0..=1
+  /// 1 and 2 for white's castling to the king's and to the queen's side, 4 and 8
+  /// for black's.
+  castling: Int in 0..=15
+  /// The square a pawn has just jumped over, 64 when none has.
+  jumped: Int in 0..=64
+  /// Moves since a pawn moved or something was taken.
+  quiet: Int in 0..=1000
+}
+
+/// `into` is what a pawn becomes, PAWN when it stays one.
+type Move {
+  from: Int in 0..=63
+  to:   Int in 0..=63
+  kind: Int in 0..=5
+  into: Int in 0..=5
+}
+
+error FenError { Malformed }
+
+/// More moves deep than was allowed for.
+error DepthError { TooDeep }
+
+/// Reads a position in Forsyth-Edwards notation. There must be a king on each side.
+fn parse(fen: View[U8]) -> Board or FenError
+
+fn initial() -> Board
+
+/// Every move that the rules allow. With `takes_only`, those that take something
+/// or make a queen.
+fn moves(b: Board, takes_only: Bool) -> List[Move, max 256]
+  reads attacks.tables
+
+fn after(b: Board, m: Move) -> Board
+
+fn in_check(b: Board) -> Bool
+  reads attacks.tables
+
+/// How many games of `depth` moves there are from here.
+fn count_games(b: Board, depth: Int in 1..=10) -> U64 or DepthError
+  reads attacks.tables
+
+/// "e2e4", "e7e8q"
+fn name(m: Move) -> Text[max 5]

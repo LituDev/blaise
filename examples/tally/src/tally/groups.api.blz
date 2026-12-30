@@ -1,0 +1,38 @@
+// What is counted and measured for each group of lines.
+
+/// `marks` says how many numbers were in each of 512 ranges, 16 for every
+/// doubling from 1/1024 up: enough to say the median within 5% without keeping
+/// the numbers.
+type Group {
+  name:  Bytes[max 64]
+  count: Count
+  sum:   F64
+  least: F64
+  most:  F64
+  marks: Array[U32, 512]
+}
+
+/// `slots` says where the group of each hash is in `found`, plus one.
+type Groups {
+  slots: Array[U16, 4096]
+  found: List[Group, max 1000]
+}
+
+error GroupsError { TooMany }
+
+fn none_yet() -> Groups
+
+/// Counts one more in a group, whose name is cut after 64 bytes.
+fn count(all: inout Groups, name: View[U8]) -> or GroupsError
+
+/// The same, with a number.
+fn measure(all: inout Groups, name: View[U8], x: F64) -> or GroupsError
+
+/// Adds what another task found.
+fn merge(all: inout Groups, one: Group) -> or GroupsError
+
+/// The number that `part` of all numbers of a group are below: 0.5 for the median.
+fn below(g: Group, part: F64) -> F64
+
+/// The places of the groups in `found`, the one with the most lines first.
+fn by_size(all: Groups) -> List[U16, max 1000]

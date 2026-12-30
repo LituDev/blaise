@@ -1,0 +1,147 @@
+// Port of cJSON (DaveGamble/cJSON, cJSON.c): where the values live, and
+// the parser. Where the original links structs with pointers and allocates
+// each string, this keeps the values in a table and the strings in one
+// buffer. `json.printer` writes a tree and `json.edit` builds and changes
+// one, both through the functions below; cJSON_Minify is in `json.chars`.
+//
+// Not ported: references to values and constant names
+// (cJSON_CreateStringReference, cJSON_AddItemReferenceTo*, *CS), raw
+// values (cJSON_CreateRaw), the shorthands that are two calls here
+// (cJSON_Create*Array, cJSON_Add*ToObject) and cJSON_Utils.
+
+/// What a value is. `Unset` is a node the parser has not filled in.
+enum Kind { Unset, Null, False, True, Number, String, Array, Object }
+
+/// A parsed document: its root, and where in the input parsing stopped.
+type Parsed {
+  root: NodeId
+  end:  Int in 0..=16777216
+}
+
+/// The strings of every value, and where the last parse failed. `spare`
+/// is only used while `compact` runs.
+type Store {
+  bytes:    Bytes[max 16777216]
+  spare:    Bytes[max 16777216]
+  position: Int in 0..=16777216
+}
+
+/// One value as the printer and the editor see it: everything but its
+/// strings.
+type Info {
+  kind:   Kind
+  next:   NodeId?
+  prev:   NodeId?
+  child:  NodeId?
+  named:  Bool
+  number: F64
+  whole:  I32
+}
+
+error JsonError { Invalid, TooDeep, NoRoom, Stale, Missing }
+
+/// One row per JSON value.
+table nodes: Node[max 4194304]
+
+state store: Store = Store { bytes: [], spare: [], position: 0 }
+
+/// Parses the value at the start of `buf` (cJSON_ParseWithLengthOpts
+/// without require_null_terminated: what follows the value is not read).
+/// On failure `error_position` says where it stopped and what was made is
+/// removed; when that removal itself fails, the failure is `Stale` and
+/// part of it may be left.
+fn parse(buf: Bytes[max 16777216]) -> Parsed or JsonError
+  writes nodes, store
+
+/// The offset in the input at which the last `parse` failed
+/// (cJSON_GetErrorPtr).
+fn error_position() -> Int in 0..=16777216
+  reads store
+
+/// Removes a value, what it holds, and the values after it in its array
+/// or object (cJSON_Delete), however deep. The string buffer is emptied
+/// when no value is left.
+fn delete(root: NodeId) -> or JsonError
+  writes nodes, store
+
+fn kind(id: NodeId) -> Kind or JsonError
+  reads nodes
+
+/// valuedouble.
+fn number(id: NodeId) -> F64 or JsonError
+  reads nodes
+
+/// valueint: the number as a C int, held at INT_MAX and INT_MIN.
+fn whole(id: NodeId) -> I32 or JsonError
+  reads nodes
+
+/// A copy of valuestring, or of the name of a member when `name` (the
+/// original's `string`), up to its first zero byte. False, and nothing
+/// copied, when the value has none.
+fn text(id: NodeId, name: Bool, out: set Bytes[max 16777216]) -> Bool or JsonError
+  reads nodes, store
+
+/// Appends the same string as a JSON string literal (print_string_ptr);
+/// `""` when the value has none.
+fn quote(id: NodeId, name: Bool, out: inout Bytes[max 16777216]) -> or JsonError
+  reads nodes, store
+
+/// Everything but the strings of a value.
+fn info(id: NodeId) -> Info or JsonError
+  reads nodes
+
+/// The first value of an array or object.
+fn child(id: NodeId) -> NodeId?
+  reads nodes
+
+/// The value after this one in its array or object.
+fn next(id: NodeId) -> NodeId?
+  reads nodes
+
+/// cJSON_GetObjectItem, or cJSON_GetObjectItemCaseSensitive when `exact`.
+/// As in the original, a value with no name ends the exact search and is
+/// passed over by the other.
+fn member(id: NodeId, name: Bytes[max 16777216], exact: Bool) -> NodeId?
+  reads nodes, store
+
+/// Whether two values have the same valuestring (strcmp).
+fn same_text(a: NodeId, b: NodeId) -> Bool or JsonError
+  reads nodes, store
+
+/// The member of `object` that has the name of the member `like`:
+/// cJSON_GetObjectItem with the name of another value.
+fn member_like(object: NodeId, like: NodeId, exact: Bool) -> NodeId?
+  reads nodes, store
+
+/// A new value of this kind that holds nothing and belongs to nothing.
+fn create(kind: Kind) -> NodeId or JsonError
+  writes nodes
+
+/// A new value with the kind, the numbers and the strings of `id`, and no
+/// links (the copy cJSON_Duplicate makes of one value).
+fn clone(id: NodeId) -> NodeId or JsonError
+  writes nodes
+
+/// Makes a value of another kind, and keeps the rest of it.
+fn retype(id: NodeId, kind: Kind) -> or JsonError
+  writes nodes
+
+/// cJSON_SetNumberHelper: sets valuedouble, and valueint held at INT_MAX
+/// and INT_MIN.
+fn set_number(id: NodeId, value: F64) -> or JsonError
+  writes nodes
+
+/// Gives a value a new valuestring, or a new name when `name`.
+fn set_text(id: NodeId, text: Bytes[max 16777216], name: Bool) -> or JsonError
+  writes nodes, store
+
+/// Sets what a value is linked to. Nothing checks that the links make a
+/// tree: `json.edit` is what keeps them one.
+fn relink(id: NodeId, next: NodeId?, prev: NodeId?, child: NodeId?) -> or JsonError
+  writes nodes
+
+/// Drops the strings no value uses any more. `parse` and `set_text` only
+/// ever add to the buffer; without this it empties when the last value is
+/// deleted.
+fn compact() -> or JsonError
+  writes nodes, store

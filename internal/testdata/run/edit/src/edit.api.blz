@@ -1,0 +1,32 @@
+// Views written through: one function changes any list or array where it is.
+
+type Item {
+  n: U8
+  w: U32
+}
+
+type Pack {
+  name:  Text[max 8]
+  words: List[U16, max 6]
+}
+
+fn reverse[T](xs: inout View[T])
+
+/// Puts x first and moves the others up, the last one out.
+fn shift[T](xs: inout View[T], x: T)
+
+fn set_first(xs: inout View[U8], x: U8)
+  requires xs.len > 0
+  ensures xs[0] == x
+
+fn count_up(xs: inout View[Item])
+
+fn head(xs: inout View[U8], n: U16)
+  requires xs.len >= 2
+
+fn largest(xs: inout View[U8]) -> U8
+
+fn fill_words(p: inout Pack)
+
+fn bump_state() -> U8
+  writes held

@@ -1,0 +1,39 @@
+const MAX_TOKENS: Int in 1..=1000 = 100
+
+/// ClockBackwards: now_us is before the time the bucket was last used.
+error LimitError { TooManyClients, ClockBackwards }
+
+table clients: Client[max 256] {
+  key:        U32
+  tokens:     Int in 0..=1000
+  updated_us: U64
+}
+
+/// Spends `cost` tokens from the bucket of `key`, refilling it first from the
+/// time elapsed since its last use. Returns false when there are not enough
+/// tokens; the bucket is left unchanged apart from the refill.
+/// A key seen for the first time starts with a full bucket. Fails
+/// with ClockBackwards when now_us is earlier than its last use.
+fn admit(key: U32, cost: Int in 1..=100, now_us: U64) -> Bool or LimitError
+  writes clients
+
+/// Forgets clients not seen for more than `idle_us`. Returns how many.
+/// A client last seen after now_us is not idle.
+fn forget_idle(now_us: U64, idle_us: U64) -> Int in 0..=256
+  writes clients
+
+example "a full bucket is spent, then refilled over time" {
+  let a = admit(1, cost: 100, now_us: 0) else fail
+  expect a
+  let b = admit(1, cost: 1, now_us: 0) else fail
+  expect !b
+  let c = admit(1, cost: 10, now_us: 1_000) else fail
+  expect c
+}
+
+example "clients are independent" {
+  let a = admit(1, cost: 100, now_us: 0) else fail
+  let b = admit(2, cost: 100, now_us: 0) else fail
+  expect a
+  expect b
+}

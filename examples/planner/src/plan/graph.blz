@@ -1,0 +1,48 @@
+table tasks: Task[max 128] {
+  name:    Text[max 32]
+  waiting: U16
+  emitted: Bool
+}
+
+fn add_task(name: Text[max 32]) -> TaskId or GraphError {
+  return tasks.insert(Task { name, waiting: 0, emitted: false }) else fail Full
+}
+
+fn depend(task: TaskId, on dep: TaskId) -> or GraphError {
+  if task == dep { fail Cycle }
+  let _ = tasks.get(task) else fail UnknownTask
+  let _ = tasks.get(dep) else fail UnknownTask
+  let _ = edges.insert(Edge { from: dep, to: task }) else fail Full
+}
+
+fn order(out: set List[TaskId, max 128]) -> or GraphError {
+  out = []
+  for t in edit tasks {
+    t.waiting = 0
+    t.emitted = false
+  }
+  for e in edges {
+    let target = tasks.edit(e.to) else fail UnknownTask
+    target.waiting = narrow(target.waiting + 1) else fail TooMany
+  }
+  while tasks.find(.waiting == 0 && !.emitted) is some(id) {
+    out.push(id) else fail TooMany
+    let picked = tasks.edit_at(id)
+    picked.emitted = true
+    for e in edges {
+      if e.from != id { continue }
+      let target = tasks.edit(e.to) else fail UnknownTask
+      target.waiting = narrow(target.waiting - 1) else fail Broken
+    }
+  }
+  if out.len < tasks.len { fail Cycle }
+}
+
+fn print_order(out: Out) -> or GraphError {
+  var steps: List[TaskId, max 128]
+  order(steps)?
+  for id in steps {
+    let t = tasks.get(id) else fail UnknownTask
+    out.write_line(t.name)
+  }
+}

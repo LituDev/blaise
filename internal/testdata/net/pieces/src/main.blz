@@ -1,0 +1,131 @@
+// A server whose requests and answers may be larger than what it keeps of them: 4 KiB
+// for each client. Some of its pages stop where they should not. PORT is the port.
+use std.bytes
+use std.net.http.server
+
+error Stop { Socket(NetError), Tasks(TaskError), Usage }
+
+fn main(sys: System) -> Exit {
+  serve(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn serve(sys: System) -> or Stop {
+  let port: U16 = sys.env.parse("PORT") else fail Usage
+  let listener = sys.net.listen(port, address: "127.0.0.1") else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write_line(describe(bound))
+  var clients: Tasks[max 300] = tasks()
+  let why = accepts(sys, listener, clients)
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Gives why it ended.
+fn accepts(sys: System, listener: Listener, clients: inout Tasks[max 300]) -> NetError {
+  while true {
+    let conn = sys.net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light client(sys.net, clock: sys.clock, log: sys.stderr, conn) in clients else { sys.net.drop(conn) }
+  }
+}
+
+/// What goes wrong is left to `next_head`: it has to end the connection where an answer
+/// was not finished, and to go on where a request is over.
+fn client(net: Net, clock: Clock, log: Out, conn: Conn) {
+  var s: server.Session[max 4096] = server.new(conn)
+  s.limits.ms = 1500
+  while server.next_head(net, clock, s) is some(ask) {
+    let path = part(s.input, at: ask.path)
+    route(net, clock, s, path) else |e| {
+      if e != Gone { log.write_line(describe(e)) }
+    }
+  }
+}
+
+fn part(xs: Bytes[max 4096], at: bytes.Span) -> Bytes[max 4096] {
+  return if at.at + at.len <= xs.len { copy(xs[at.at..at.at + at.len]) } else { [] }
+}
+
+fn route(net: Net, clock: Clock, s: inout server.Session[max 4096], path: Bytes[max 4096]) -> or server.ServerError {
+  if path == "/echo" {
+    echo(net, clock, s)?
+  } else if path == "/count" {
+    count(net, clock, s)?
+  } else if path == "/half" {
+    var piece: Bytes[max 700] = []
+    let _ = server.read(net, clock, s, into: piece)?
+    server.answer(net, s, status: 200, kind: "text/plain", body: "half")?
+  } else if path == "/ignored" {
+    server.answer(net, s, status: 200, kind: "text/plain", body: "ignored")?
+  } else if path == "/length" {
+    server.begin(net, s, status: 200, headers: "", len: some(10000))?
+    for _i in 0..1000 { server.send(net, s, piece: "0123456789")? }
+    server.finish(net, s)?
+  } else {
+    stops(net, clock, s, path)?
+  }
+}
+
+/// Pages that leave an answer in the middle, and those that have their request whole.
+fn stops(net: Net, clock: Clock, s: inout server.Session[max 4096], path: Bytes[max 4096]) -> or server.ServerError {
+  if path == "/stop" {
+    server.begin(net, s, status: 200, headers: "", len: none)?
+    server.send(net, s, piece: "some")?
+  } else if path == "/short" {
+    server.begin(net, s, status: 200, headers: "", len: some(10))?
+    server.send(net, s, piece: "12345")?
+    server.finish(net, s)?
+  } else if path == "/over" {
+    server.begin(net, s, status: 200, headers: "", len: some(3))?
+    server.send(net, s, piece: "12345")?
+    server.finish(net, s)?
+  } else {
+    let ask = server.take(net, clock, s)?
+    if path == "/" {
+      server.answer(net, s, status: 200, kind: "text/plain", body: "Hello, World!")?
+    } else if path == "/whole" {
+      let body = part(s.input, at: ask.body)
+      server.answer(net, s, status: 200, kind: "text/plain", body)?
+    } else if path != "/forgotten" {
+      server.answer(net, s, status: 404, kind: "text/plain", body: "there is nothing here\n")?
+    }
+  }
+}
+
+/// Sends each piece back before it asks for the next. The first is read before the
+/// answer begins, which tells a client that waits to send it.
+fn echo(net: Net, clock: Clock, s: inout server.Session[max 4096]) -> or server.ServerError {
+  var piece: Bytes[max 700] = []
+  var going = server.read(net, clock, s, into: piece)?
+  server.begin(net, s, status: 200, headers: "Content-Type: text/plain\r\n", len: none)?
+  while going {
+    server.send(net, s, piece)?
+    piece = []
+    going = server.read(net, clock, s, into: piece)?
+  }
+  server.finish(net, s)?
+}
+
+/// Says how long the body was, and the sum of its bytes.
+fn count(net: Net, clock: Clock, s: inout server.Session[max 4096]) -> or server.ServerError {
+  var piece: Bytes[max 700] = []
+  var len: Count = 0
+  var sum: Count = 0
+  while server.read(net, clock, s, into: piece)? {
+    len = min(len + piece.len, 1000000000)
+    for x in piece { sum = min(sum + x, 1000000000) }
+    piece = []
+  }
+  var said: Bytes[max 64] = []
+  said.append(describe(len)) else fail Size
+  said.append(" ") else fail Size
+  said.append(describe(sum)) else fail Size
+  server.answer(net, s, status: 200, kind: "text/plain", body: said)?
+}

@@ -1,0 +1,34 @@
+state kept: Kept = Kept { tool: Bare }
+
+/// What holds a capability would hide it: from what hello is declared to do, from a
+/// task, which is not given Fs, and from the parts of a loop, whose lines would come in
+/// any order.
+fn keep(o: Out) {
+  kept.tool = With(o)
+}
+
+fn hello() {
+  match kept.tool {
+    With(o) -> o.write_line("no capability is declared")
+    Bare    -> {}
+  }
+}
+
+fn parts(o: Out) {
+  let maybe = some(o)
+  parallel for part in split(0..64, size: 1) {
+    match maybe {
+      some(p) -> p.write_line(describe(part.at))
+      none    -> {}
+    }
+  }
+}
+
+fn packed(o: Out) -> Many {
+  let kit = Kit { out: none }
+  match kit.out {
+    some(p) -> p.write_line("one")
+    none    -> o.write_line("none")
+  }
+  return Many { outs: [o] }
+}

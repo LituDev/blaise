@@ -1,0 +1,111 @@
+use std.image
+use std.image.color
+
+/// What is wrong with a pixel's colour, of 65535, and passed on to others.
+type Wrong {
+  r: Int in -1048560..=1048560
+  g: Int in -1048560..=1048560
+  b: Int in -1048560..=1048560
+}
+
+/// The same of one pixel.
+type Off {
+  r: Int in -65535..=65535
+  g: Int in -65535..=65535
+  b: Int in -65535..=65535
+}
+
+type Deep {
+  r: Int in 0..=65535
+  g: Int in 0..=65535
+  b: Int in 0..=65535
+}
+
+fn web_safe(i: Int in 0..=215) -> color.Rgb {
+  return color.Rgb { r: 51 * (i / 36), g: 51 * (i / 6 % 6), b: 51 * (i % 6) }
+}
+
+fn plan9(i: Int in 0..=255) -> color.Rgb {
+  let r = i / 64
+  let v = i / 16 % 4
+  // Each row of sixteen starts at another place.
+  let j = (i % 16 + 16 - (v + 16 - r) % 16) % 16
+  let g = j / 4
+  let b = j % 4
+  let den = max(max(r, g), b)
+  if den == 0 { return color.Rgb { r: 17 * v, g: 17 * v, b: 17 * v } }
+  let num = 17 * (4 * den + v)
+  return color.Rgb { r: min(r * num / den, 255), g: min(g * num / den, 255), b: min(b * num / den, 255) }
+}
+
+fn index(colours: View[color.Rgb], c: color.Rgb) -> Int in 0..=255 {
+  return nearest(colours, c: Deep { r: c.r * 257, g: c.g * 257, b: c.b * 257 })
+}
+
+fn dither(pixels: View[U8], size: image.Size, colours: View[color.Rgb], out: inout Bytes) -> or NoMemory {
+  // Wrong for this row and the next, with a place more at both ends.
+  var now: List[Wrong] = []
+  var below: List[Wrong] = []
+  for _i in 0..size.width + 2 {
+    now.push(Wrong { r: 0, g: 0, b: 0 })?
+    below.push(Wrong { r: 0, g: 0, b: 0 })?
+  }
+  var at: Int in 0..=17179869184 = 0
+  for _y in 0..size.height {
+    for x in 0..size.width {
+      if at + 4 > pixels.len || x + 2 >= now.len || x + 2 >= below.len { return }
+      let e = now[x + 1]
+      let c = Deep { r: fix(pixels[at], e: e.r), g: fix(pixels[at + 1], e: e.g), b: fix(pixels[at + 2], e: e.b) }
+      at = at + 4
+      let i = nearest(colours, c)
+      out.push(i)?
+      if i < colours.len {
+        let got = colours[i]
+        let off = Off { r: c.r - got.r * 257, g: c.g - got.g * 257, b: c.b - got.b * 257 }
+        now[x + 2] = plus(now[x + 2], off, times: 7)
+        below[x] = plus(below[x], off, times: 3)
+        below[x + 1] = plus(below[x + 1], off, times: 5)
+        below[x + 2] = plus(below[x + 2], off, times: 1)
+      }
+    }
+    for x in 0..size.width + 2 {
+      if x < now.len && x < below.len {
+        now[x] = below[x]
+        below[x] = Wrong { r: 0, g: 0, b: 0 }
+      }
+    }
+  }
+}
+
+/// A colour of 255 as one of 65535, with what was wrong before put right.
+fn fix(x: U8, e: Int in -1048560..=1048560) -> Int in 0..=65535 {
+  return clamp(x * 257 + e / 16, lo: 0, hi: 65535)
+}
+
+/// No place gets more than sixteen times what one pixel can be off by.
+fn plus(w: Wrong, off: Off, times: Int in 1..=7) -> Wrong {
+  return Wrong { r: held(w.r + off.r * times), g: held(w.g + off.g * times), b: held(w.b + off.b * times) }
+}
+
+fn held(n: Int in -2097152..=2097152) -> Int in -1048560..=1048560 {
+  return clamp(n, lo: -1048560, hi: 1048560)
+}
+
+fn nearest(colours: View[color.Rgb], c: Deep) -> Int in 0..=255 {
+  var best: Int in 0..=255 = 0
+  var least: Int in 0..=4294967295 = 4294967295
+  for i in 0..colours.len {
+    let p = colours[i]
+    let far = apart(c.r, b: p.r * 257) + apart(c.g, b: p.g * 257) + apart(c.b, b: p.b * 257)
+    if far < least && i <= 255 {
+      least = far
+      best = i
+    }
+  }
+  return best
+}
+
+fn apart(a: Int in 0..=65535, b: Int in 0..=65535) -> Int in 0..=1073709056 {
+  let d = abs(a - b)
+  return d * d / 4
+}

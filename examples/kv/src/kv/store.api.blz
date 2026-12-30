@@ -1,0 +1,71 @@
+// The keys and their values, in memory whose size is known before the program
+// starts: 262144 keys, and 65536 blocks of 4096 bytes for what of a value does not
+// fit beside its key. A full store says so, and never grows.
+
+use std.hash.maphash
+
+const KEY_MAX: U32 = 128
+const VALUE_MAX: U32 = 100_000
+
+/// Where the first entry of each hash is.
+type Index {
+  places: Array[EntryId?, 524288]
+  seed:   maphash.Seed
+  /// The place that sweep looks at next.
+  swept: Int in 0..=524287
+}
+
+error StoreError { Full, TooLong, NotNumber }
+
+table entries: Entry[max 262144]
+table blocks: Block[max 65536]
+
+state index: Index = Index { places: filled(none), seed: maphash.Seed { a: 1, b: 2 }, swept: 0 }
+
+/// Empties the store, and takes a seed so that nobody outside can choose keys
+/// that all fall in one place.
+fn start(a: U64, b: U64)
+  writes entries, blocks, index
+
+/// Deletes everything.
+fn clear()
+  writes entries, blocks, index
+
+/// The entry of a key that has not run out at `now`. One that has is deleted.
+fn find(key: View[U8], now: U64) -> EntryId?
+  writes entries, blocks, index
+
+/// The bytes of a value; 0 when the entry is gone.
+fn size(id: EntryId) -> U32
+  reads entries
+
+/// Adds a value to `out`; false when there is no room for it.
+fn read(id: EntryId, out: inout Bytes[max 262144]) -> Bool
+  reads entries, blocks
+
+/// When an entry runs out, or 0.
+fn expires(id: EntryId) -> U64
+  reads entries
+
+fn set_expires(id: EntryId, at: U64)
+  writes entries
+
+/// Gives a key a value, in place of the one it had. It runs out at `expires`,
+/// or never for 0.
+fn put(key: View[U8], value: View[U8], expires: U64) -> or StoreError
+  writes entries, blocks, index
+
+/// Adds to the number that a value is, 0 when there is none, and gives it.
+fn add(key: View[U8], n: I64, now: U64) -> I64 or StoreError
+  writes entries, blocks, index
+
+fn delete(id: EntryId)
+  writes entries, blocks, index
+
+fn count() -> U32
+  reads entries
+
+/// Deletes what has run out among the next `most` entries, and goes on from
+/// there the next time: called often, it leaves nothing behind.
+fn sweep(now: U64, most: Int in 1..=65536)
+  writes entries, blocks, index

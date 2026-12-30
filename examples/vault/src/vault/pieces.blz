@@ -1,0 +1,21 @@
+use std.crypto.aes
+use std.crypto.gcm
+
+fn seal(key: aes.Key, at: Place, plain: View[U8], out: inout Bytes) -> or PieceError {
+  gcm.seal(key, nonce: nonce_of(at), plain, also: "", out) else fail NoMemory
+}
+
+fn open(key: aes.Key, at: Place, sealed: View[U8], out: inout Bytes) -> or PieceError {
+  gcm.open(key, nonce: nonce_of(at), sealed, also: "", out) else |e| match e {
+    Forged   -> fail Forged
+    NoMemory -> fail NoMemory
+  }
+}
+
+/// Each piece has its own: a key is of one file, and in it no number comes twice.
+fn nonce_of(at: Place) -> Array[U8, 12] {
+  var n: Array[U8, 12] = filled(0)
+  write_be(n, at: 3, value: at.number)
+  n[11] = if at.last { 1 } else { 0 }
+  return n
+}

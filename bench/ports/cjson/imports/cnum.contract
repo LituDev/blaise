@@ -1,0 +1,46 @@
+// The C library calls cJSON makes for numbers: strtod to read one, sprintf
+// and sscanf to write one. The lambdas do what cJSON does around each call
+// and nothing more.
+
+import cpp "stdio.h" {
+  /// strtod on the `len` bytes of `buf` at `at`, copied and ended with a
+  /// zero byte as cJSON does. `used` is how many bytes the number took: 0
+  /// when there is none.
+  fn read(buf: Bytes[max 16777216], at: Int in 0..=16777216, len: Int in 1..=16777216, used: set Int in 0..=16777216) -> F64
+    = "[](const unsigned char* p, size_t n, long long* used) { char* s = static_cast<char*>(std::malloc(n + 1)); std::memcpy(s, p, n); s[n] = 0; char* end = nullptr; double d = std::strtod(s, &end); *used = end - s; std::free(s); return d; }($buf.ptr + $at, $len, (long long*)$used.ptr)"
+    nothrow from docs
+    requires at + len <= buf.len
+
+  /// A double as a C int, held at INT_MAX and INT_MIN.
+  fn to_int(d: F64) -> I32
+    = "[](double d) { return d >= 2147483647.0 ? 2147483647 : d <= -2147483648.0 ? (-2147483647 - 1) : static_cast<int>(d); }($d)"
+    nothrow from annotation
+
+  /// A C int as a double.
+  fn from_int(i: I32) -> F64
+    = "static_cast<double>($i)"
+    nothrow from annotation
+
+  /// sprintf("%d").
+  fn fmt_int(i: I32, out: set Bytes[max 32]) -> Int in 1..=31
+    = "std::snprintf(reinterpret_cast<char*>($out.ptr), $out.cap, \"%d\", static_cast<int>($i))"
+    sets out.len = result
+    nothrow from docs
+
+  /// sprintf("%1.15g").
+  fn fmt15(d: F64, out: set Bytes[max 32]) -> Int in 1..=31
+    = "std::snprintf(reinterpret_cast<char*>($out.ptr), $out.cap, \"%1.15g\", $d)"
+    sets out.len = result
+    nothrow from docs
+
+  /// sprintf("%1.17g").
+  fn fmt17(d: F64, out: set Bytes[max 32]) -> Int in 1..=31
+    = "std::snprintf(reinterpret_cast<char*>($out.ptr), $out.cap, \"%1.17g\", $d)"
+    sets out.len = result
+    nothrow from docs
+
+  /// sscanf("%lg") on the digits; a NaN when they do not read as a number.
+  fn scan(digits: Bytes[max 32]) -> F64
+    = "[](const unsigned char* p, size_t n) { char s[40]; std::memcpy(s, p, n); s[n] = 0; double t = 0; return std::sscanf(s, \"%lg\", &t) == 1 ? t : std::nan(\"\"); }($digits.ptr, $digits.len)"
+    nothrow from docs
+}

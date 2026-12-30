@@ -1,0 +1,28 @@
+// The process id, to tell the user where to send signals, and what holds
+// the signals back until `sig` collects them. `sig` belongs to the task
+// that waits, so what main calls is in a library of its own.
+import cpp "unistd.h" {
+  error SignalError {
+    Failed
+  }
+
+  /// Blocks SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1 and SIGUSR2 in the
+  /// calling thread and every thread it starts afterwards. Each is reset
+  /// to its default action first: a shell starts a background job with
+  /// SIGINT and SIGQUIT ignored, and an ignored signal is discarded
+  /// instead of kept pending.
+  fn block() -> or SignalError
+    = "[]() -> bool { sigset_t s; sigemptyset(&s); for (int n : {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2}) { ::signal(n, SIG_DFL); sigaddset(&s, n); } return pthread_sigmask(SIG_BLOCK, &s, nullptr) == 0; }()"
+    result false -> SignalError.Failed
+    nothrow from annotation
+
+  /// The id of this process.
+  fn pid() -> Int in 1..=2147483647
+    = "static_cast<int>(::getpid())"
+    nothrow from type
+
+  /// Sends this process SIGUSR1.
+  fn wake()
+    = "::kill(::getpid(), SIGUSR1)"
+    nothrow from type
+}

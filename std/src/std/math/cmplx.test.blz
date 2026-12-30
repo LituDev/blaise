@@ -1,0 +1,16 @@
+fn near(a: Complex, b: Complex) -> Bool {
+  return abs_of(sub(a, b)) <= 0.0000000000001 * (1.0 + abs_of(b))
+}
+
+test "what undoes what" {
+  for i in 0..100 {
+    let a = Complex { re: to_f64(i % 10) - 4.5, im: to_f64(i / 10) - 4.5 }
+    let b = Complex { re: to_f64(i % 7) + 0.5, im: 3.0 - to_f64(i % 5) }
+    expect near(div(mul(a, b), b), b: a)
+    let r = sqrt(a)
+    expect near(mul(r, b: r), b: a) && r.re >= 0.0
+    expect near(exp(log(a)), b: a)
+    expect near(pow(a, b: Complex { re: 2.0, im: 0.0 }), b: mul(a, b: a))
+    expect near(rect(abs_of(a), angle: phase(a)), b: a)
+  }
+}

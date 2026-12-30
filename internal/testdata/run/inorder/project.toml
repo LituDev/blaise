@@ -1,0 +1,6 @@
+name = "inorder"
+kind = "lib"
+stack_max = 262144
+task_max = 1
+chan_max = 2
+heap_max = 65536

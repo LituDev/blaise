@@ -1,0 +1,222 @@
+use std.bytes
+use std.internal.zonerule
+use std.os.files
+use std.path
+
+const FIRST: I64 = -9223372036854775807
+const LAST: I64 = 9223372036854775807
+
+/// The parts of a zone file (RFC 8536), as places in it. `times` has `count`
+/// moments of `width` bytes each, `kinds` a byte for each that says which of
+/// the `zones`, of six bytes each, starts then.
+type Parts {
+  width: Int in 4..=8
+  count: Int in 0..=1048576
+  times: Int in 0..=2147483647
+  kinds: Int in 0..=2147483647
+  zones: Int in 0..=2147483647
+  many:  Int in 0..=256
+  names: Int in 0..=2147483647
+  chars: Int in 0..=65536
+  rule:  Int in 0..=2147483647
+}
+
+fn load(fs: FsRead, name: Text[max 64], out: inout Bytes) -> or ZoneError {
+  out.truncate(0)
+  if name == "UTC" {
+    // A file of version 2 with no moments and one zone.
+    header(out)?
+    header(out)?
+    out.append("\n<UTC>0\n") else fail NoMemory
+    return
+  }
+  if !path.is_local(name) { fail NotFound }
+  let folders: Array[Text[max 32], 3] = ["/usr/share/zoneinfo/", "/usr/lib/zoneinfo/", "/etc/zoneinfo/"]
+  for folder in folders {
+    var whole: Text[max 128] = ""
+    whole.append(folder) else fail TooLong
+    whole.append(name) else fail TooLong
+    let there = read(fs, path: whole, out)?
+    if there { return }
+  }
+  fail NotFound
+}
+
+fn load_local(fs: FsRead, out: inout Bytes) -> or ZoneError {
+  out.truncate(0)
+  let there = read(fs, path: "/etc/localtime", out)?
+  if !there { load(fs, name: "UTC", out)? }
+}
+
+fn find(rules: View[U8], at: Int in -62135596800..=253402300799) -> Zone or ZoneError {
+  let p = parts(rules)?
+  if p.count == 0 || at < when(rules, p, i: 0) {
+    let first = first_zone(rules, p)
+    let end = if p.count == 0 { LAST } else { when(rules, p, i: 0) }
+    if p.count > 0 { return zone(rules, p, i: first, from: FIRST, until: end) }
+    return by_rule(rules, p, at, last: zone(rules, p, i: first, from: FIRST, until: end)?)
+  }
+  // The last moment that is not after `at`.
+  var low: Int in 0..=1048576 = 0
+  var high: Int in 0..=1048576 = p.count
+  while high > low && high - low > 1 {
+    let mid = (low + high) / 2
+    if at < when(rules, p, i: mid) {
+      high = mid
+    } else {
+      low = mid
+    }
+  }
+  let until = if high < p.count { when(rules, p, i: high) } else { LAST }
+  let last = zone(rules, p, i: byte(rules, at: p.kinds + low), from: when(rules, p, i: low), until)?
+  return if high < p.count { last } else { by_rule(rules, p, at, last)? }
+}
+
+fn to_utc(rules: View[U8], shown: Int in -62135596800..=253402300799) -> I64 or ZoneError {
+  let z = find(rules, at: shown)?
+  let guess = shown - z.offset
+  if z.offset == 0 || (guess >= z.from && guess < z.until) { return guess }
+  let other = find(rules, at: clamp(guess, lo: -62135596800, hi: 253402300799))?
+  return shown - other.offset
+}
+
+fn format(offset: Int in -604800..=694800) -> Text[max 8] {
+  let minutes = abs(offset) / 60
+  let hours = minutes / 60
+  let rest = minutes % 60
+  // Up to 193 hours fit in a file, and none has more than 26.
+  let digits: Array[U8, 6] = [
+    if offset < 0 { 0x2D } else { 0x2B },
+    0x30 + hours / 10 % 10,
+    0x30 + hours % 10,
+    0x3A,
+    0x30 + rest / 10,
+    0x30 + rest % 10,
+  ]
+  return utf8(digits) else "+00:00"
+}
+
+/// Reads a file if there is one.
+fn read(fs: FsRead, path: Text[max 128], out: inout Bytes) -> Bool or ZoneError {
+  files.read_file(fs, path, most: 1048576, out) else |e| {
+    out.truncate(0)
+    if e == TooLong { fail TooLong }
+    if e == NoMemory { fail NoMemory }
+    return false
+  }
+  return true
+}
+
+fn header(out: inout Bytes) -> or ZoneError {
+  out.append("TZif2") else fail NoMemory
+  // No moments, one zone, and a name of four bytes with the zero after it.
+  for i in 0..39 {
+    out.push(if i == 34 { 1 } else if i == 38 { 4 } else { 0 }) else fail NoMemory
+  }
+  for _i in 0..6 { out.push(0) else fail NoMemory }
+  out.append("UTC") else fail NoMemory
+  out.push(0) else fail NoMemory
+}
+
+fn parts(xs: View[U8]) -> Parts or ZoneError {
+  if xs.len < 44 || !bytes.has_prefix(xs, part: "TZif") { fail Malformed }
+  if xs[4] == 0 { return body(xs, head: 0, width: 4) }
+  if xs[4] < 0x32 { fail Malformed }
+  // The same again with 64 bits follows, after what this one says.
+  let first = body(xs, head: 0, width: 4)?
+  if first.rule + 44 > xs.len { fail Malformed }
+  return body(xs, head: first.rule, width: 8)
+}
+
+/// Where the parts after the header at `head` are.
+fn body(xs: View[U8], head: Int in 0..=2147483647, width: Int in 4..=8) -> Parts or ZoneError {
+  if head + 44 > xs.len { fail Malformed }
+  let utc: U32 = read_be(xs, at: head + 20)
+  let standard: U32 = read_be(xs, at: head + 24)
+  let leaps: U32 = read_be(xs, at: head + 28)
+  let count: U32 = read_be(xs, at: head + 32)
+  let many: U32 = read_be(xs, at: head + 36)
+  let chars: U32 = read_be(xs, at: head + 40)
+  if utc > 256 || standard > 256 || leaps > 65536 || count > 1048576 || many > 256 || chars > 65536 { fail Malformed }
+  let times = head + 44
+  let kinds = times + count * width
+  let zones = kinds + count
+  let names = zones + many * 6
+  let rule = names + chars + leaps * (width + 4) + standard + utc
+  if rule > xs.len || rule > 2147483647 || many == 0 { fail Malformed }
+  return Parts { width, count, times, kinds, zones, many, names, chars, rule }
+}
+
+fn byte(xs: View[U8], at: Int in 0..=4294967295) -> U8 {
+  return if at < xs.len { xs[at] } else { 0 }
+}
+
+/// When moment `i` is.
+fn when(xs: View[U8], p: Parts, i: Int in 0..=1048576) -> I64 {
+  let at = p.times + i * p.width
+  if at + p.width > xs.len { return LAST }
+  if p.width == 8 {
+    let n: U64 = read_be(xs, at)
+    return if n >= 9223372036854775808 { n - 18446744073709551616 } else { n }
+  }
+  let n: U32 = read_be(xs, at)
+  return signed(n)
+}
+
+fn signed(n: U32) -> I32 {
+  return if n >= 2147483648 { n - 4294967296 } else { n }
+}
+
+/// The zone before the first moment, as localtime.c has it.
+fn first_zone(xs: View[U8], p: Parts) -> Int in 0..=255 {
+  var used = false
+  for i in 0..p.count {
+    if byte(xs, at: p.kinds + i) == 0 { used = true }
+  }
+  if !used { return 0 }
+  let next = byte(xs, at: p.kinds)
+  if p.count > 0 && summer(xs, p, i: next) {
+    var i: Int in 0..=255 = next
+    while i > 0 {
+      i = i - 1
+      if !summer(xs, p, i) { return i }
+    }
+  }
+  for i in 0..min(p.many, 256) {
+    if !summer(xs, p, i) { return i }
+  }
+  return 0
+}
+
+fn summer(xs: View[U8], p: Parts, i: Int in 0..=255) -> Bool {
+  return byte(xs, at: p.zones + i * 6 + 4) != 0
+}
+
+fn zone(xs: View[U8], p: Parts, i: Int in 0..=255, from: I64, until: I64) -> Zone or ZoneError {
+  let at = p.zones + i * 6
+  if i >= p.many || at + 6 > xs.len { fail Malformed }
+  let far: U32 = read_be(xs, at)
+  let offset: Int in -604800..=694800 = narrow(signed(far)) else fail Malformed
+  let start = p.names + xs[at + 5]
+  let end = p.names + p.chars
+  if xs[at + 5] >= p.chars || end > xs.len { fail Malformed }
+  let len = bytes.index_byte(xs[start..end], b: 0) else end - start
+  if start + len > xs.len { fail Malformed }
+  return Zone { offset, summer: xs[at + 4] != 0, name: name_of(xs[start..start + len])?, from, until }
+}
+
+fn name_of(xs: View[U8]) -> Text[max 32] or ZoneError {
+  var held: Bytes[max 32] = []
+  held.append(xs) else fail Malformed
+  return utf8(held) else fail Malformed
+}
+
+/// What the rule at the end of the file says for after its last moment.
+fn by_rule(xs: View[U8], p: Parts, at: Int in -62135596800..=253402300799, last: Zone) -> Zone or ZoneError {
+  if p.rule + 2 >= xs.len || xs[p.rule] != 10 || xs[xs.len - 1] != 10 { return last }
+  let r = zonerule.find(xs[p.rule + 1..xs.len - 1], at) else return last
+  if r.name.at + r.name.len > xs.len - 2 - p.rule { return last }
+  let start = p.rule + 1 + r.name.at
+  let name = name_of(xs[start..start + r.name.len])?
+  return Zone { offset: r.offset, summer: r.summer, name, from: if r.from == zonerule.ALWAYS { last.from } else { r.from }, until: r.until }
+}

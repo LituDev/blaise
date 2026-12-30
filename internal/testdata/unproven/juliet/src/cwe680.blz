@@ -1,0 +1,25 @@
+use input
+
+// Juliet: CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_fgets_01.c
+fn cwe680_malloc_fgets_01_bad(line: Text[max 14]) -> U32 {
+  let data = input.atoi(line)
+  // FLAW: data * sizeof(int) is the size asked for, and nothing bounds data
+  let size: U32 = data * 4
+  return size
+}
+
+// Juliet: CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_fixed_01.c
+fn cwe680_malloc_fixed_01_bad() -> U32 {
+  let data: I32 = 1073741825
+  // FLAW: data * sizeof(int) is the size asked for, and nothing bounds data
+  let size: U32 = data * 4
+  return size
+}
+
+// Juliet: CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_rand_01.c
+fn cwe680_malloc_rand_01_bad(seed: U32) -> U32 {
+  let data = input.rand_i32(seed)
+  // FLAW: data * sizeof(int) is the size asked for, and nothing bounds data
+  let size: U32 = data * 4
+  return size
+}

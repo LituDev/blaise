@@ -1,0 +1,5 @@
+name       = "juliet"
+kind       = "lib"
+stack_max  = 262144
+loop_max   = 1000
+[dependencies]

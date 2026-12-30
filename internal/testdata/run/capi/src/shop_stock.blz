@@ -1,0 +1,17 @@
+fn bump(n: U8) -> U8 {
+  return n ^ 1
+}
+
+fn words(size_t: U8, asm: U8, co_await: U8, xs: Text[max 4]) -> U8 {
+  return size_t ^ asm ^ co_await ^ xs.len
+}
+
+fn number(e: OddError) -> U8 {
+  return if e == Nine { 9 } else { 10 }
+}
+
+fn odd(n: U8) -> U8 or OddError {
+  if n == 9 { fail Nine }
+  if n == 10 { fail Ten }
+  return n
+}

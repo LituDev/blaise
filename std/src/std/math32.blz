@@ -1,0 +1,33 @@
+use cmath32
+
+fn sqrt(x: F32) -> F32 {
+  return cmath32.sqrt(x)
+}
+
+fn ceil(x: F32) -> F32 {
+  return -floor(-x)
+}
+
+fn whole(x: F32) -> I32 {
+  return cmath32.whole(x)
+}
+
+fn sin(x: F32) -> F32 {
+  return cmath32.sin(x)
+}
+
+fn cos(x: F32) -> F32 {
+  return cmath32.cos(x)
+}
+
+fn exp(x: F32) -> F32 {
+  return cmath32.exp(x)
+}
+
+fn pow(x: F32, y: F32) -> F32 {
+  return cmath32.pow(x, y)
+}
+
+fn atan2(y: F32, x: F32) -> F32 {
+  return cmath32.atan2(y, x)
+}

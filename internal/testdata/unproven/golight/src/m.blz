@@ -1,0 +1,60 @@
+// m: what a light task cannot do. It has memory for one call of each function
+// that waits, so none of those may call itself.
+
+error Deep { TooDeep }
+
+fn starts(c: Chan[U8, max 1]) -> or TaskError {
+  let a = go light walk(c)?
+  a.join(within: 10)?
+  let d = go light gives()?
+  d.join(within: 10)?
+}
+
+/// The same on a thread, whose stack grows; and recursion with no wait in it.
+fn allowed(c: Chan[U8, max 1]) -> or TaskError {
+  let a = go heavy walk(c)?
+  a.join(within: 10)?
+  let b = go light sums(c)?
+  b.join(within: 10)?
+  let d = go heavy light(c)?
+  d.join(within: 10)?
+}
+
+fn walk(c: Chan[U8, max 1]) {
+  down(c, n: 5) else |e| {
+    if e == TooDeep { c.close() }
+  }
+}
+
+fn down(c: Chan[U8, max 1], n: U8) -> or Deep
+  recurses max 9 else TooDeep
+{
+  c.send(n, within: 10) else { c.close() }
+  if n > 0 { down(c, n: n - 1)? }
+}
+
+fn sums(c: Chan[U8, max 1]) {
+  let n = total(9) else |e| {
+    if e == TooDeep { c.close() }
+    return
+  }
+  if n > 40 { c.close() }
+}
+
+fn total(n: U8) -> Int in 0..=2550 or Deep
+  recurses max 10 else TooDeep
+{
+  if n == 0 { return 0 }
+  let rest = total(n - 1)?
+  if rest > 2000 { return rest }
+  return rest + n
+}
+
+/// A function may be called light or heavy: they are words of go only.
+fn light(c: Chan[U8, max 1]) {
+  c.close()
+}
+
+fn gives() -> U8 {
+  return 1
+}

@@ -1,0 +1,52 @@
+// std.internal.huffman: the tables that std.compress.flate reads deflate's codes by. Its
+// entries say all a symbol takes, so one is looked up and one shift made for
+// each, or for two literals at once.
+/// A Huffman code. `fast` has the entry of the symbol that the next eleven
+/// bits begin with, those of `mask`, or 0 for a longer code; `count` and `symbol` give those,
+/// the symbols in the order of their codes. `turned` has the codes of eleven
+/// bits or fewer with the first bit lowest.
+type Codes {
+  mask:   Int in 0..=2047
+  fast:   Array[U32, 2048]
+  count:  Array[Int in 0..=320, 16]
+  symbol: Array[Int in 0..=319, 320]
+  turned: Array[Int in 0..=2047, 320]
+}
+
+type Starts {
+  codes: Array[Int in 0..=65535, 16]
+  first: Array[Int in 0..=65535, 16]
+}
+
+/// What a code's symbols are.
+enum Kind { Lengths, Literals, Distances }
+
+/// The lengths fit no code.
+error CodeError { Malformed }
+
+/// Codes to give to `build`.
+fn none_yet() -> Codes
+
+/// Makes the code whose symbols have the lengths `lens`, 0 for none.
+fn build(c: inout Codes, kind: Kind, lens: View[Int in 0..=15]) -> or CodeError
+  requires lens.len <= 320
+
+/// The same without `fast`: `mask` is 0, and `fast` has nothing.
+fn order(c: inout Codes, lens: View[Int in 0..=15]) -> or CodeError
+  requires lens.len <= 320
+
+/// Fills `fast` after `order`.
+fn quicken(c: inout Codes, kind: Kind)
+
+/// The two codes that deflate has of its own, without `fast`.
+fn fixed(lit: inout Codes, far: inout Codes) -> or CodeError
+
+/// The first code of each length, and the place of its first symbol.
+fn starts(c: Codes) -> Starts
+
+/// The entry of a symbol whose code has n bits. The lowest six bits say how
+/// many it takes with those that follow it; then 0 for a literal, 0x100 for a
+/// length or a distance, 0x200 for the end, and 0x10200 for what is neither;
+/// from bit 10 on n, and from bit 16 its value. A literal has 0x8000 instead of
+/// n, and 0x4000 when a second one follows it at bit 24.
+fn entry_of(kind: Kind, s: Int in 0..=319, n: Int in 0..=15) -> U32

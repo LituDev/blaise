@@ -1,0 +1,397 @@
+type In {
+  n:  U8
+  xs: Bytes[max 4]
+}
+
+type Box {
+  n:  U8
+  k:  U8
+  xs: Bytes[max 4]
+  of: In
+}
+
+type Slot {
+  xs: Bytes[max 4]
+}
+
+type Rows {
+  n:  U8
+  rs: Array[In, 2]
+}
+
+type Held {
+  g: Array[Bytes[max 4], 4]
+}
+
+state held: Held = Held { g: filled([]) }
+
+/// Each function here uses the length of a list in an element, or a number there,
+/// after something changed it, or without having asked.
+fn trunc(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    g[0].truncate(0)
+    return g[0][j]
+  }
+  return 0
+}
+
+fn trunc_i(i: U8, j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if i < 4 {
+    if j < g[0].len {
+      g[i].truncate(0)
+      return g[0][j]
+    }
+  }
+  return 0
+}
+
+fn empty(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    g[0] = []
+    return g[0][j]
+  }
+  return 0
+}
+
+fn empty_i(i: U8, j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if i < 4 && j < g[0].len {
+    g[i] = []
+    return g[0][j]
+  }
+  return 0
+}
+
+fn other(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    g[0] = g[1]
+    return g[0][j]
+  }
+  return 0
+}
+
+fn popped(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    let _ = g[0].pop()
+    return g[0][j]
+  }
+  return 0
+}
+
+fn p_clears(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    clears(g[0])
+    return g[0][j]
+  }
+  return 0
+}
+
+fn p_all(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    clear_all(g)
+    return g[0][j]
+  }
+  return 0
+}
+
+fn p_view(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    clear_view(g)
+    return g[0][j]
+  }
+  return 0
+}
+
+fn clear_part(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    clear_view(g[0..2])
+    return g[0][j]
+  }
+  return 0
+}
+
+fn box_whole(j: U8) -> U8 {
+  var g: Array[Box, 4] = filled(new_box())
+  if j < g[0].xs.len {
+    g[0] = new_box()
+    return g[0].xs[j]
+  }
+  return 0
+}
+
+fn box_field(j: U8) -> U8 {
+  var g: Array[Box, 4] = filled(new_box())
+  if j < g[0].xs.len {
+    g[0].xs = []
+    return g[0].xs[j]
+  }
+  return 0
+}
+
+fn box_fn(j: U8) -> U8 {
+  var g: Array[Box, 4] = filled(new_box())
+  if j < g[0].xs.len {
+    reset(g[0])
+    return g[0].xs[j]
+  }
+  return 0
+}
+
+fn box_inner(j: U8) -> U8 {
+  var g: Array[Box, 4] = filled(new_box())
+  if j < g[0].of.xs.len {
+    g[0].of = In { n: 1, xs: [] }
+    return g[0].of.xs[j]
+  }
+  return 0
+}
+
+fn box_inner_x(j: U8) -> U8 {
+  var g: Array[Box, 4] = filled(new_box())
+  if j < g[0].of.xs.len {
+    return g[0].xs[j]
+  }
+  return 0
+}
+
+fn loop(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  var t: U8 = 0
+  if j < g[0].len {
+    for _k in 0..2 {
+      t = g[0][j]
+      g[0].truncate(0)
+    }
+  }
+  return t
+}
+
+fn branch(i: U8, j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    if i > 3 {
+      g[0].truncate(0)
+    }
+    return g[0][j]
+  }
+  return 0
+}
+
+fn cond(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    if drops(g[0]) {
+      return 0
+    }
+    return g[0][j]
+  }
+  return 0
+}
+
+fn deep3(j: U8) -> U8 {
+  var g: Array[Array[Bytes[max 4], 2], 4] = filled(filled([]))
+  if j < g[0][1].len {
+    g[0][1].truncate(0)
+    return g[0][1][j]
+  }
+  return 0
+}
+
+fn fresh() -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  return g[0][0]
+}
+
+fn list_pop(j: U8) -> U8 {
+  var g: List[Bytes[max 4], max 4] = [[1], []]
+  if g.len > 1 && j < g[1].len {
+    let _ = g.pop()
+    return g[1][j]
+  }
+  return 0
+}
+
+fn list_shift(j: U8) -> U8 {
+  var g: List[Bytes[max 4], max 4] = [[1], []]
+  if g.len > 0 && j < g[0].len {
+    g = [[]]
+    return g[0][j]
+  }
+  return 0
+}
+
+fn push_other() -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if g[1].len == 0 {
+    g[1].push(7) else |e| {
+      let _ = e
+      return 0
+    }
+    return g[0][0]
+  }
+  return 0
+}
+
+fn stated(j: U8) -> U8 {
+  if j < held.g[0].len {
+    wipe()
+    return held.g[0][j]
+  }
+  return 0
+}
+
+fn state_self(j: U8) -> U8 {
+  if j < held.g[0].len {
+    held.g[0].truncate(0)
+    return held.g[0][j]
+  }
+  return 0
+}
+
+fn nested_list(ys: Array[U8, 1]) -> U8 {
+  var g: Array[Rows, 2] = filled(Rows { n: 9, rs: filled(In { n: 0, xs: [] }) })
+  g[0].n = 9
+  g[0].rs[1].n = 1
+  return ys[g[0].n]
+}
+
+fn nested_list2(ys: Array[U8, 1]) -> U8 {
+  var g: Array[Rows, 2] = filled(Rows { n: 9, rs: filled(In { n: 0, xs: [] }) })
+  g[0].rs[1].n = 1
+  return ys[g[0].rs[1].n]
+}
+
+fn nested_fn(ys: Array[U8, 1]) -> U8 {
+  var g: Array[Rows, 2] = filled(Rows { n: 9, rs: filled(In { n: 0, xs: [] }) })
+  g[0].n = 0
+  spoil(g[0])
+  return ys[g[0].n]
+}
+
+fn row_copy(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    var h = g[0]
+    h.truncate(0)
+    return h[j]
+  }
+  return 0
+}
+
+fn some_old() -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  let o = some(g[0])
+  g[0] = [1]
+  if o is some(v) {
+    return v[0]
+  }
+  return 0
+}
+
+fn ensures_no() -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  one(g[0])
+  return g[1][0]
+}
+
+fn par(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    parallel for p in split(g, size: 1) {
+      clear_view(p.g)
+    }
+    return g[0][j]
+  }
+  return 0
+}
+
+fn w1(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  g[0][j] = 1
+  return 0
+}
+
+fn w2(j: U8) -> U8 {
+  var g: Array[Slot, 4] = filled(Slot { xs: [] })
+  g[0].xs[j] = 1
+  return 0
+}
+
+fn w3(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  g[0][j] += 1
+  return 0
+}
+
+fn r1(j: U8) -> U8 {
+  let g: Array[Bytes[max 4], 4] = filled([])
+  return g[0][j]
+}
+
+fn r2(j: U8) -> U8 {
+  let g: Array[Slot, 4] = filled(Slot { xs: [] })
+  return g[0].xs[j]
+}
+
+fn s1(j: U8) -> U32 {
+  let g: Array[Bytes[max 4], 4] = filled([])
+  return g[0][0..j].len
+}
+
+fn s2(j: U8) -> U8 {
+  var g: Array[Array[Bytes[max 4], 2], 4] = filled(filled([]))
+  g[0][1][j] = 1
+  return 0
+}
+
+fn new_box() -> Box {
+  return Box { n: 9, k: 9, xs: [], of: In { n: 9, xs: [] } }
+}
+
+fn clears(xs: inout Bytes[max 4]) {
+  xs = []
+}
+
+fn one(xs: inout Bytes[max 4])
+  ensures xs.len == 1
+{
+  xs = [1]
+}
+
+fn drops(xs: inout Bytes[max 4]) -> Bool {
+  xs = []
+  return false
+}
+
+fn clear_all(g: inout Array[Bytes[max 4], 4]) {
+  g[0] = []
+}
+
+fn clear_view(g: inout View[Bytes[max 4]]) {
+  for i in 0..g.len {
+    g[i] = []
+  }
+}
+
+fn reset(b: inout Box) {
+  b = new_box()
+}
+
+fn spoil(r: inout Rows) {
+  r.n = 9
+}
+
+fn wipe()
+  writes held
+{
+  held.g[0] = []
+}

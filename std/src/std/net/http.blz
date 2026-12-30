@@ -1,0 +1,443 @@
+use std.bytes
+use std.internal.status_names
+use std.math.bits
+
+const HT: U8 = 0x09
+const LF: U8 = 0x0A
+const CR: U8 = 0x0D
+const SP: U8 = 0x20
+const COLON: U8 = 0x3A
+const DEL: U8 = 0x7F
+
+// The characters of a name as two bit masks: bit c of TOKEN_LOW for
+// the bytes under 64, bit c - 64 of TOKEN_HIGH for those from 64 to 127.
+const TOKEN_LOW: U64 = 0x03FF6CFA00000000
+const TOKEN_HIGH: U64 = 0x57FFFFFFC7FFFFFE
+
+// Eight bytes in a U64: a 1, a space and the top bit in each, and all bits.
+const ONES: U64 = 0x0101010101010101
+const SPACES: U64 = 0x2020202020202020
+const TOPS: U64 = 0x8080808080808080
+const ALL: U64 = 0xFFFFFFFFFFFFFFFF
+
+fn read_request(buf: View[U8], headers: inout List[Header, max 64]) -> Request or HttpError {
+  headers = []
+  var at: Int in 0..=2147483647 = 0
+  // Some clients add an empty line after the body of a POST.
+  if buf.len > 0 && (buf[0] == CR || buf[0] == LF) { newline(buf, at)? }
+  if at >= buf.len { fail Partial }
+  let method = token(buf, at, next: SP)?
+  at = at + 1
+  let target = target_of(buf, at)?
+  at = at + 1
+  if method.len == 0 || target.len == 0 { fail Malformed }
+  let minor = version(buf, at)?
+  newline(buf, at)?
+  header_block(buf, at, headers)?
+  // Two of them, and another server may go by the other one.
+  var hosts: Int in 0..=2 = 0
+  for h in headers {
+    if is_named(buf, h, name: "host") && hosts < 2 { hosts = hosts + 1 }
+  }
+  if hosts == 2 { fail Malformed }
+  return Request { method, target, minor, size: at }
+}
+
+fn read_response(buf: View[U8], headers: inout List[Header, max 64]) -> Response or HttpError {
+  headers = []
+  var at: Int in 0..=2147483647 = 0
+  let minor = version(buf, at)?
+  if buf[at] != SP { fail Malformed }
+  at = at + 1
+  if buf.len - at < 4 { fail Partial }
+  let hundreds = digit(buf[at], low: 0x31, high: 0x39)?
+  let tens = digit(buf[at + 1], low: 0x30, high: 0x39)?
+  let ones = digit(buf[at + 2], low: 0x30, high: 0x39)?
+  let status = max(hundreds * 100 + tens * 10 + ones, 100)
+  at = at + 3
+  // The words after the status may be missing, with the space or without.
+  if buf[at] == SP {
+    at = at + 1
+  } else if buf[at] != CR && buf[at] != LF {
+    fail Malformed
+  }
+  let reason = to_eol(buf, at)?
+  header_block(buf, at, headers)?
+  return Response { minor, status, reason, size: at }
+}
+
+fn find(buf: View[U8], headers: List[Header, max 64], name: View[U8]) -> bytes.Span? {
+  for h in headers {
+    if is_named(buf, h, name) && h.value.at + h.value.len <= buf.len { return some(h.value) }
+  }
+  return none
+}
+
+fn has_word(buf: View[U8], headers: List[Header, max 64], name: View[U8], word: View[U8]) -> Bool {
+  for h in headers {
+    if !is_named(buf, h, name) { continue }
+    if h.value.at + h.value.len <= buf.len && lists(buf[h.value.at..h.value.at + h.value.len], word) { return true }
+  }
+  return false
+}
+
+fn keep_alive(buf: View[U8], headers: List[Header, max 64], minor: Int in 0..=1) -> Bool {
+  if has_word(buf, headers, name: "connection", word: "close") { return false }
+  return minor == 1 || has_word(buf, headers, name: "connection", word: "keep-alive")
+}
+
+fn request_body(buf: View[U8], r: Request, headers: List[Header, max 64]) -> Body or HttpError {
+  let body = body_of(buf, headers, minor: r.minor)?
+  if body.framing == UntilClose { return Body { framing: Length, len: 0 } }
+  return body
+}
+
+fn response_body(buf: View[U8], r: Response, headers: List[Header, max 64]) -> Body or HttpError {
+  let body = body_of(buf, headers, minor: r.minor)?
+  if r.status < 200 || r.status == 204 || r.status == 304 { return Body { framing: Length, len: 0 } }
+  return body
+}
+
+fn chunks() -> Chunks {
+  return Chunks { left: 0, step: Size }
+}
+
+fn read_chunks(c: inout Chunks, buf: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> Bool or HttpError {
+  while at < buf.len && c.step != Done {
+    chunk_step(c, buf, at, out) else |e| {
+      if e == Partial { return false }
+      fail e
+    }
+  }
+  return c.step == Done
+}
+
+fn status_text(status: Int in 100..=999) -> Text[max 32] {
+  return status_names.text(status)
+}
+
+fn write_status(out: inout Bytes, status: Int in 100..=999) -> or NoMemory {
+  out.append("HTTP/1.1 ")?
+  out.append(describe(status))?
+  out.push(SP)?
+  out.append(status_text(status))?
+  out.append("\r\n")?
+}
+
+fn write_header(out: inout Bytes, name: View[U8], value: View[U8]) -> or HttpError {
+  if name.len == 0 { fail Malformed }
+  for c in name {
+    if !is_token(c) { fail Malformed }
+  }
+  for c in value {
+    if is_ctl(c) { fail Malformed }
+  }
+  out.append(name) else fail NoMemory
+  out.append(": ") else fail NoMemory
+  out.append(value) else fail NoMemory
+  out.append("\r\n") else fail NoMemory
+}
+
+fn write_response(out: inout Bytes, status: Int in 100..=999, kind: View[U8], body: View[U8]) -> or HttpError {
+  write_status(out, status) else fail NoMemory
+  write_header(out, name: "Content-Type", value: kind)?
+  write_header(out, name: "Content-Length", value: describe(body.len))?
+  out.append("\r\n") else fail NoMemory
+  out.append(body) else fail NoMemory
+}
+
+fn write_chunk(out: inout Bytes, xs: View[U8]) -> or NoMemory {
+  var started = false
+  for i in 0..8 {
+    let d = (xs.len >> (28 - i * 4)) & 15
+    if d != 0 || started || i == 7 {
+      out.push(if d < 10 { 0x30 + d } else { 0x57 + d })?
+      started = true
+    }
+  }
+  out.append("\r\n")?
+  out.append(xs)?
+  out.append("\r\n")?
+}
+
+fn is_named(buf: View[U8], h: Header, name: View[U8]) -> Bool {
+  if h.name.len != name.len || h.name.at + h.name.len > buf.len { return false }
+  return bytes.equal_ascii_fold(buf[h.name.at..h.name.at + h.name.len], b: name)
+}
+
+/// Whether `word` is one of those that `xs` has between commas.
+fn lists(xs: View[U8], word: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  while bytes.split_seq(xs, sep: 0x2C, at) is some(part) {
+    let t = bytes.trim_space(xs[part.at..part.at + part.len])
+    let from = part.at + t.at
+    if from + t.len <= xs.len && bytes.equal_ascii_fold(xs[from..from + t.len], b: word) { return true }
+  }
+  return false
+}
+
+fn body_of(buf: View[U8], headers: List[Header, max 64], minor: Int in 0..=1) -> Body or HttpError {
+  var len: Int in 0..=9223372036854775807? = none
+  var digits: Int in 0..=2147483647 = 0
+  var coded = false
+  for h in headers {
+    let end = h.value.at + h.value.len
+    if end > buf.len { fail Malformed }
+    if is_named(buf, h, name: "content-length") {
+      let n = decimal(buf[h.value.at..end])?
+      // Said twice it has to be the same to the letter: 6 and 06 may not be the
+      // same length to another server on the way.
+      if len != none && (len != some(n) || digits != h.value.len) { fail Malformed }
+      len = some(n)
+      digits = h.value.len
+    } else if is_named(buf, h, name: "transfer-encoding") {
+      // Nothing but chunked, and once: gzip here is not used by anyone.
+      if coded || !bytes.equal_ascii_fold(buf[h.value.at..end], b: "chunked") { fail Malformed }
+      coded = true
+    }
+  }
+  if coded {
+    if len != none || minor == 0 { fail Malformed }
+    return Body { framing: Chunked, len: 0 }
+  }
+  if len is some(n) { return Body { framing: Length, len: n } }
+  return Body { framing: UntilClose, len: 0 }
+}
+
+fn decimal(xs: View[U8]) -> Int in 0..=9223372036854775807 or HttpError {
+  if xs.len == 0 { fail Malformed }
+  var n: Int in 0..=9223372036854775807 = 0
+  for c in xs {
+    let d = digit(c, low: 0x30, high: 0x39)?
+    n = narrow(n * 10 + d) else fail Malformed
+  }
+  return n
+}
+
+/// One line of a chunked body, or a run of its bytes. Partial when what stands
+/// at `at` has not come whole.
+fn chunk_step(c: inout Chunks, buf: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> or HttpError
+  requires at < buf.len
+{
+  match c.step {
+    Size -> {
+      let line = chunk_line(buf, at)?
+      c.left = chunk_size(buf, line)?
+      c.step = if c.left == 0 { Trailer } else { Data }
+    }
+    Data -> {
+      let n = min(c.left, buf.len - at)
+      out.append(buf[at..at + n]) else fail NoMemory
+      at = at + n
+      c.left = max(c.left - n, 0)
+      if c.left == 0 { c.step = DataEnd }
+    }
+    DataEnd -> {
+      // Only a line end may stand here: anything else is a wrong size.
+      if buf[at] != CR { fail Malformed }
+      newline(buf, at)?
+      c.step = Size
+    }
+    Trailer -> {
+      let line = chunk_line(buf, at)?
+      if line.len == 0 {
+        c.step = Done
+        return
+      }
+      var p: Int in 0..=2147483647 = line.at
+      let name = token(buf, at: p, next: COLON) else fail Malformed
+      if name.len == 0 || name.len >= line.len { fail Malformed }
+    }
+    Done -> {}
+  }
+}
+
+/// The line at `at`, which moves past it; Partial when its end has not come. A
+/// line of more than 4096 bytes is refused, so that waiting for one ends.
+fn chunk_line(buf: View[U8], at: inout Int in 0..=2147483647) -> bytes.Span or HttpError
+  requires at < buf.len
+  ensures at <= buf.len
+{
+  let from = at
+  let line = to_eol(buf, at) else |e| {
+    // 4096 and a CR may still be a line that is short enough.
+    if e == Partial && buf.len - from > 4097 { fail Malformed }
+    fail e
+  }
+  if line.len > 4096 { fail Malformed }
+  // LF alone would do in a head, but another server may read a chunk so ended
+  // in another way.
+  if line.at + line.len >= buf.len || buf[line.at + line.len] != CR { fail Malformed }
+  return line
+}
+
+/// The number in hexadecimal before a ; or the end.
+fn chunk_size(buf: View[U8], line: bytes.Span) -> Int in 0..=9223372036854775807 or HttpError {
+  if line.at + line.len > buf.len { fail Malformed }
+  var n: Int in 0..=9223372036854775807 = 0
+  var digits: Int in 0..=16 = 0
+  var after = false
+  for c in buf[line.at..line.at + line.len] {
+    let low = c | 32
+    if !after && (c >= 0x30 && c <= 0x39 || low >= 0x61 && low <= 0x66) {
+      if digits >= 15 { fail Malformed }
+      digits = digits + 1
+      n = narrow(n * 16 + (if c <= 0x39 { c & 15 } else { (c & 15) + 9 })) else fail Malformed
+    } else if c == SP || c == HT {
+      after = true
+    } else if c == 0x3B {
+      break
+    } else {
+      fail Malformed
+    }
+  }
+  if digits == 0 { fail Malformed }
+  return n
+}
+
+/// The characters of a method or a header
+/// name.
+fn is_token(c: U8) -> Bool {
+  if c >= 128 { return false }
+  if c < 64 { return ((TOKEN_LOW >> c) & 1) == 1 }
+  let bit: U8 = c - 64
+  return ((TOKEN_HIGH >> bit) & 1) == 1
+}
+
+/// A control character other than a tab: what ends a header value.
+fn is_ctl(c: U8) -> Bool {
+  return (c < SP && c != HT) || c == DEL
+}
+
+/// Reads token characters up to `next`, and leaves `at` on it.
+fn token(buf: View[U8], at: inout Int in 0..=2147483647, next: U8) -> bytes.Span or HttpError
+  ensures at < buf.len
+  ensures result.at + result.len <= buf.len
+{
+  let start = at
+  var p: Int in 0..=2147483647 = at
+  while p < buf.len && buf[p] != next {
+    if !is_token(buf[p]) { fail Malformed }
+    p = p + 1
+  }
+  if p >= buf.len { fail Partial }
+  at = p
+  return bytes.Span { at: start, len: p - start }
+}
+
+/// Reads a request target up to the space after it, and leaves `at` on
+/// that space.
+fn target_of(buf: View[U8], at: inout Int in 0..=2147483647) -> bytes.Span or HttpError
+  ensures at < buf.len
+  ensures result.at + result.len <= buf.len
+{
+  let start = at
+  var p: Int in 0..=2147483647 = at
+  while p < buf.len && buf[p] != SP {
+    if buf[p] < SP || buf[p] == DEL { fail Malformed }
+    p = p + 1
+  }
+  if p >= buf.len { fail Partial }
+  at = p
+  return bytes.Span { at: start, len: p - start }
+}
+
+/// Reads "HTTP/1." and one digit. It wants one byte more than it reads,
+/// so that the caller may look at the byte after.
+fn version(buf: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1 or HttpError
+  requires at <= buf.len
+  ensures at < buf.len
+{
+  if buf.len - at < 9 { fail Partial }
+  if buf[at] != 0x48 || buf[at + 1] != 0x54 || buf[at + 2] != 0x54 || buf[at + 3] != 0x50 { fail Malformed }
+  if buf[at + 4] != 0x2F || buf[at + 5] != 0x31 || buf[at + 6] != 0x2E { fail Malformed }
+  let minor = digit(buf[at + 7], low: 0x30, high: 0x31)?
+  at = at + 8
+  return min(minor, 1)
+}
+
+/// The value of an ASCII digit between `low` and `high`.
+fn digit(c: U8, low: Int in 0x30..=0x39, high: Int in 0x30..=0x39) -> Int in 0..=9 or HttpError {
+  if c < low || c > high { fail Malformed }
+  return c - 0x30
+}
+
+/// Steps over a line ending at `at`: CR LF, or LF alone.
+fn newline(buf: View[U8], at: inout Int in 0..=2147483647) -> or HttpError
+  requires at < buf.len
+  ensures at <= buf.len
+{
+  if buf[at] == CR {
+    if at + 1 == buf.len { fail Partial }
+    if buf[at + 1] != LF { fail Malformed }
+    at = at + 2
+  } else if buf[at] == LF {
+    at = at + 1
+  } else {
+    fail Malformed
+  }
+}
+
+/// Reads to the end of the line and steps over the line ending. The span
+/// is the line without that ending.
+fn to_eol(buf: View[U8], at: inout Int in 0..=2147483647) -> bytes.Span or HttpError
+  requires at <= buf.len
+  ensures at <= buf.len
+  ensures result.at + result.len <= buf.len
+{
+  let start = at
+  var p: Int in 0..=2147483647 = at
+  while p < buf.len {
+    // Eight bytes at once. The lowest bit left marks the first byte that is
+    // not printable ASCII; it may still be fine, and the next lines decide.
+    if buf.len - p >= 8 {
+      let x: Wrap[U64] = read_le(buf, at: p)
+      let high = (x + ONES) | x
+      let low = (x - SPACES) & (x ^ ALL)
+      let odd = (high | low) & TOPS
+      if odd == 0 {
+        p = p + 8
+        continue
+      }
+      p = p + bits.trailing_zeros(odd) / 8
+    }
+    if is_ctl(buf[p]) { break }
+    p = p + 1
+  }
+  if p >= buf.len { fail Partial }
+  if buf[p] == CR {
+    if p + 1 == buf.len { fail Partial }
+    if buf[p + 1] != LF { fail Malformed }
+    at = p + 2
+    return bytes.Span { at: start, len: p - start }
+  }
+  if buf[p] != LF { fail Malformed }
+  at = p + 1
+  return bytes.Span { at: start, len: p - start }
+}
+
+/// Reads header lines up to the blank line, and steps over it.
+fn header_block(buf: View[U8], at: inout Int in 0..=2147483647, headers: inout List[Header, max 64]) -> or HttpError
+  requires at <= buf.len
+  ensures at <= buf.len
+{
+  while at < buf.len {
+    if buf[at] == CR || buf[at] == LF {
+      newline(buf, at)?
+      return
+    }
+    if headers.len == headers.cap { fail TooMany }
+    // A line that starts with a space, once more of the header before, has no
+    // name: it is refused, as RFC 9112 asks of a server.
+    let name = token(buf, at, next: COLON)?
+    if name.len == 0 { fail Malformed }
+    at = at + 1
+    while at < buf.len && (buf[at] == SP || buf[at] == HT) { at = at + 1 }
+    let line = to_eol(buf, at)?
+    let first = line.at
+    var end: Int in 0..=2147483647 = first + line.len
+    while end > first && (buf[end - 1] == SP || buf[end - 1] == HT) { end = end - 1 }
+    headers.push(Header { name, value: bytes.Span { at: first, len: end - first } }) else fail TooMany
+  }
+  fail Partial
+}

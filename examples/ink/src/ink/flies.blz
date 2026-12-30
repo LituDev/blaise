@@ -1,0 +1,24 @@
+use std.math32
+
+fn fly(spots: Chan[Spot, max 4096], quit: Chan[Bool, max 1], n: U32) {
+  let swarm = to_f32(n % 5)
+  let own = to_f32(n % 997) / 997.0
+  let wide = 30.0 + 190.0 * own * own
+  let fast = 2.6 - 1.7 * own
+  let turn = to_f32(n % 641) / 641.0 * 6.283
+  var t: F32 = own * 0.1
+  while true {
+    let _ = quit.recv(within: 100) else |e| {
+      if e == Closed { return }
+      t = t + 0.1
+      let mx = 640.0 + 430.0 * math32.sin(t * 0.31 + swarm * 1.257)
+      let my = 360.0 + 210.0 * math32.sin(t * 0.43 + swarm * 2.1)
+      let a = turn + t * fast
+      let x = mx + wide * math32.cos(a)
+      let y = my + wide * math32.sin(a) * 0.8
+      spots.send(Spot { x, y, n }, within: 1000) else { quit.close() }
+      continue
+    }
+    return
+  }
+}

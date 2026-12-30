@@ -1,0 +1,38 @@
+import cpp "late.h" {
+  callback Now(i: Int in 0..=9) = "void (*)(int)"
+    during call
+
+  callback Later(i: Int in 0..=9) = "void (*)(int)"
+    during library
+
+  callback Beside(i: Int in 0..=9) = "void (*)(int)"
+    on thread
+
+  fn now(f: Now)
+    = "late_keep($f)"
+    no library callbacks
+    nothrow
+
+  fn later(f: Later)
+    = "late_keep($f)"
+    nothrow
+
+  fn call(i: I32)
+    = "late_call($i)"
+    nothrow
+
+  /// It calls back, though it says that it does not.
+  fn silent(i: I32)
+    = "late_call($i)"
+    no library callbacks
+    nothrow
+
+  fn thread()
+    = "late_thread()"
+    nothrow
+
+  fn crowd(f: Beside)
+    = "late_crowd($f)"
+    no library callbacks
+    nothrow
+}

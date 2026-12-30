@@ -1,0 +1,10 @@
+// The printer of the cJSON port (print_value, print_array, print_object).
+// Where the original calls itself for each array and object, this keeps
+// the ones it is inside on a stack.
+
+use json.tree
+
+/// Writes a value as JSON: with tabs and line ends when `formatted`
+/// (cJSON_Print), without when not (cJSON_PrintUnformatted).
+fn print(root: tree.NodeId, formatted: Bool, out: set Bytes[max 16777216]) -> or tree.JsonError
+  reads tree.nodes, tree.store

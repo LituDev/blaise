@@ -1,0 +1,30 @@
+use pair
+
+const START: pair.Pair[U8, Bool] = pair.Pair { first: 7, second: true }
+
+table jobs: Job[max 4] {
+  at:   pair.Pair[U8, Bool]
+  last: pair.Found[U8]
+}
+
+state last: pair.Pair[U8, Bool] = pair.Pair { first: 0, second: false }
+
+fn note(n: U8) -> pair.Pair[U8, Bool] or Full {
+  let was = copy(last)
+  last.first = n
+  last.second = START.second
+  let _ = jobs.insert(Job { at: copy(last), last: At(n, 1) })?
+  return was
+}
+
+fn seen() -> U8 {
+  var top: U8 = 0
+  for _id, j in jobs {
+    let n = match j.last {
+      At(x, _) -> x
+      Nowhere  -> 0
+    }
+    top = max(top, max(n, j.at.first))
+  }
+  return top
+}

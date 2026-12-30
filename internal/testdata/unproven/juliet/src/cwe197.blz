@@ -1,0 +1,64 @@
+use input
+
+// Juliet: CWE197_Numeric_Truncation_Error__int_fgets_to_char_01.c
+fn cwe197_int_fgets_to_char_01_bad(line: Text[max 14]) -> I8 {
+  let data = input.atoi(line)
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I8 = data
+  return narrowed
+}
+
+// Juliet: CWE197_Numeric_Truncation_Error__int_fscanf_to_short_01.c
+fn cwe197_int_fscanf_to_short_01_bad(data: I32) -> I16 {
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I16 = data
+  return narrowed
+}
+
+// Juliet: CWE197_Numeric_Truncation_Error__int_large_to_char_01.c
+fn cwe197_int_large_to_char_01_bad() -> I8 {
+  let data: I32 = 32772
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I8 = data
+  return narrowed
+}
+
+// Juliet: CWE197_Numeric_Truncation_Error__int_rand_to_short_01.c
+fn cwe197_int_rand_to_short_01_bad(seed: U32) -> I16 {
+  let data = input.rand_i32(seed)
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I16 = data
+  return narrowed
+}
+
+// Juliet: CWE197_Numeric_Truncation_Error__int_connect_socket_to_char_01.c
+fn cwe197_int_connect_socket_to_char_01_bad(packet: Bytes[max 14]) -> I8 {
+  let data = input.atoi_bytes(packet)
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I8 = data
+  return narrowed
+}
+
+// Juliet: CWE197_Numeric_Truncation_Error__short_fgets_01.c
+fn cwe197_short_fgets_01_bad(line: Text[max 14]) -> I8 {
+  let data = input.to_short(input.atoi(line))
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I8 = data
+  return narrowed
+}
+
+// Juliet: CWE197_Numeric_Truncation_Error__short_large_01.c
+fn cwe197_short_large_01_bad() -> I8 {
+  let data: I16 = 128
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I8 = data
+  return narrowed
+}
+
+// Juliet: CWE197_Numeric_Truncation_Error__short_rand_01.c
+fn cwe197_short_rand_01_bad(seed: U32) -> I8 {
+  let data = input.rand_i16(seed)
+  // FLAW: the value is stored in a narrower type as it is
+  let narrowed: I8 = data
+  return narrowed
+}

@@ -1,0 +1,5 @@
+src/m.blz:13:15: C003 box.xs is part of box, which peek writes (expected copy(box.xs))
+src/m.blz:18:15: C003 box.xs is part of box, which look writes (expected copy(box.xs))
+src/m.blz:22:16: C003 box.xs is part of box, which turns reads
+src/m.blz:26:15: C003 rows.at(id).xs is part of rows, which bump writes (expected copy(rows.at(id).xs))
+src/m.blz:32:12: C003 xs overlaps an inout or set argument

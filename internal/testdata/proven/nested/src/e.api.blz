@@ -1,0 +1,36 @@
+fn guard(j: U8) -> U8
+
+fn keeps_other(j: U8) -> U8
+
+fn write(v: U16) -> U8
+
+fn push() -> U8
+
+fn assign() -> U8
+
+fn copy(j: U8) -> U8
+
+fn back(j: U8) -> U8
+
+fn box(j: U8) -> U8
+
+fn deep_rec(ys: Array[U8, 1]) -> U8
+
+fn promised() -> U8
+
+fn outer() -> U8
+
+fn kept(j: U8) -> U8
+
+fn stated(j: U8) -> U8
+  writes held
+
+fn guarded(j: U8) -> U8
+
+fn guarded_read(j: U8) -> U8
+
+fn boxed(j: U8) -> U8
+
+fn fixed(j: U8) -> U8
+
+fn var_row(i: U8, j: U8) -> U8

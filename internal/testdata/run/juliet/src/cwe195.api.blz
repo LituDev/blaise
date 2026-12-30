@@ -1,0 +1,14 @@
+/// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__fgets_memcpy_01.c
+fn cwe195_fgets_memcpy_01_good(line: Text[max 14]) -> Int in 0..=100
+
+/// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__fscanf_malloc_01.c
+fn cwe195_fscanf_malloc_01_good(data: I32) -> U32
+
+/// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__negative_strncpy_01.c
+fn cwe195_negative_strncpy_01_good() -> Int in 0..=100
+
+/// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__rand_memcpy_01.c
+fn cwe195_rand_memcpy_01_good(seed: U32) -> Int in 0..=100
+
+/// Juliet: CWE195_Signed_to_Unsigned_Conversion_Error__connect_socket_malloc_01.c
+fn cwe195_connect_socket_malloc_01_good(packet: Bytes[max 14]) -> U32

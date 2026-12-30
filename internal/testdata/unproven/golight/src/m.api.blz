@@ -1,0 +1,4 @@
+// m: light tasks, which this compiler does not run yet.
+
+/// Starts a light task and waits for it.
+fn starts(c: Chan[U8, max 1]) -> or TaskError

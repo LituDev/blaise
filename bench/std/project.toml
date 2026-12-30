@@ -1,0 +1,5 @@
+name       = "stdbench"
+kind       = "bin"
+stack_max  = 6291456
+commit     = "on_use"
+[dependencies]

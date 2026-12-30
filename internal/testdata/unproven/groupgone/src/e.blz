@@ -1,0 +1,20 @@
+/// The task is put in g after its arguments have run, and nobody would join it.
+fn given_away() -> Bool or TaskError {
+  var g: Tasks[max 4] = tasks()
+  go light job(ends(g)?) in g?
+  return true
+}
+
+fn given_heavy() -> Bool or TaskError {
+  var g: Tasks[max 4] = tasks()
+  go heavy job(ends(g)?) in g?
+  return true
+}
+
+fn ends(g: sink Tasks[max 4]) -> U32 or TaskError {
+  var h = g
+  h.join(within: 1000)?
+  return 2
+}
+
+fn job(n: U32) { if n == 9 { return } }

@@ -1,0 +1,414 @@
+use std.internal.huffman
+use std.math.bits
+use std.simd
+
+// An entry of a table: from bit 0 how many bits the symbol takes with those
+// that follow it, from 6 how far those have to move, from 11 which of the bits
+// moved count, from 32 the token, from 57 the table of the next symbol, and
+// last ADVANCE, that the token is whole: as the sign, it takes no instruction
+// of its own. One that stops takes no bits and stays in its table.
+//
+// A token is a distance and from bit 16 a length, or one or two literals and
+// from bit 16 how many. The tables are for literals and lengths, for their
+// codes longer than eleven bits, and the same two for distances.
+const LONG: U64 = 0x200000000000000
+const FAR: U64 = 0x400000000000000
+const ADVANCE: U64 = 0x8000000000000000
+
+/// The tokens that one lane has room for, twice: each has its token and the
+/// bit after it.
+const SHARE: Int in 4096..=4096 = 4096
+
+/// What one token can write, and what a check of the room is for.
+const ROOM: Int in 640..=640 = 640
+
+/// The bytes that a lane goes on past the start of the next, to be in step
+/// with it.
+const OVER: Int in 40..=40 = 40
+
+/// One reading: the bits ahead from bit 16 on, the bit it is at, counted from
+/// the byte `from`, the last entry, the token begun, and which is the next.
+type Lane {
+  ahead: U64
+  bit:   Int in 8..=17179869183
+  entry: U64
+  begun: U32
+  // Far less, but as wide as a register nothing is cut off each time.
+  at: Int in 0..=8589934592
+}
+
+/// Codes with the first bit lowest, and how many of each length are
+/// literals, which come first.
+type Known {
+  turned:  Array[Int in 0..=2047, 320]
+  letters: Array[Int in 0..=320, 12]
+}
+
+/// A place in the tokens of one lane, and the same in those of the next.
+type Meeting {
+  here:  Int in 0..=20480
+  there: Int in 0..=20480
+}
+
+/// How far `write_all` came: the bit, the tokens, and whether that is all.
+type Written {
+  bit:    Int in 0..=4294967295
+  tokens: Int in 0..=16384
+  over:   Bool
+}
+
+fn build(t: inout View[U64], lit: huffman.Codes, far: huffman.Codes) -> Bool {
+  t[0] = 0
+  t[4096] = FAR
+  return fill(t, c: lit, base: 0, far: false) && fill(t, c: far, base: 4096, far: true)
+}
+
+fn unpack(xs: View[U8], at: Int in 0..=17179869183, t: View[U64], tokens: inout View[U32], o: inout Place, out: inout Bytes) -> Int in 0..=17179869183 {
+  var here = at
+  // The bits that sixteen tokens take, and the tokens so far.
+  var each: Int in 16..=1024 = 192
+  var done: Int in 0..=2147483647 = 0
+  while here >= 8 && here / 8 + LEAST <= xs.len {
+    let many = clamp(done / 10, lo: 220, hi: 500)
+    let step = min(many * each / 128, (xs.len - here / 8) / 5)
+    let before = here
+    let from = max(here / 8, 1) - 1
+    var ls = start(8 + here % 8, step)
+    if step < 48 { one(xs, from, t, ts: tokens, ls) } else { four(xs, from, t, ts: tokens, ls, step) }
+    let got = write_all(tokens, ls, step, first: 8 + here % 8, o, out)
+    here = min(from * 8 + got.bit, 17179869183)
+    let n = got.tokens
+    if n == 0 || here <= before { break }
+    each = clamp((here - before) * 16 / n, lo: 16, hi: 1024)
+    done = min(done + n, 1000000)
+    if got.over { break }
+  }
+  return here
+}
+
+// ---- the tables
+
+/// The entry of a symbol whose code has n bits left, or `stop`.
+fn entry_of(s: Int in 0..=319, n: Int in 1..=11, far: Bool, stop: U64) -> U64 {
+  let e = if far { huffman.entry_of(Distances, s, n) } else { huffman.entry_of(Literals, s, n) }
+  if (e & 0x8000) != 0 { return (0x10000 | s) << 32 | ADVANCE | n }
+  if (e & 0x300) != 0x100 { return stop }
+  let all = e & 31
+  let one: Wrap[U64] = 1
+  let more = bits((one << clamp(all - n, lo: 0, hi: 13)) - 1)
+  let first: U64 = e >> 16
+  if far { return first << 32 | ADVANCE | (n + 16) << 6 | all | (more & 8191) << 11 }
+  return first << 48 | FAR | n << 6 | all | (more & 31) << 27
+}
+
+/// Fills the table at `base` and the one after it.
+fn fill(t: inout View[U64], c: huffman.Codes, base: Int in 0..=4096, far: Bool) -> Bool
+  requires t.len == 8192
+{
+  let s = huffman.starts(c)
+  let stop = t[base]
+  var w = Known { turned: filled(0), letters: filled(0) }
+  for n in 1..12 {
+    let size = 1 << (n - 1)
+    for i in 0..size { t[base + size + i] = t[base + i] }
+    for i in 0..c.count[n] {
+      let at = s.first[n] + i
+      if at >= 320 { return false }
+      w.turned[at] = (bits.reverse(s.codes[n] + i) >> (32 - n)) & 2047
+      t[base + w.turned[at]] = entry_of(c.symbol[at], n, far, stop)
+      if c.symbol[at] < 256 { w.letters[n] = min(i + 1, 320) }
+    }
+    if !far {
+      for a in 1..n { pairs(t, c, first: s.first, w, a, z: n - a) }
+    }
+  }
+  return long_codes(t, c, s, base, far)
+}
+
+/// Sets the entries of a literal of a bits with one of z bits after it.
+fn pairs(t: inout View[U64], c: huffman.Codes, first: Array[Int in 0..=65535, 16], w: Known, a: Int in 1..=10, z: Int in 1..=10)
+  requires t.len == 8192 && a + z <= 11
+{
+  for i in first[a]..first[a] + w.letters[a] {
+    if i >= 320 { return }
+    let one = (0x20000 | c.symbol[i]) << 32 | ADVANCE | (a + z)
+    for k in first[z]..first[z] + w.letters[z] {
+      if k >= 320 { break }
+      t[(w.turned[i] | (w.turned[k] << a)) & 2047] = (c.symbol[k] & 255) << 40 | one
+    }
+  }
+}
+
+/// Codes of more than eleven bits. They are the last ones, so they all begin
+/// with four one bits, or there are so many that this is not worth it: an
+/// entry takes those four, and a second table has the rest.
+fn long_codes(t: inout View[U64], c: huffman.Codes, s: huffman.Starts, base: Int in 0..=4096, far: Bool) -> Bool
+  requires t.len == 8192
+{
+  let next = LONG | (if far { FAR } else { 0 })
+  for n in 12..16 {
+    for i in 0..c.count[n] {
+      let at = s.first[n] + i
+      let r = (bits.reverse(s.codes[n] + i) >> (32 - n)) & 32767
+      if at >= 320 || (r & 15) != 15 { return false }
+      t[base + (r & 2047)] = next | 4
+      let e = entry_of(c.symbol[at], n: n - 4, far, stop: next)
+      spread(t, base, from: r >> 4, step: 1 << (n - 4), e)
+    }
+  }
+  return true
+}
+
+/// Puts `e` in the second table wherever the first bits are those of `from`.
+fn spread(t: inout View[U64], base: Int in 0..=4096, from: Int in 0..=2047, step: Int in 256..=2048, e: U64)
+  requires t.len == 8192
+{
+  var k: Int in 0..=4096 = from
+  while k < 2048 {
+    t[base + 2048 + k] = e
+    k = k + step
+  }
+}
+
+// ---- reading
+
+/// The four lanes, `step` bytes from each other.
+fn start(first: Int in 8..=15, step: Int in 0..=4000) -> Array[Lane, 4] {
+  var ls: Array[Lane, 4] = filled(Lane { ahead: 0, bit: first, entry: 1, begun: 0, at: 0 })
+  for k in 1..4 {
+    ls[k].bit = 8 + k * step * 8
+    ls[k].at = k * SHARE / 2
+  }
+  return ls
+}
+
+/// The bit that the lane after k starts at, with what lane k reads past it.
+fn goal(k: Int in 0..=3, step: Int in 0..=4000) -> Int in 0..=200000 {
+  return 8 + ((k + 1) * step + OVER) * 8
+}
+
+/// Reads until the first three lanes are past where the next one started.
+fn four(xs: View[U8], from: Int in 0..=2147483647, t: View[U64], ts: inout View[U32], ls: inout Array[Lane, 4], step: Int in 0..=4000)
+  requires t.len == 8192 && ts.len == 16384
+{
+  // Their own copies stay in registers.
+  var a = copy(ls[0])
+  var b = copy(ls[1])
+  var c = copy(ls[2])
+  var d = copy(ls[3])
+  while ready(xs, from, l: a, share: 1) && ready(xs, from, l: b, share: 2) && ready(xs, from, l: c, share: 3) && ready(xs, from, l: d, share: 4) {
+    two(xs, from, t, ts, l: a)
+    two(xs, from, t, ts, l: b)
+    two(xs, from, t, ts, l: c)
+    two(xs, from, t, ts, l: d)
+    two(xs, from, t, ts, l: a)
+    two(xs, from, t, ts, l: b)
+    two(xs, from, t, ts, l: c)
+    two(xs, from, t, ts, l: d)
+    two(xs, from, t, ts, l: a)
+    two(xs, from, t, ts, l: b)
+    two(xs, from, t, ts, l: c)
+    two(xs, from, t, ts, l: d)
+    two(xs, from, t, ts, l: a)
+    two(xs, from, t, ts, l: b)
+    two(xs, from, t, ts, l: c)
+    two(xs, from, t, ts, l: d)
+    if stuck(a) || stuck(b) || stuck(c) { break }
+    if a.bit >= goal(0, step) && b.bit >= goal(1, step) && c.bit >= goal(2, step) { break }
+  }
+  ls = [a, b, c, d]
+}
+
+fn one(xs: View[U8], from: Int in 0..=2147483647, t: View[U64], ts: inout View[U32], ls: inout Array[Lane, 4])
+  requires t.len == 8192 && ts.len == 16384
+{
+  var a = copy(ls[0])
+  while ready(xs, from, l: a, share: 1) && !stuck(a) {
+    two(xs, from, t, ts, l: a)
+    two(xs, from, t, ts, l: a)
+    two(xs, from, t, ts, l: a)
+    two(xs, from, t, ts, l: a)
+  }
+  ls[0] = a
+}
+
+/// Whether there are input and room for eight more steps.
+fn ready(xs: View[U8], from: Int in 0..=2147483647, l: Lane, share: Int in 1..=4) -> Bool
+  ensures !result || (from * 8 + l.bit + 320 <= xs.len * 8 && l.at + 8 <= 2048 * share)
+{
+  return from * 8 + l.bit + 320 <= xs.len * 8 && l.at + 8 <= 2048 * share
+}
+
+/// Whether the last entry was one that stops.
+fn stuck(l: Lane) -> Bool {
+  return (l.entry & 31) == 0
+}
+
+/// Reads ahead, and takes two steps: 48 bits at most, and as many are there.
+fn two(xs: View[U8], from: Int in 0..=2147483647, t: View[U64], ts: inout View[U32], l: inout Lane)
+  requires t.len == 8192 && ts.len == 16384 && 2 * l.at + 4 <= ts.len && from * 8 + l.bit + 64 <= xs.len * 8
+  ensures l.at <= old(l.at) + 2 && l.bit <= old(l.bit) + 62
+{
+  // The byte `from` is one too early, and what is before the bit goes to the
+  // top: 16 places lower than that is where the bits start.
+  let next: U64 = read_le(xs, at: from + (l.bit >> 3) - 1)
+  l.ahead = bits.rotate_right(next, n: 56 | (l.bit & 7))
+  turn(t, ts, l)
+  turn(t, ts, l)
+}
+
+/// Takes one entry. The token goes where the next one will overwrite it,
+/// unless it is whole.
+fn turn(t: View[U64], ts: inout View[U32], l: inout Lane)
+  requires t.len == 8192 && 2 * l.at + 2 <= ts.len && ts.len == 16384 && l.bit <= 17179869152
+  ensures l.at <= old(l.at) + 1 && l.bit <= old(l.bit) + 31
+{
+  let e = t[((l.entry >> 57) & 3) * 2048 + ((l.ahead >> 16) & 2047)]
+  let more = (l.ahead >> ((e >> 6) & 31)) & ((e & 0xFFFFFFFF) >> 11)
+  l.ahead = l.ahead >> (e & 31)
+  l.bit = l.bit + (e & 31)
+  // What was begun goes on, unless the entry before made it whole.
+  let begun: Wrap[U64] = if (l.entry & ADVANCE) != 0 { 0 } else { l.begun }
+  l.begun = bits(begun + (e >> 32) + more) & 0xFFFFFFFF
+  ts[2 * l.at] = l.begun
+  ts[2 * l.at + 1] = l.bit & 0xFFFFFFFF
+  l.at = l.at + (e >> 63)
+  l.entry = e
+}
+
+// ---- writing
+
+/// Writes the tokens of the first lane, then those of each that the one
+/// before it fell into step with.
+fn write_all(ts: View[U32], ls: Array[Lane, 4], step: Int in 0..=4000, first: Int in 0..=15, o: inout Place, out: inout Bytes) -> Written {
+  var w = Written { bit: first, tokens: 0, over: false }
+  var at: Int in 0..=20480 = 0
+  for k in 0..4 {
+    let end = min(2 * ls[k].at, 20480)
+    if at > end || end > ts.len { break }
+    var m = Meeting { here: end, there: 0 }
+    if k < 3 { m = meet(ts, here: at, end, there: (k + 1) * SHARE, last: min(2 * ls[k + 1].at, 20480), goal: max(goal(k, step) - OVER * 8, 0)) }
+    if m.here < at || m.here > ts.len { break }
+    let to = write(ts, from: at, end: m.here, o, out)
+    if to > at && to <= ts.len { w.bit = ts[to - 1] }
+    w.tokens = min(w.tokens + max(to - at, 0) / 2, 16384)
+    if to < m.here {
+      w.over = true
+      return w
+    }
+    if m.there == 0 {
+      w.over = stuck(ls[k])
+      return w
+    }
+    at = m.there
+  }
+  return w
+}
+
+/// Where two lanes ended a token at the same bit: what comes after it is the
+/// same in both. `there` is 0 when they never did.
+fn meet(ts: View[U32], here: Int in 0..=20480, end: Int in 0..=20480, there: Int in 0..=20480, last: Int in 0..=20480, goal: Int in 0..=200000) -> Meeting
+  requires here <= end && end <= ts.len
+{
+  let none_met = Meeting { here: end, there: 0 }
+  if last > ts.len { return none_met }
+  // The first token that ends past the goal.
+  var low: Int in 0..=10240 = 0
+  var high: Int in 0..=10240 = (end - here) / 2
+  while low < high {
+    let mid = (low + high) / 2
+    let i = here + 2 * mid + 1
+    if i < ts.len && ts[i] < goal { low = min(mid + 1, 10240) } else { high = mid }
+  }
+  var x: Int in 0..=40960 = here + 2 * low
+  var y: Int in 0..=40960 = there
+  while x + 1 < end && y + 1 < last {
+    if ts[x + 1] == ts[y + 1] { return Meeting { here: min(x + 2, 20480), there: min(y + 2, 20480) } }
+    if ts[x + 1] < ts[y + 1] { x = x + 2 } else { y = y + 2 }
+  }
+  return none_met
+}
+
+/// Writes what the tokens stand for, and says before which one it stopped:
+/// for want of room, or at a copy from before the output's start.
+fn write(ts: View[U32], from: Int in 0..=20480, end: Int in 0..=20480, o: inout Place, out: inout Bytes) -> Int in 0..=20480
+  requires from <= end && end <= ts.len
+{
+  var to: Int in 0..=4294967295 = o.to
+  // As wide as a register, so that nothing is cut off each time.
+  var i: Int in 0..=4294967295 = from
+  while i + 7 < end && to + 4 * ROOM <= out.len {
+    let first = token(ts[i], base: o.base, to, out)
+    if first == 0 { break }
+    to = to + first
+    i = i + 2
+    let second = token(ts[i], base: o.base, to, out)
+    if second == 0 { break }
+    to = to + second
+    i = i + 2
+    let third = token(ts[i], base: o.base, to, out)
+    if third == 0 { break }
+    to = to + third
+    i = i + 2
+    let fourth = token(ts[i], base: o.base, to, out)
+    if fourth == 0 { break }
+    to = to + fourth
+    i = i + 2
+  }
+  while i + 1 < end && to + ROOM <= out.len {
+    let n = token(ts[i], base: o.base, to, out)
+    if n == 0 { break }
+    to = to + n
+    i = i + 2
+  }
+  o.to = min(to, 2147483647)
+  return min(i, 20480)
+}
+
+/// Writes one token and says how many bytes that was: 0 for a copy from
+/// before the output's start.
+fn token(t: U32, base: Int in 0..=2147483647, to: Int in 0..=4294967295, out: inout Bytes) -> Int in 0..=511
+  requires to + 640 <= out.len
+  ensures out.len == old(out.len)
+{
+  let n = (t >> 16) & 511
+  // Literals copy too, from the start of the output, and what they copy is
+  // not taken: no one can guess which of the two comes.
+  let back: Int in 0..=65535 = bits.pick(n < 3, a: 0, b: t & 65535)
+  if base + back > to { return 0 }
+  if n > 16 {
+    if back == 0 { return 0 }
+    long_copy(out, to, back, n)
+    return n
+  }
+  // One write for each token: a copy that reads what two of them wrote has to
+  // wait for both.
+  let x = simd.load(out, at: bits.pick(n < 3, a: 0, b: to - back))
+  let turn: Int in 0..=17 = bits.pick(n < 3, a: 17, b: min(back, 16))
+  simd.store(out, at: to, x: simd.repeat_or(x, n: turn, other: t))
+  return n
+}
+
+/// Copies more than 16 bytes, and more are written over what follows.
+fn long_copy(out: inout Bytes, to: Int in 0..=2147483647, back: Int in 0..=65535, n: Int in 0..=511)
+  requires back >= 1 && back <= to && to + 640 <= out.len
+  ensures out.len == old(out.len)
+{
+  var i: Int in 0..=640 = 0
+  if back < 16 {
+    let x = simd.repeat(simd.load(out, at: to - back), n: back)
+    let step = 16 - 16 % back
+    while i < n {
+      simd.store(out, at: to + i, x)
+      i = i + step
+    }
+    return
+  }
+  while i < n {
+    for k in 0..4 {
+      let x = simd.load(out, at: to - back + i + 16 * k)
+      simd.store(out, at: to + i + 16 * k, x)
+    }
+    i = i + 64
+  }
+}

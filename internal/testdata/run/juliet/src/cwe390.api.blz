@@ -1,0 +1,9 @@
+use stdio
+
+/// Juliet: CWE390_Error_Without_Action__fopen_01.c
+fn cwe390_fopen_01_good() -> Int in 0..=100 or stdio.IoError
+  reads stdio.files
+
+/// Juliet: CWE390_Error_Without_Action__fgets_char_01.c
+fn cwe390_fgets_char_01_good() -> Int in 0..=100 or stdio.IoError
+  writes stdio.console

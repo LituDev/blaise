@@ -1,0 +1,178 @@
+// A select that waits for sockets and channels together (spec 13.5): a room where each
+// client is one light task, which hears its connection and the others. main takes the
+// clients with a select of its own, and is told by a channel when it is over.
+
+const CLIENTS: U8 = 8
+const ROUNDS: U8 = 20
+
+type Room {
+  port:  U16
+  l:     Listener
+  conns: Chan[Conn, max 8]
+  done:  Chan[U8, max 40]
+  first: Chan[U8, max 20]
+}
+
+error PickError { Socket(NetError), Tasks(TaskError), Chan(ChanError), Wrong(U8), Deep }
+
+fn main(sys: System) -> Exit {
+  run(sys.net) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  sys.stdout.write_line("pick ok")
+  return Exit.Success
+}
+
+fn run(net: Net) -> or PickError {
+  let l = net.listen(0, address: "127.0.0.1") else |e| fail Socket(e)
+  let port = net.port(l) else |e| fail Socket(e)
+  // What each member said goes round: member k tells member k + 1.
+  let first: Chan[U8, max 20] = chan() else |e| fail Tasks(e)
+  let conns: Chan[Conn, max 8] = chan() else |e| fail Tasks(e)
+  let done: Chan[U8, max 40] = chan() else |e| fail Tasks(e)
+  let crew = go heavy watches(done) else |e| fail Tasks(e)
+  crew.join(within: 1000) else |e| fail Tasks(e)
+  let room = Room { port, l, conns, done, first }
+  members(net, room, before: first, left: CLIENTS)?
+  net.close(l) else |e| fail Socket(e)
+  for _ in 0..16 {
+    let how = done.take() else fail Wrong(1)
+    if how != 1 { fail Wrong(how) }
+  }
+}
+
+fn watches(done: Chan[U8, max 40]) {
+  select within: 1 {
+    done        -> |x| tell(done, how: x)
+    done closed -> return
+    timeout     -> return
+  }
+}
+
+fn tell(done: Chan[U8, max 40], how: U8) {
+  done.send(how, within: 5000) else { done.close() }
+}
+
+/// Starts a member and its client, then the others, and joins them. The last member
+/// tells the first.
+fn members(net: Net, room: Room, before: Chan[U8, max 20], left: Int in 0..=8) -> or PickError
+  recurses max 9 else Deep
+{
+  if left == 0 {
+    takes(net, l: room.l, conns: room.conns)?
+    return
+  }
+  var next = room.first
+  if left > 1 { next = chan() else |e| fail Tasks(e) }
+  let member = go light serves(net, conns: room.conns, hears: before, tells: next, done: room.done) else |e| fail Tasks(e)
+  let client = go light asks(net, port: room.port, done: room.done) else |e| {
+    member.join(within: 20000) else |f| fail Tasks(f)
+    fail Tasks(e)
+  }
+  var failed: PickError? = none
+  members(net, room, before: next, left: left - 1) else |e| { failed = some(e) }
+  client.join(within: 20000) else |e| { failed = some(Tasks(e)) }
+  member.join(within: 20000) else |e| fail Tasks(e)
+  if failed is some(e) { fail e }
+}
+
+/// main hands each connection to a member.
+fn takes(net: Net, l: Listener, conns: Chan[Conn, max 8]) -> or PickError {
+  let never: Chan[U8, max 1] = chan() else |e| fail Tasks(e)
+  for _ in 0..CLIENTS {
+    select within: 5000 {
+      l ready -> {
+        let c = net.accept(l, within: 1000) else |e| fail Socket(e)
+        conns.send(c, within: 1000) else |e| fail Chan(e)
+      }
+      never        -> |x| fail Wrong(x)
+      never closed -> fail Wrong(2)
+      timeout      -> fail Wrong(3)
+    }
+  }
+}
+
+fn serves(net: Net, conns: Chan[Conn, max 8], hears: Chan[U8, max 20], tells: Chan[U8, max 20], done: Chan[U8, max 40]) {
+  let c = conns.recv(within: 10000) else {
+    tell(done, how: 10)
+    return
+  }
+  serve(net, c, hears, tells) else {
+    net.drop(c)
+    tell(done, how: 11)
+    return
+  }
+  net.drop(c)
+  tell(done, how: 1)
+}
+
+/// Gives back each byte of the client and passes it on, until the client has left and
+/// everything was heard.
+fn serve(net: Net, c: Conn, hears: Chan[U8, max 20], tells: Chan[U8, max 20]) -> or PickError {
+  var heard: Int in 0..=1000 = 0
+  var here = true
+  while here {
+    select within: 10000 {
+      c ready -> { here = passes(net, c, tells)? }
+      hears   -> |x| {
+        if x >= ROUNDS { fail Wrong(x) }
+        heard = min(heard + 1, 1000)
+      }
+      hears closed -> fail Wrong(4)
+      timeout      -> fail Wrong(5)
+    }
+  }
+  while heard < 20 {
+    let x = hears.recv(within: 10000) else |e| fail Chan(e)
+    if x >= ROUNDS { fail Wrong(x) }
+    heard = min(heard + 1, 1000)
+  }
+}
+
+/// False when the client has left.
+fn passes(net: Net, c: Conn, tells: Chan[U8, max 20]) -> Bool or PickError {
+  var got: Bytes[max 1] = []
+  let _ = net.read(c, into: got, within: 1000) else |e| {
+    if e == Closed { return false }
+    fail Socket(e)
+  }
+  if got.len != 1 { fail Wrong(9) }
+  let _ = net.write(c, bytes: got, within: 1000) else |e| fail Socket(e)
+  tells.send(got[0], within: 10000) else |e| fail Chan(e)
+  return true
+}
+
+fn asks(net: Net, port: U16, done: Chan[U8, max 40]) {
+  let c = net.connect("127.0.0.1", port, within: 10000) else {
+    tell(done, how: 20)
+    return
+  }
+  talk(net, c) else {
+    net.drop(c)
+    tell(done, how: 21)
+    return
+  }
+  net.drop(c)
+  tell(done, how: 1)
+}
+
+fn talk(net: Net, c: Conn) -> or PickError {
+  for k in 0..ROUNDS {
+    let one: Bytes[max 1] = [k]
+    let _ = net.write(c, bytes: one, within: 10000) else |e| fail Socket(e)
+    // The deadline of a select with a socket alone, and then its event.
+    var got: Bytes[max 1] = []
+    select within: 10000 {
+      c ready -> {
+        let _ = net.read(c, into: got, within: 0) else |e| fail Socket(e)
+      }
+      timeout -> fail Wrong(6)
+    }
+    if got.len != 1 || got[0] != k { fail Wrong(7) }
+    select within: 0 {
+      c ready -> fail Wrong(8)
+      timeout -> { got = [] }
+    }
+  }
+}

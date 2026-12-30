@@ -1,0 +1,29 @@
+// Keeps the cookies that servers set, and says which go with a request
+// (RFC 6265): for programs that sign in somewhere and then ask for more. There is
+// one jar, of 256 cookies; when it is full, the one that was used longest ago
+// makes room.
+//
+//   cookiejar.set_cookie(link, header: value_of_set_cookie, now: time.now(clock))?
+//   cookiejar.cookies(link, now: time.now(clock), out: value)?
+//   if value.len > 0 { http.write_header(lines, name: "Cookie", value)? }
+
+/// BadLink: not an http or https link. Refused: the cookie is for a domain that
+/// the server is not in, or for a whole one such as "com". Not for "co.uk" and
+/// the like, which only a list of them would tell. TooLong: more than 4096 bytes.
+error JarError { BadLink, Malformed, Refused, TooLong, NoMemory }
+
+table jar: Kept[max 256]
+
+/// Takes the value of a Set-Cookie header that came from `link`. Call it for
+/// each of them. `now` is what std.time.now gives.
+fn set_cookie(link: View[U8], header: View[U8], now: Int in 0..=253402300799999) -> or JarError
+  writes jar
+
+/// Puts the value of the Cookie header for a request to `link` in place of what
+/// `out` held; empty when there is none.
+fn cookies(link: View[U8], now: Int in 0..=253402300799999, out: inout Bytes) -> or JarError
+  writes jar
+
+/// Forgets all of them.
+fn clear()
+  writes jar

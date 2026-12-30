@@ -1,0 +1,96 @@
+use std.crypto.aes
+use std.crypto.ecdh
+use std.crypto.hkdf
+use std.crypto.mlkem
+
+const NAME: Text[max 8] = "vault 1\n"
+
+/// ML-KEM's seed, and what the two public keys take.
+const SEED: U32 = 64
+const PUBLIC: U32 = 1_184
+const CURVE: U32 = 44
+
+fn generate(sys: System) -> Bytes[max 512] or KeysError {
+  var seed: Array[U8, 64] = filled(0)
+  mlkem.generate(sys, seed) else fail System
+  var curve: Bytes[max 512] = []
+  let _ = ecdh.generate_x25519(sys, out: curve) else fail System
+  var private: Bytes[max 512] = []
+  private.append(seed) else fail System
+  private.append(curve) else fail System
+  return private
+}
+
+fn public_of(private: View[U8]) -> Bytes[max 2048] or KeysError {
+  let seed = seed_of(private)?
+  var public: Bytes[max 1568] = []
+  let _ = mlkem.public_key(seed, size: 768, out: public) else fail System
+  var curve: Bytes[max 512] = []
+  if private.len < SEED { fail BadKey }
+  let _ = ecdh.public_x25519(private[SEED..], out: curve) else fail BadKey
+  var both: Bytes[max 2048] = []
+  both.append(public) else fail BadKey
+  if curve.len != CURVE { fail BadKey }
+  both.append(curve) else fail BadKey
+  return both
+}
+
+fn lock(sys: System, public: View[U8], head: inout Bytes[max 1140]) -> aes.Key or KeysError {
+  if public.len != PUBLIC + CURVE { fail BadKey }
+  // A pair for this file alone: its private half is gone when this returns.
+  var own: Bytes[max 512] = []
+  let _ = ecdh.generate_x25519(sys, out: own) else fail System
+  var half: Bytes[max 512] = []
+  let _ = ecdh.public_x25519(own, out: half) else fail System
+  var old_way: Bytes[max 66] = []
+  let _ = ecdh.shared(own, peer: public[PUBLIC..], out: old_way) else fail BadKey
+  var new_way: Array[U8, 32] = filled(0)
+  var sent: Bytes[max 1568] = []
+  let _ = mlkem.encapsulate(sys, public: public[0..PUBLIC], secret: new_way, out: sent) else |e| {
+    if e == BadKey { fail BadKey }
+    fail System
+  }
+  head = []
+  head.append(NAME) else fail System
+  head.append(half) else fail System
+  head.append(sent) else fail System
+  if head.len != HEAD { fail System }
+  return key_from(new_way, old_way, head, public)?
+}
+
+fn unlock(private: View[U8], head: View[U8]) -> aes.Key or KeysError {
+  if head.len != HEAD || head[0..8] != NAME { fail BadFile }
+  if private.len < SEED { fail BadKey }
+  let seed = seed_of(private)?
+  var old_way: Bytes[max 66] = []
+  let _ = ecdh.shared(private[SEED..], peer: head[8..8 + CURVE], out: old_way) else fail BadFile
+  var new_way: Array[U8, 32] = filled(0)
+  mlkem.decapsulate(seed, sent: head[8 + CURVE..], secret: new_way) else |e| {
+    if e == Malformed { fail BadFile }
+    fail System
+  }
+  let public = public_of(private)?
+  return key_from(new_way, old_way, head, public)?
+}
+
+fn seed_of(private: View[U8]) -> Array[U8, 64] or KeysError {
+  if private.len < SEED { fail BadKey }
+  var seed: Array[U8, 64] = filled(0)
+  for i in 0..64 { seed[i] = private[i] }
+  return seed
+}
+
+/// The key of a file, from both secrets, and from all that was said in making
+/// them: another head or another public key gives another key.
+fn key_from(new_way: Array[U8, 32], old_way: Bytes[max 66], head: View[U8], public: View[U8]) -> aes.Key or KeysError {
+  var secret: Bytes[max 98] = []
+  secret.append(new_way) else fail System
+  secret.append(old_way) else fail System
+  var said: Bytes[max 4096] = []
+  said.append(head) else fail System
+  said.append(public) else fail System
+  let mixed = hkdf.extract(secret, salt: said)
+  var raw: Array[U8, 32] = filled(0)
+  hkdf.expand(mixed, info: "vault 1 file key", key: raw) else fail System
+  return aes.new(raw) else fail System
+}

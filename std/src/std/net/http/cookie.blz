@@ -1,0 +1,190 @@
+use std.bytes
+use std.strconv
+use std.time
+
+fn safe() -> Rules {
+  var r = no_rules()
+  r.secure = true
+  r.http_only = true
+  r.same_site = Lax
+  return r
+}
+
+fn no_rules() -> Rules {
+  return Rules { path: "", domain: "", max_age: none, expires: none, secure: false, http_only: false, same_site: Unsaid, partitioned: false, unread: 0 }
+}
+
+fn next(xs: View[U8], at: inout Int in 0..=2147483647) -> Cookie? {
+  while bytes.split_seq(xs, sep: 0x3B, at) is some(part) {
+    let equals = bytes.index_byte(xs[part.at..part.at + part.len], b: 0x3D) else part.len
+    let n = trimmed(xs, from: part.at, to: part.at + min(equals, part.len))
+    let v = value_in(xs, from: min(part.at + equals + 1, part.at + part.len), to: part.at + part.len)
+    if !is_token(xs[n.at..n.at + n.len]) || !is_value(xs[v.at..v.at + v.len]) { continue }
+    return some(Cookie { name: n, value: v })
+  }
+  return none
+}
+
+fn find(xs: View[U8], name: View[U8]) -> bytes.Span? {
+  var at: Int in 0..=2147483647 = 0
+  while next(xs, at) is some(c) {
+    if bytes.equal(xs[c.name.at..c.name.at + c.name.len], b: name) { return some(bytes.Span { at: c.value.at, len: c.value.len }) }
+  }
+  return none
+}
+
+fn parse(xs: View[U8], rules: inout Rules) -> Cookie or CookieError {
+  rules = no_rules()
+  var at: Int in 0..=2147483647 = 0
+  let first = bytes.split_seq(xs, sep: 0x3B, at) else fail Malformed
+  let equals = bytes.index_byte(xs[first.at..first.at + first.len], b: 0x3D) else fail Malformed
+  let name = trimmed(xs, from: first.at, to: first.at + min(equals, first.len))
+  let value = value_in(xs, from: min(first.at + equals + 1, first.at + first.len), to: first.at + first.len)
+  if !is_token(xs[name.at..name.at + name.len]) || !is_value(xs[value.at..value.at + value.len]) { fail Malformed }
+  while bytes.split_seq(xs, sep: 0x3B, at) is some(part) {
+    let p = trimmed(xs, from: part.at, to: part.at + part.len)
+    let cut = bytes.index_byte(xs[p.at..p.at + p.len], b: 0x3D) else p.len
+    let end = min(p.at + cut, p.at + p.len)
+    rule(xs[p.at..end], value: xs[min(end + 1, p.at + p.len)..p.at + p.len], rules)
+  }
+  return Cookie { name, value }
+}
+
+fn write(out: inout Bytes, name: View[U8], value: View[U8], rules: Rules) -> or CookieError {
+  if !is_token(name) || !is_value(value) { fail Malformed }
+  if rules.domain != "" && !is_domain(rules.domain) { fail Malformed }
+  if !is_value(rules.path) || (rules.partitioned && !rules.secure) { fail Malformed }
+  out.append(name) else fail NoMemory
+  let quotes = bytes.index_any(value, any: " ,") != none
+  out.append(if quotes { "=\"" } else { "=" }) else fail NoMemory
+  out.append(value) else fail NoMemory
+  if quotes { out.push(0x22) else fail NoMemory }
+  if rules.path != "" { pair(out, name: "Path", value: rules.path)? }
+  if rules.domain != "" { pair(out, name: "Domain", value: rules.domain)? }
+  if rules.expires is some(d) { pair(out, name: "Expires", value: time.http(d))? }
+  if rules.max_age is some(n) { pair(out, name: "Max-Age", value: strconv.format_int(max(n, 0), base: 10))? }
+  if rules.http_only { out.append("; HttpOnly") else fail NoMemory }
+  if rules.secure { out.append("; Secure") else fail NoMemory }
+  let site: Text[max 6] = match rules.same_site {
+    Unsaid -> ""
+    Lax    -> "Lax"
+    Strict -> "Strict"
+    None   -> "None"
+  }
+  if site != "" { pair(out, name: "SameSite", value: site)? }
+  if rules.partitioned { out.append("; Partitioned") else fail NoMemory }
+}
+
+fn pair(out: inout Bytes, name: View[U8], value: View[U8]) -> or CookieError {
+  out.append("; ") else fail NoMemory
+  out.append(name) else fail NoMemory
+  out.push(0x3D) else fail NoMemory
+  out.append(value) else fail NoMemory
+}
+
+/// The part from `from` to `to` without the spaces around it.
+fn trimmed(xs: View[U8], from: Int in 0..=2147483647, to: Int in 0..=4294967294) -> bytes.Span
+  requires from <= to && to <= xs.len
+  ensures result.at + result.len <= xs.len
+{
+  let s = bytes.trim_space(xs[from..to])
+  return bytes.Span { at: from + s.at, len: s.len }
+}
+
+/// The same, without quotes around it.
+fn value_in(xs: View[U8], from: Int in 0..=2147483647, to: Int in 0..=4294967294) -> bytes.Span
+  requires from <= to && to <= xs.len
+  ensures result.at + result.len <= xs.len
+{
+  // Blanks before the value are part of it, as Go has it.
+  var s = trimmed(xs, from, to)
+  if s.len > 0 && s.at >= from { s = bytes.Span { at: from, len: s.len + (s.at - from) } }
+  if s.len > 1 && xs[s.at] == 0x22 && xs[s.at + s.len - 1] == 0x22 { return bytes.Span { at: s.at + 1, len: s.len - 2 } }
+  return s
+}
+
+fn is_token(xs: View[U8]) -> Bool {
+  for c in xs {
+    if c <= 32 || c >= 127 || bytes.index_byte("()<>@,;:\\\"/[]?={}", b: c) != none { return false }
+  }
+  return xs.len > 0
+}
+
+fn is_value(xs: View[U8]) -> Bool {
+  for c in xs {
+    if c < 32 || c >= 127 || c == 0x22 || c == 0x3B || c == 0x5C { return false }
+  }
+  return true
+}
+
+/// Labels of letters, digits and dashes.
+fn is_domain(xs: View[U8]) -> Bool {
+  var last: U8 = 0x2E
+  var long: Int in 0..=2147483647 = 0
+  for i in 0..xs.len {
+    let c = xs[i]
+    let plain = (c >= 0x61 && c <= 0x7A) || (c >= 0x41 && c <= 0x5A) || (c >= 0x30 && c <= 0x39)
+    if !plain && c != 0x2D && c != 0x2E { return false }
+    if c == 0x2D && last == 0x2E { return false }
+    if c == 0x2E && (last == 0x2E || last == 0x2D) { return false }
+    long = if c == 0x2E { 0 } else { min(long + 1, 2147483647) }
+    if long > 63 { return false }
+    last = c
+  }
+  return last != 0x2D && last != 0x2E
+}
+
+/// Puts one rule of a Set-Cookie header in its place.
+fn rule(name: View[U8], value: View[U8], rules: inout Rules) {
+  if name.len == 0 && value.len == 0 { return }
+  if !is_value(value) {
+    unread(rules)
+  } else if bytes.equal_ascii_fold(name, b: "secure") {
+    rules.secure = true
+  } else if bytes.equal_ascii_fold(name, b: "httponly") {
+    rules.http_only = true
+  } else if bytes.equal_ascii_fold(name, b: "partitioned") {
+    rules.partitioned = true
+  } else if bytes.equal_ascii_fold(name, b: "samesite") {
+    rules.same_site = site_of(value)
+  } else if bytes.equal_ascii_fold(name, b: "path") && value.len <= 256 {
+    var t: Text[max 256] = ""
+    for c in value { t.append(character(c)) else |_e| { unread(rules) } }
+    rules.path = t
+  } else if bytes.equal_ascii_fold(name, b: "domain") && value.len <= 253 {
+    var t: Text[max 253] = ""
+    for c in value { t.append(character(c)) else |_e| { unread(rules) } }
+    rules.domain = t
+  } else if bytes.equal_ascii_fold(name, b: "max-age") && (value.len == 1 || (value.len > 1 && value[0] != 0x30)) {
+    let n = strconv.atoi(value) else |_e| {
+      unread(rules)
+      return
+    }
+    rules.max_age = some(n)
+  } else if bytes.equal_ascii_fold(name, b: "expires") {
+    let ms = time.parse_http(value) else |_e| {
+      unread(rules)
+      return
+    }
+    rules.expires = some(time.date(ms))
+  } else {
+    unread(rules)
+  }
+}
+
+fn unread(rules: inout Rules) {
+  rules.unread = min(rules.unread + 1, 2147483647)
+}
+
+fn site_of(xs: View[U8]) -> SameSite {
+  if bytes.equal_ascii_fold(xs, b: "lax") { return Lax }
+  if bytes.equal_ascii_fold(xs, b: "strict") { return Strict }
+  if bytes.equal_ascii_fold(xs, b: "none") { return None }
+  return Unsaid
+}
+
+/// A plain character as text.
+fn character(c: U8) -> Text[max 1] {
+  let one: Array[U8, 1] = [c]
+  return utf8(one) else ""
+}

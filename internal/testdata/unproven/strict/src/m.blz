@@ -1,0 +1,103 @@
+fn hides(xs: List[U8, max 4]) -> U8 or ReadError {
+  let a = first(xs) else 0
+  let _b = first(xs) else return 1
+  let _c = first(xs) else |_e| 2
+  let _d = first(xs) else fail Eof
+  let _e = first(xs) else |err| return code(err)
+  let _f = first(xs) else |_err| 9
+  var ys: List[U8, max 4] = []
+  ys.push(1) else return 3
+  for _i in 0..8 {
+    ys.push(2) else break
+  }
+  return a
+}
+
+fn replaces(xs: List[U8, max 4]) -> U8 or ReadError {
+  let _a = first(xs) else |e| match e {
+    Eof    -> 0
+    Broken -> 1
+  }
+  let _b = first(xs) else |e| match e {
+    Eof    -> 0
+    Broken -> fail Broken
+  }
+  let _c = first(xs) else |e| if e == Eof { 0 } else { return 1 }
+  let _d = first(xs) else |e| {
+    if e == Broken { fail Broken }
+    0
+  }
+  let f = first(xs) else |e| match e {
+    _ -> return 4
+  }
+  return f
+}
+
+fn traces(xs: List[U8, max 4], seen: inout U8) -> U8 {
+  let _a = first(xs) else |_e| {
+    noop()
+    0
+  }
+  let _b = first(xs) else |e| swallow(e)
+  let c = first(xs) else |e| translate(e)
+  let _d = first(xs) else {
+    tally(seen)
+    0
+  }
+  var mine: U8 = 0
+  let _f = first(xs) else {
+    tally(mine)
+    continue_with(mine)
+  }
+  return c
+}
+
+fn spins(n: I32, small: U8) -> Count {
+  var total: Count = 0
+  for _i in 0..n {
+    total = total + 1
+  }
+  for _i in 0..small {
+    total = total + 1
+  }
+  for _i in 0..min(n, 1000) {
+    total = total + 1
+  }
+  for _i in 0..=1000 {
+    total = total + 1
+  }
+  return total
+}
+
+fn noop() {
+}
+
+fn swallow(e: ReadError) -> U8 {
+  return match e {
+    _ -> 0
+  }
+}
+
+fn translate(e: ReadError) -> U8 {
+  return match e {
+    Eof    -> 1
+    Broken -> 2
+  }
+}
+
+fn tally(n: inout U8) {
+  if n < 255 { n = n + 1 }
+}
+
+fn continue_with(n: U8) -> U8 {
+  return n
+}
+
+fn code(_e: ReadError) -> U8 {
+  return 7
+}
+
+fn first(xs: List[U8, max 4]) -> U8 or ReadError {
+  if xs.len == 0 { fail Eof }
+  return xs[0]
+}

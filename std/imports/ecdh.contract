@@ -1,0 +1,56 @@
+// std.crypto.ecdh: a secret that two sides share after each sends the other a
+// public key, by OpenSSL. Give the secret to std.crypto.hkdf for keys.
+// Private keys are PKCS#8 and public ones SubjectPublicKeyInfo, both in DER,
+// which is what std.encoding.pem finds in a file of keys.
+import cpp "stdint.h" link "openssl" {
+  /// BadKey: not a key in DER, or of another curve.
+  error KeyError { BadKey = -1, TooLong = -7, Failed }
+
+  /// A new private key for X25519 (RFC 7748), the usual one.
+  fn generate_x25519(sys: System, out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::generate(\"X25519\", nullptr, 0, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// A new private key on P-256.
+  fn generate_p256(sys: System, out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::generate(\"EC\", \"P-256\", 0, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// A new private key on P-384.
+  fn generate_p384(sys: System, out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::generate(\"EC\", \"P-384\", 0, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The public key that goes with a private one for X25519.
+  fn public_x25519(key: View[U8], out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::public_of(EVP_PKEY_X25519, $key.ptr, $key.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The public key that goes with a private one on another curve.
+  fn public_key(key: View[U8], out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::public_of(EVP_PKEY_EC, $key.ptr, $key.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The secret, from one's own private key and the other side's public one.
+  fn shared(key: View[U8], peer: View[U8], out: set Bytes[max 66]) -> Int in 0..=66 or KeyError
+    = "bz::pki::shared($key.ptr, $key.len, $peer.ptr, $peer.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+}

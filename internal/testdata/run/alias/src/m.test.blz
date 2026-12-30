@@ -1,0 +1,41 @@
+table shelves: Shelf[max 2] {
+  xs: List[U32, max 8]
+}
+
+/// How often a walk of a row's list turns while the row grows through another
+/// view, and what a new view of it holds then.
+fn turns(id: ShelfId) -> U32
+  writes shelves
+{
+  var n: U32 = 0
+  let a = shelves.edit(id) else return 100
+  for x in a.xs {
+    let b = shelves.edit(id) else return 101
+    if b.xs.len < 8 { b.xs.push(x) else return 102 }
+    n = narrow(n + 1) else 103
+  }
+  return n
+}
+
+test "a slice of the list that grows" {
+  var xs: List[U32] = []
+  for i in 0..4 { xs.push(i) else fail }
+  twice(xs) else fail
+  expect xs.len == 1004
+  if xs.len == 1004 { expect xs[1003] == 7 }
+}
+
+test "a copy is a copy" {
+  var a: Array[U32, 40] = filled(1)
+  expect whole(a) == 1
+  a[0] = 5
+  expect viewed(a) == 5
+  expect a[0] == 98
+}
+
+test "a loop walks what a row held, whatever another view adds" {
+  let id = shelves.insert(Shelf { xs: [1, 2, 3] }) else fail
+  expect turns(id) == 3
+  let row = shelves.get(id) else fail
+  expect row.xs.len == 6
+}

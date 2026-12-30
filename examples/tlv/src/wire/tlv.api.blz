@@ -1,0 +1,38 @@
+const MAX_VALUE: Int in 1..=4096 = 512
+
+/// One record on the wire: 1 byte kind, 2 bytes big-endian length, value.
+type Record {
+  kind:  U8
+  value: Bytes[max MAX_VALUE]
+}
+
+error TlvError { Truncated, TooLong, TooMany, Overflow }
+
+/// Splits `buf` into records. Fails on the first malformed record.
+fn decode(buf: Bytes[max 4096], out: set List[Record, max 32]) -> or TlvError
+
+/// Writes `records` in wire format.
+fn encode(records: List[Record, max 32], out: set Bytes[max 4096]) -> or TlvError
+
+example "two records round-trip" {
+  var recs: List[Record, max 32] = []
+  recs.push(Record { kind: 1, value: [0xAA, 0xBB] }) else fail
+  recs.push(Record { kind: 2, value: [] }) else fail
+
+  var wire: Bytes[max 4096]
+  encode(recs, out: wire) else fail
+  expect wire.len == 8
+
+  var back: List[Record, max 32]
+  decode(wire, out: back) else fail
+  expect back.len == 2
+  let second = back.get(1) else fail
+  expect second.kind == 2
+  expect second.value.len == 0
+}
+
+example "an empty buffer has no records" {
+  var out: List[Record, max 32]
+  decode([], out: out) else fail
+  expect out.len == 0
+}

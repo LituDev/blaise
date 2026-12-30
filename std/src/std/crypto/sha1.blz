@@ -1,0 +1,140 @@
+use std.simd
+
+const START: Array[U32, 5] = [
+  0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0,
+]
+
+fn new() -> Digest {
+  return Digest { h: copy(START), block: filled(0), used: 0, total: 0 }
+}
+
+fn write(d: inout Digest, xs: View[U8]) {
+  d.total = d.total + xs.len
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    if d.used == 0 && xs.len - at >= 64 {
+      let whole = (xs.len - at) / 64 * 64
+      if simd.sha1_blocks(d.h, xs: xs[at..at + whole]) {
+        at = at + whole
+      } else {
+        mix(d.h, xs: xs[at..at + 64])
+        at = at + 64
+      }
+    } else {
+      put(d, b: xs[at])
+      at = at + 1
+    }
+  }
+}
+
+fn sum(d: inout Digest) -> Array[U8, 20] {
+  let size: Wrap[U64] = d.total * 8
+  put(d, b: 0x80)
+  // Zeros up to the last bytes of a block, which say the size.
+  for _i in 0..64 {
+    if d.used == 56 { break }
+    put(d, b: 0)
+  }
+  write_be(d.block, at: 56, value: bits(size))
+  mix(d.h, xs: d.block)
+  var out: Array[U8, 20] = filled(0)
+  for i in 0..5 { write_be(out, at: i * 4, value: d.h[i]) }
+  d = new()
+  return out
+}
+
+fn checksum(xs: View[U8]) -> Array[U8, 20] {
+  var d = new()
+  write(d, xs)
+  return sum(d)
+}
+
+/// Adds one byte, and mixes the block it fills.
+fn put(d: inout Digest, b: U8) {
+  d.block[d.used] = b
+  if d.used == 63 {
+    mix(d.h, xs: d.block)
+    d.used = 0
+  } else {
+    d.used = d.used + 1
+  }
+}
+
+fn rot(x: Wrap[U32], by: Int in 1..=31) -> Wrap[U32] {
+  return (x << by) | (x >> (32 - by))
+}
+
+fn choice(x: Wrap[U32], y: Wrap[U32], z: Wrap[U32]) -> Wrap[U32] {
+  return z ^ (x & (y ^ z))
+}
+
+fn most(x: Wrap[U32], y: Wrap[U32], z: Wrap[U32]) -> Wrap[U32] {
+  return (x & y) | (z & (x | y))
+}
+
+/// The 80 words made of the sixteen of a block.
+fn spread(xs: View[U8]) -> Array[Wrap[U32], 80]
+  requires xs.len >= 64
+{
+  var w: Array[Wrap[U32], 80] = filled(0)
+  for i in 0..16 { w[i] = read_be(xs, at: i * 4) }
+  for i in 16..80 { w[i] = rot(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], by: 1) }
+  return w
+}
+
+/// What a round changes: `more` is what its kind, its place and its word add.
+fn turn(a: Wrap[U32], b: inout Wrap[U32], e: inout Wrap[U32], more: Wrap[U32]) {
+  e = e + rot(a, by: 5) + more
+  b = rot(b, by: 30)
+}
+
+fn mix(h: inout Array[U32, 5], xs: View[U8])
+  requires xs.len >= 64
+{
+  if simd.sha1_blocks(h, xs: xs[0..64]) { return }
+  let w = spread(xs)
+  var a: Wrap[U32] = h[0]
+  var b: Wrap[U32] = h[1]
+  var c: Wrap[U32] = h[2]
+  var d: Wrap[U32] = h[3]
+  var e: Wrap[U32] = h[4]
+  // Five rounds at a time, each with the names one place on: nothing has to
+  // be moved along between them.
+  for i in 0..4 {
+    let at = i * 5
+    turn(a, b, e, more: choice(b, y: c, z: d) + 0x5A827999 + w[at])
+    turn(e, b: a, e: d, more: choice(a, y: b, z: c) + 0x5A827999 + w[at + 1])
+    turn(d, b: e, e: c, more: choice(e, y: a, z: b) + 0x5A827999 + w[at + 2])
+    turn(c, b: d, e: b, more: choice(d, y: e, z: a) + 0x5A827999 + w[at + 3])
+    turn(b, b: c, e: a, more: choice(c, y: d, z: e) + 0x5A827999 + w[at + 4])
+  }
+  for i in 0..4 {
+    let at = 20 + i * 5
+    turn(a, b, e, more: (b ^ c ^ d) + 0x6ED9EBA1 + w[at])
+    turn(e, b: a, e: d, more: (a ^ b ^ c) + 0x6ED9EBA1 + w[at + 1])
+    turn(d, b: e, e: c, more: (e ^ a ^ b) + 0x6ED9EBA1 + w[at + 2])
+    turn(c, b: d, e: b, more: (d ^ e ^ a) + 0x6ED9EBA1 + w[at + 3])
+    turn(b, b: c, e: a, more: (c ^ d ^ e) + 0x6ED9EBA1 + w[at + 4])
+  }
+  for i in 0..4 {
+    let at = 40 + i * 5
+    turn(a, b, e, more: most(b, y: c, z: d) + 0x8F1BBCDC + w[at])
+    turn(e, b: a, e: d, more: most(a, y: b, z: c) + 0x8F1BBCDC + w[at + 1])
+    turn(d, b: e, e: c, more: most(e, y: a, z: b) + 0x8F1BBCDC + w[at + 2])
+    turn(c, b: d, e: b, more: most(d, y: e, z: a) + 0x8F1BBCDC + w[at + 3])
+    turn(b, b: c, e: a, more: most(c, y: d, z: e) + 0x8F1BBCDC + w[at + 4])
+  }
+  for i in 0..4 {
+    let at = 60 + i * 5
+    turn(a, b, e, more: (b ^ c ^ d) + 0xCA62C1D6 + w[at])
+    turn(e, b: a, e: d, more: (a ^ b ^ c) + 0xCA62C1D6 + w[at + 1])
+    turn(d, b: e, e: c, more: (e ^ a ^ b) + 0xCA62C1D6 + w[at + 2])
+    turn(c, b: d, e: b, more: (d ^ e ^ a) + 0xCA62C1D6 + w[at + 3])
+    turn(b, b: c, e: a, more: (c ^ d ^ e) + 0xCA62C1D6 + w[at + 4])
+  }
+  h[0] = bits(a + h[0])
+  h[1] = bits(b + h[1])
+  h[2] = bits(c + h[2])
+  h[3] = bits(d + h[3])
+  h[4] = bits(e + h[4])
+}

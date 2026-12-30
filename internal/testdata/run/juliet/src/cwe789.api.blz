@@ -1,0 +1,14 @@
+/// alloc_chars.
+fn alloc_chars(size: Int in 0..=100) -> Bytes[max 100]
+
+/// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_fgets_01.c
+fn cwe789_malloc_char_fgets_01_good(line: Text[max 14]) -> Int in 0..=100
+
+/// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_fscanf_01.c
+fn cwe789_malloc_char_fscanf_01_good(data: I32) -> Int in 0..=100
+
+/// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_rand_01.c
+fn cwe789_malloc_char_rand_01_good(seed: U32) -> Int in 0..=100
+
+/// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_connect_socket_01.c
+fn cwe789_malloc_char_connect_socket_01_good(packet: Bytes[max 14]) -> Int in 0..=100

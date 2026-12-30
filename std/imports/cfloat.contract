@@ -1,0 +1,15 @@
+// What std.strconv asks of the C library.
+import cpp "cstdio" {
+  /// strtod on a number already known to be written well.
+  fn strtod(xs: View[U8]) -> F64
+    = "[](const unsigned char* p, std::size_t n) { char b[512]; std::memcpy(b, p, n); b[n] = 0; return std::strtod(b, nullptr); }($xs.ptr, $xs.len)"
+    nothrow
+    never blocks from docs
+    requires xs.len <= 511
+
+  /// The fewest digits that read back as `x`.
+  fn shortest(x: F64) -> Text[max 32]
+    = "[](double x) -> const char* { static thread_local char b[40]; for (int p = 1; p <= 17; p++) { std::snprintf(b, sizeof b, \"%.*g\", p, x); if (std::strtod(b, nullptr) == x) break; } return b; }($x)"
+    nothrow
+    never blocks from docs
+}

@@ -1,0 +1,53 @@
+// m: accept, read, write and connect wait, each with its deadline.
+
+fn bare(net: Net, l: Listener) -> or NetError {
+  let _ = net.wait(40)
+  let c = net.accept(l)?
+  var buf: Bytes[max 16] = []
+  let _ = net.read(c, into: buf)?
+  let _ = net.write(c, bytes: buf)?
+  net.drop(c)
+  let d = net.connect("127.0.0.1", port: 80)?
+  net.drop(d)
+}
+
+fn starts(net: Net, l: Listener) -> or TaskError {
+  let a = go light serve(net, l)?
+  a.join(within: 10)?
+  let d = go heavy serve(net, l)?
+  d.join(within: 10)?
+}
+
+fn picks(c: Conn, l: Listener, jobs: Chan[U8, max 1], n: U8) {
+  select within: 1000 {
+    c ready     -> return
+    c ready     -> return
+    l ready     -> return
+    n ready     -> return
+    c           -> |x| return
+    jobs ready  -> return
+    jobs closed -> return
+    timeout     -> return
+  }
+}
+
+fn labels(net: Net, l: Listener, ms: U32) -> or NetError {
+  let a = net.accept(l, 1000)?
+  net.drop(a)
+  let b = net.accept(l, within: ms)?
+  net.close(b, within: 1000)?
+}
+
+fn serve(net: Net, l: Listener) {
+  one(net, l: l) else { net.drop(l) }
+}
+
+fn one(net: Net, l: Listener) -> or NetError {
+  let c = net.accept(l, within: 1000)?
+  var buf: Bytes[max 16] = []
+  let n = net.read(c, into: buf, within: 1000)?
+  if n > 0 && buf.len == n {
+    let _ = net.write(c, bytes: buf[0..n], within: 1000)?
+  }
+  net.drop(c)
+}

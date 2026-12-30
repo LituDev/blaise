@@ -1,0 +1,102 @@
+// A server of light tasks that asks other servers: each client sends a link, and gets
+// the page. PORT is the port.
+use std.net.http.client
+use std.net.http.server
+
+error Stop { Socket(NetError), Tasks(TaskError), Usage }
+
+fn main(sys: System) -> Exit {
+  serve(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn serve(sys: System) -> or Stop {
+  let port: U16 = sys.env.parse("PORT") else fail Usage
+  let listener = sys.net.listen(port, address: "127.0.0.1") else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write_line(describe(bound))
+  var clients: Tasks[max 100] = tasks()
+  let why = accepts(sys, listener, clients)
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Gives why it ended.
+fn accepts(sys: System, listener: Listener, clients: inout Tasks[max 100]) -> NetError {
+  while true {
+    let conn = sys.net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light answer(sys.net, clock: sys.clock, log: sys.stderr, conn) in clients else { sys.net.drop(conn) }
+  }
+}
+
+fn answer(net: Net, clock: Clock, log: Out, conn: Conn) {
+  var s: server.Session[max 4096] = server.new(conn)
+  while server.next(net, clock, s) is some(ask) {
+    route(net, clock, s, ask) else |e| {
+      log.write_line(describe(e))
+      server.close(net, s)
+    }
+  }
+}
+
+fn route(net: Net, clock: Clock, s: inout server.Session[max 4096], ask: server.Ask) -> or server.ServerError
+  requires ask.path.at + ask.path.len <= s.input.len
+  requires ask.body.at + ask.body.len <= s.input.len
+{
+  if s.input[ask.path.at..ask.path.at + ask.path.len] == "/pieces" {
+    hand_on(net, clock, s, ask)?
+  } else {
+    fetch(net, clock, s, ask)?
+  }
+}
+
+/// Asks the server of the link in the body, and gives its page on.
+fn fetch(net: Net, clock: Clock, s: inout server.Session[max 4096], ask: server.Ask) -> or server.ServerError
+  requires ask.body.at + ask.body.len <= s.input.len
+{
+  let link = copy(s.input[ask.body.at..ask.body.at + ask.body.len])
+  var page: Bytes = []
+  let reply = client.get(net, clock, link, limits: client.Limits { ms: 2000, most: 1000000 }, message: page) else |e| {
+    server.answer(net, s, status: 502, kind: "text/plain", body: describe(e))?
+    return
+  }
+  server.answer(net, s, status: 200, kind: "text/plain", body: page[reply.body.at..reply.body.at + reply.body.len])?
+}
+
+/// The same for a page of any length, which is never here whole. One that ends too soon
+/// is left in the middle here too, so that the client sees it.
+fn hand_on(net: Net, clock: Clock, s: inout server.Session[max 4096], ask: server.Ask) -> or server.ServerError
+  requires ask.body.at + ask.body.len <= s.input.len
+{
+  let link = copy(s.input[ask.body.at..ask.body.at + ask.body.len])
+  var request: Bytes = []
+  client.write(request, method: "GET", link, lines: "", body: "") else fail Malformed
+  var a: client.Coming[max 8192] = client.open(net, clock, link, request, ms: 2000) else |e| {
+    server.answer(net, s, status: 502, kind: "text/plain", body: describe(e))?
+    return
+  }
+  pass(net, clock, s, a) else |e| {
+    client.close(net, a)
+    fail e
+  }
+  client.close(net, a)
+}
+
+fn pass(net: Net, clock: Clock, s: inout server.Session[max 4096], a: inout client.Coming[max 8192]) -> or server.ServerError {
+  server.begin(net, s, status: 200, headers: "", len: none)?
+  var piece: Bytes[max 4096] = []
+  while true {
+    let more = client.read(net, clock, a, into: piece) else fail Size
+    if !more { break }
+    server.send(net, s, piece)?
+    piece = []
+  }
+  server.finish(net, s)?
+}

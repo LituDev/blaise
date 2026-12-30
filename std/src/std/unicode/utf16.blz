@@ -1,0 +1,37 @@
+use std.unicode.utf8
+
+fn is_surrogate(c: Int in 0..=1114111) -> Bool {
+  return c >= 0xD800 && c < 0xE000
+}
+
+fn encode(xs: View[U8], out: inout List[U16]) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let r = utf8.look(xs, at)
+    at = at + r.size
+    if r.c >= 0x10000 {
+      let c = clamp(r.c - 0x10000, lo: 0, hi: 1048575)
+      out.push(0xD800 + c / 1024)?
+      out.push(0xDC00 + c % 1024)?
+    } else {
+      out.push(r.c)?
+    }
+  }
+}
+
+fn decode(xs: View[U16], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let a = xs[at]
+    var c: Int in 0..=1114111 = if is_surrogate(a) { 0xFFFD } else { a }
+    if a >= 0xD800 && a < 0xDC00 && at + 1 < xs.len {
+      let b = xs[at + 1]
+      if b >= 0xDC00 && b < 0xE000 {
+        c = 0x10000 + (a - 0xD800) * 1024 + (b - 0xDC00)
+        at = at + 1
+      }
+    }
+    utf8.append_rune(c, out) else fail NoMemory
+    at = at + 1
+  }
+}

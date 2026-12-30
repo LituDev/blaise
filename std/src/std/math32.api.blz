@@ -1,0 +1,31 @@
+// The functions of std.math that programs use most, of F32.
+
+const PI: F32 = 3.1415927
+
+/// NaN for a number below 0.
+fn sqrt(x: F32) -> F32
+
+/// The whole number at or above `x`.
+fn ceil(x: F32) -> F32
+
+/// The whole number at or below `x`, as an integer: the nearest I32 when it
+/// is out of range, and 0 for a NaN. One instruction on ARM, where
+/// `to_int(clamp(floor(x), ...))` is five.
+fn whole(x: F32) -> I32
+
+fn sin(x: F32) -> F32
+
+fn cos(x: F32) -> F32
+
+fn exp(x: F32) -> F32
+
+fn pow(x: F32, y: F32) -> F32
+
+/// The angle of the point (x, y), from -PI to PI.
+fn atan2(y: F32, x: F32) -> F32
+
+example "a quarter turn" {
+  expect abs(sin(PI / 2.0) - 1.0) < 0.000001
+  expect pow(2.0, y: 10.0) == 1024.0
+  expect atan2(0.0, x: 1.0) == 0.0
+}

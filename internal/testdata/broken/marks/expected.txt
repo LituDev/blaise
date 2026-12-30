@@ -1,0 +1,5 @@
+src/m.blz:2:17: L001 character '@' is not allowed here
+src/m.blz:2:19: P005 unexpected '2' after the end of the statement; put one statement per line (expected end of line)
+src/m.blz:3:11: L004 text literal is not closed on this line
+src/m.blz:4:3: P006 the left side of an assignment must be a variable, field or element
+src/raw.api.blz:1:29: L006 source is not valid UTF-8

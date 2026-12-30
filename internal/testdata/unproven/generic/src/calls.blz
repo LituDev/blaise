@@ -1,0 +1,97 @@
+use bodies
+
+type Seen {
+  n: U8
+}
+
+state seen: Seen = Seen { n: 0 }
+
+fn wrong(x: U8, ys: Bytes) -> U8 or Bad {
+  let a = apply(x, f: missing)
+  let b = apply(x, f: apply)
+  let c = apply(x, f: fails)
+  let d = apply(x, f: counts)
+  let e = apply(x, f: needs)
+  let g = apply(x, f: narrower)
+  let h = apply(x, f: adds)
+  let i = apply(x, f: x)
+  let j = apply(5, f: half)
+  let k = hold(5)
+  let l = hold(ys)
+  let m = same(x, b: 300)
+  let n = apply(x)
+  let o = bodies.grows(x, n: 1)
+  return a + b + c + d + e + g + h + i + j + k + l + m + n + o
+}
+
+fn spins(n: U8) -> U8 {
+  return apply(n, f: half) + deeper(n, more: 1)
+}
+
+/// The generic function comes between the state and the loop: what the loop
+/// knew of seen.n does not outlast the call.
+fn stale(n: U8) -> U8 {
+  let xs: Array[U8, 4] = [1, 2, 3, 4]
+  seen.n = 0
+  var sum: U8 = 0
+  for _i in 0..n {
+    sum = sum / 2 + xs[seen.n]
+    bump(half, s: seen)
+  }
+  return sum
+}
+
+fn apply[T](x: T, f: fn(T) -> T) -> T {
+  return f(x)
+}
+
+fn hold[T](x: T) -> T {
+  return copy(x)
+}
+
+fn same[T](a: T, b: T) -> T {
+  let _c = copy(b)
+  return copy(a)
+}
+
+fn deeper[T](x: T, more: U8) -> U8 {
+  let xs: List[T, max 2] = [copy(x)]
+  return deeper_still(xs, more)
+}
+
+fn deeper_still[T](x: T, more: U8) -> U8 {
+  return deeper(x, more)
+}
+
+fn bump(f: fn(U8) -> U8, s: inout Seen) {
+  s.n = f(200)
+}
+
+fn half(x: U8) -> U8 {
+  return x / 2
+}
+
+fn fails(x: U8) -> U8 or Bad {
+  if x == 0 { fail Odd }
+  return x
+}
+
+fn counts(x: U8) -> U8
+  reads seen
+{
+  return min(x, seen.n)
+}
+
+fn needs(x: U8) -> U8
+  requires x > 0
+{
+  return x - 1
+}
+
+fn narrower(x: Int in 0..=9) -> U8 {
+  return x
+}
+
+fn adds(x: U8, y: U8) -> U8 {
+  return x / 2 + y / 2
+}

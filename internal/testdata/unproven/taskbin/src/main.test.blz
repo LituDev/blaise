@@ -1,0 +1,19 @@
+test "probe reads the tally" {
+  expect probe()
+}
+
+test "a test starts the task main starts" {
+  let done: Chan[Bool, max 1] = chan() else fail
+  let t = go heavy counts(done) else fail
+  let seen = done.recv(within: 1000) else fail
+  t.join(within: 1000) else fail
+  expect seen
+}
+
+test "a test starts it once" {
+  let done: Chan[Bool, max 1] = chan() else fail
+  let a = go heavy counts(done) else fail
+  a.join(within: 1000) else fail
+  let b = go heavy counts(done) else fail
+  b.join(within: 1000) else fail
+}

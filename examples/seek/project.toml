@@ -1,0 +1,5 @@
+name       = "seek"
+kind       = "bin"
+stack_max  = 1048576
+commit     = "on_use"
+[dependencies]

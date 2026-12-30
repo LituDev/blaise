@@ -1,0 +1,5 @@
+name       = "wsecho"
+kind       = "bin"
+stack_max  = 1048576
+net_max    = 258
+[dependencies]

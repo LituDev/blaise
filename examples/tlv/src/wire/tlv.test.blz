@@ -1,0 +1,26 @@
+test "a length running past the end is rejected" {
+  var out: List[Record, max 32]
+  decode([1, 0, 5, 0xAA], out: out) else |e| {
+    expect e == Truncated
+    return
+  }
+  fail
+}
+
+test "a header cut short is rejected" {
+  var out: List[Record, max 32]
+  decode([1, 0], out: out) else |e| {
+    expect e == Truncated
+    return
+  }
+  fail
+}
+
+test "a value longer than the limit is rejected" {
+  var out: List[Record, max 32]
+  decode([1, 0x02, 0x01], out: out) else |e| {
+    expect e == TooLong
+    return
+  }
+  fail
+}

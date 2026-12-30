@@ -1,0 +1,23 @@
+fn checksum(xs: View[U8]) -> U32 {
+  return update(xs, before: 1)
+}
+
+fn update(xs: View[U8], before: U32) -> U32 {
+  var a: Int in 0..=65535 = before & 65535
+  var b: Int in 0..=65535 = before >> 16
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    // So many that the sums stay below 2^32.
+    let end = min(at + 4096, xs.len)
+    var x: Wrap[U32] = a
+    var y: Wrap[U32] = b
+    for i in at..end {
+      x = x + xs[i]
+      y = y + x
+    }
+    a = bits(x) % 65521
+    b = bits(y) % 65521
+    at = end
+  }
+  return b * 65536 + a
+}

@@ -1,0 +1,113 @@
+// Port of cJSON (DaveGamble/cJSON, cJSON.c): building and changing a tree.
+// The functions do to the links of `json.tree` what the original does to
+// its pointers, in the same order, and answer false where it does.
+//
+// What differs, on purpose:
+//  - a value that is already in an array or object is refused where the
+//    original would link it into both, and later free it twice;
+//  - `duplicate` shares the strings of the copy with the original value
+//    (they never change in place) instead of copying them;
+//  - `compare` stops with TooDeep at 1,000 levels, where the original
+//    recurses until the stack ends.
+// A value put inside itself makes a loop here as it does there; here
+// printing, comparing and duplicating it end with TooDeep.
+
+use json.tree
+
+/// One level `duplicate` is inside: the copy that takes the values, the
+/// value being copied, and its copy.
+type Level {
+  into: tree.NodeId
+  from: tree.NodeId
+  made: tree.NodeId
+}
+
+/// The levels `duplicate` is inside, at most CJSON_CIRCULAR_LIMIT.
+type Work {
+  open: List[Level, max 10000]
+}
+
+state work: Work = Work { open: [] }
+
+/// cJSON_GetArraySize.
+fn size(id: tree.NodeId) -> Int in 0..=4194304
+  reads tree.nodes
+
+/// cJSON_GetArrayItem.
+fn item(id: tree.NodeId, index: Int in 0..=2147483647) -> tree.NodeId?
+  reads tree.nodes
+
+/// cJSON_CreateNumber. The other kinds are `tree.create`.
+fn number(value: F64) -> tree.NodeId or tree.JsonError
+  writes tree.nodes
+
+/// cJSON_CreateString.
+fn string(text: Bytes[max 16777216]) -> tree.NodeId or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_AddItemToArray.
+fn add(array: tree.NodeId, value: tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes
+
+/// cJSON_AddItemToObject: names the value, then adds it.
+fn add_named(object: tree.NodeId, name: Bytes[max 16777216], value: tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_InsertItemInArray: before the value at `index`, or at the end.
+fn insert(array: tree.NodeId, index: Int in 0..=2147483647, value: tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes
+
+/// cJSON_DetachItemViaPointer: takes a value out of its array or object.
+/// It then belongs to nothing, and is the caller's to add or delete.
+fn detach(parent: tree.NodeId, value: tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes
+
+/// cJSON_DetachItemFromArray; Missing when there is no such value.
+fn detach_at(array: tree.NodeId, index: Int in 0..=2147483647) -> tree.NodeId or tree.JsonError
+  writes tree.nodes
+
+/// cJSON_DetachItemFromObject, or ...CaseSensitive when `exact`; Missing
+/// when there is no such member.
+fn detach_named(object: tree.NodeId, name: Bytes[max 16777216], exact: Bool) -> tree.NodeId or tree.JsonError
+  writes tree.nodes
+  reads tree.store
+
+/// cJSON_DeleteItemFromArray.
+fn delete_at(array: tree.NodeId, index: Int in 0..=2147483647) -> or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_DeleteItemFromObject, or ...CaseSensitive when `exact`.
+fn delete_named(object: tree.NodeId, name: Bytes[max 16777216], exact: Bool) -> or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_ReplaceItemViaPointer: puts `with` where `value` is and deletes
+/// `value`.
+fn replace(parent: tree.NodeId, value: tree.NodeId, with: tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_ReplaceItemInArray.
+fn replace_at(array: tree.NodeId, index: Int in 0..=2147483647, with: tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_ReplaceItemInObject, or ...CaseSensitive when `exact`. As in the
+/// original, `with` has the name even when no member had it.
+fn replace_named(object: tree.NodeId, name: Bytes[max 16777216], with: tree.NodeId, exact: Bool) -> Bool or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_Duplicate: a copy of one value, with what it holds when `deep`.
+/// TooDeep past 10,000 levels, as in the original.
+fn duplicate(id: tree.NodeId, deep: Bool) -> tree.NodeId or tree.JsonError
+  writes tree.nodes, tree.store, work
+
+/// cJSON_Compare.
+fn compare(a: tree.NodeId, b: tree.NodeId, exact: Bool) -> Bool or tree.JsonError
+  reads tree.nodes, tree.store
+  recurses max 1000 else TooDeep
+
+/// cJSON_SetValuestring: false when the value is not a string.
+fn set_string(id: tree.NodeId, text: Bytes[max 16777216]) -> Bool or tree.JsonError
+  writes tree.nodes, tree.store
+
+/// cJSON_SetBoolValue: false when the value is not true or false.
+fn set_bool(id: tree.NodeId, value: Bool) -> Bool or tree.JsonError
+  writes tree.nodes

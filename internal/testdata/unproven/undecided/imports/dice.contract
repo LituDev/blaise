@@ -1,0 +1,5 @@
+import cpp "stdlib.h" {
+  fn roll() -> U32
+    = "static_cast<uint32_t>(std::rand())"
+    nothrow from docs
+}

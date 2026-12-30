@@ -1,0 +1,2 @@
+imports/a.contract:2:1: C001 no module named nowhere in this project
+imports/b.contract:1:1: C016 a uses b in turn, and modules may not use each other

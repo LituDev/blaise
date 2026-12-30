@@ -1,0 +1,10 @@
+/// Where a firefly is, and which one.
+type Spot {
+  x: F32
+  y: F32
+  n: U32
+}
+
+/// One firefly: it turns around the middle of its swarm, which moves too. Every
+/// 100 ms it says where it is, until `quit` is closed.
+fn fly(spots: Chan[Spot, max 4096], quit: Chan[Bool, max 1], n: U32)

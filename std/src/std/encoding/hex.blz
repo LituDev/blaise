@@ -1,0 +1,98 @@
+use std.simd
+
+const DIGITS: Array[U8, 16] = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+/// The value of each digit, and 255 for what is none.
+const VALUES: Array[U8, 256] = [
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 255, 255, 255, 255, 255, 255,
+  255, 10, 11, 12, 13, 14, 15, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 10, 11, 12, 13, 14, 15, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+  255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+]
+
+fn encode(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  if xs.len <= 1073741823 { out.reserve(xs.len * 2)? }
+  for x in xs { byte(x, out)? }
+}
+
+fn decode(xs: View[U8], out: inout Bytes) -> or HexError {
+  out.reserve(xs.len / 2) else fail NoMemory
+  var at: Int in 0..=2147483647 = 0
+  if xs.len >= 64 {
+    var part: Array[U8, 4096] = filled(0)
+    while at < xs.len {
+      let n = simd.hex_digits(xs[at..], into: part)
+      if n == 0 { break }
+      out.append(part[0..n / 2]) else fail NoMemory
+      at = at + n
+    }
+  }
+  // Sixteen digits at a time, looked at once for one that is wrong.
+  while xs.len - at >= 16 {
+    var eight: Array[U8, 8] = filled(0)
+    var wrong: U8 = 0
+    for i in 0..8 {
+      let a = VALUES[xs[at + i * 2]]
+      let b = VALUES[xs[at + i * 2 + 1]]
+      wrong = wrong | a | b
+      eight[i] = ((a & 15) << 4) | (b & 15)
+    }
+    if wrong > 15 { fail Malformed }
+    out.append(eight) else fail NoMemory
+    at = at + 16
+  }
+  while at + 2 <= xs.len {
+    let a = VALUES[xs[at]]
+    let b = VALUES[xs[at + 1]]
+    if a > 15 || b > 15 { fail Malformed }
+    out.push(a * 16 + b) else fail NoMemory
+    at = at + 2
+  }
+  if at != xs.len { fail Malformed }
+}
+
+fn dump(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let end = min(at + 16, xs.len)
+    var where_is: Array[U8, 4] = filled(0)
+    let place: U32 = at
+    write_be(where_is, at: 0, value: place)
+    for x in where_is { byte(x, out)? }
+    row(xs[at..end], out)?
+    at = end
+  }
+}
+
+/// The bytes of one line of a listing.
+fn row(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  out.push(32)?
+  for i in 0..16 {
+    out.push(32)?
+    if i < xs.len {
+      byte(xs[i], out)?
+    } else {
+      out.append("  ")?
+    }
+    if i == 7 { out.push(32)? }
+  }
+  out.append("  |")?
+  for x in xs { out.push(if x >= 32 && x < 127 { x } else { 0x2E })? }
+  out.append("|\n")?
+}
+
+fn byte(x: U8, out: inout Bytes) -> or NoMemory {
+  let two: Array[U8, 2] = [DIGITS[x >> 4], DIGITS[x & 15]]
+  out.append(two)?
+}

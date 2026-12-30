@@ -1,0 +1,72 @@
+use std.encoding.asn1
+use std.index.suffixarray
+use std.strconv
+use std.text.scanner
+use std.text.tabwriter
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "tabs" {
+    if b.len != 4 { fail Refused }
+    let o = tabwriter.Options { min_width: b[0], padding: b[1], fill: if b[2] == 1 { 9 } else { 32 }, tab_width: 8, right: b[2] == 2, bars: b[3] == 1 }
+    tabwriter.align(a, o, out) else fail Refused
+  } else if op == "scan" {
+    tokens(a, out)?
+  } else if op == "suffixes" {
+    var order: List[U32] = []
+    suffixarray.build(a, order) else fail Refused
+    let f = suffixarray.lookup(a, order, part: b)
+    for i in f.from..f.to {
+      if i < order.len { say(order[i], out)? }
+    }
+  } else if op == "der" {
+    elements(a, out) else fail Refused
+  } else if op == "derint" {
+    let n = strconv.atoi(a) else fail Refused
+    asn1.write_int(out, n) else fail Refused
+  } else if op == "derid" {
+    asn1.write_object_id(out, id: a) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn say(n: Int in 0..=4294967295, out: inout Bytes) -> or Bad {
+  out.append(describe(n)) else fail Refused
+  out.push(32) else fail Refused
+}
+
+fn tokens(a: View[U8], out: inout Bytes) -> or Bad {
+  var s = scanner.new(true)
+  while true {
+    let t = scanner.next(s, xs: a)
+    out.append(describe(t.kind)) else fail Refused
+    say(t.line, out)?
+    say(t.column, out)?
+    if !t.fine {
+      // Go goes on another way after a wrong one.
+      out.push(33) else fail Refused
+      return
+    }
+    out.append(a[t.text.at..t.text.at + t.text.len]) else fail Refused
+    if t.kind == End { return }
+  }
+}
+
+fn elements(a: View[U8], out: inout Bytes) -> or asn1.Asn1Error {
+  var at: Int in 0..=2147483647 = 0
+  while at < a.len {
+    let e = asn1.next(a, at)?
+    out.append(describe(e.class)) else fail NoMemory
+    out.append(describe(e.tag)) else fail NoMemory
+    out.append(if e.holds { "+" } else { "|" }) else fail NoMemory
+    if e.class == Universal && e.tag == asn1.INTEGER && !e.holds {
+      let n = asn1.int(a[e.body.at..e.body.at + e.body.len])?
+      out.append(describe(n)) else fail NoMemory
+    } else if e.class == Universal && e.tag == asn1.OBJECT_ID && !e.holds {
+      asn1.object_id(a[e.body.at..e.body.at + e.body.len], out)?
+    } else {
+      out.append(a[e.body.at..e.body.at + e.body.len]) else fail NoMemory
+    }
+    out.push(10) else fail NoMemory
+  }
+}

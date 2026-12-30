@@ -1,0 +1,27 @@
+table notes: Note[max 4] {
+  text: U8
+}
+
+table jobs: Job[max 4] {
+  text: U8
+}
+
+table steps: Step[max 4] {
+  text: U8
+}
+
+table one: Item[max 4] {
+  text: U8
+}
+
+table two: Item[max 4] {
+  text: U8
+}
+
+fn add(t: U8) -> or Full {
+  let _job = jobs.insert(Job { text: t })?
+}
+
+fn sum(j: Jobs) -> U8 {
+  return j.n
+}

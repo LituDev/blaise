@@ -1,0 +1,25 @@
+use res
+
+fn look(at: U32) -> U32 { return see(at) }
+
+fn see(at: U32) -> U32 { return if at < 64 { world.y[at] } else { world.n } }
+
+fn note(n: U32) { keep(n) }
+
+fn keep(n: U32) { world.n = n }
+
+fn ask(c: Chan[U32, max 4]) -> U32 { return c.recv(within: 10) else |e| code(e) }
+
+fn poll(c: Chan[U32, max 4]) -> U32 { return c.take() else 0 }
+
+fn heap(n: U32) -> U32 or NoMemory {
+  var xs: List[U32] = []
+  xs.push(n) else |e| fail e
+  return xs.len
+}
+
+fn libs() -> I64 { return res.live() }
+
+fn run(_n: U32) {}
+
+fn code(e: ChanError) -> U32 { return if e == Closed { 1 } else { 2 } }

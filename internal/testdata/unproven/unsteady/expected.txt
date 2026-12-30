@@ -1,0 +1,6 @@
+src/e.blz:9:13: V002 index 3 is not proven below ys.len (expected 0 <= 3 < ys.len)
+src/e.blz:17:13: V002 index 3 is not proven below ys.len (expected 0 <= 3 < ys.len)
+src/e.blz:25:13: V002 index 3 is not proven below ys.len (expected 0 <= 3 < ys.len)
+src/e.blz:33:13: V002 index 3 is not proven below ys.len (expected 0 <= 3 < ys.len)
+src/e.blz:41:13: V002 index 3 is not proven below ys.len (expected 0 <= 3 < ys.len)
+src/e.blz:49:13: V002 index 3 is not proven below ys.len (expected 0 <= 3 < ys.len)

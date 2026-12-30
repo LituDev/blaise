@@ -1,0 +1,23 @@
+use std.compress.flate
+use std.hash.adler32
+
+fn compress(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  out.push(0x78)?
+  out.push(0x9C)?
+  flate.compress(xs, out)?
+  var sum: Array[U8, 4] = filled(0)
+  write_be(sum, at: 0, value: adler32.update(xs, before: 1))
+  out.append(sum)?
+}
+
+fn decompress(xs: View[U8], most: Int in 0..=2147483647, out: inout Bytes) -> or flate.FlateError {
+  if xs.len < 6 { fail Malformed }
+  let head = xs[0] * 256 + xs[1]
+  if (xs[0] & 15) != 8 || xs[0] > 0x7F || head % 31 != 0 || (xs[1] & 0x20) != 0 { fail Malformed }
+  let start = out.len
+  var at: Int in 0..=2147483647 = 2
+  flate.decompress(xs, at, most, out)?
+  if at + 4 > xs.len || start > out.len { fail Malformed }
+  let sum: U32 = read_be(xs, at)
+  if sum != adler32.update(out[start..out.len], before: 1) { fail Malformed }
+}

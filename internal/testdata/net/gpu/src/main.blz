@@ -1,0 +1,110 @@
+// Run by TestRunGpu: draws without a window, reads the pixels, and breaks each rule
+// of the gpu library of examples/skim once.
+use gpu
+
+const LAYOUT: Text[max 16] = "2 4 | 2"
+const PLAIN: gpu.Style = gpu.Style { depth_only: false, any_side: false, see_through: false, ignore_depth: false, lines: false }
+
+error Stop { Gpu(gpu.GpuError), Wrong(I32) }
+
+fn main(sys: System) -> Exit {
+  run(sys.stdout) else |e| {
+    sys.stderr.write_line(describe(e))
+    var words: Bytes[max 4096] = []
+    let _ = gpu.message(words)
+    if utf8(words) is some(t) { sys.stderr.write_line(t) }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(out: Out) -> or Stop {
+  var g = gpu.open_hidden(64, h: 32) else |e| fail Gpu(e)
+  let p = pipeline(g) else |e| fail Gpu(e)
+  // A square of one colour, whose corners go against the clock.
+  var corners = gpu.buffer(g, bytes: 1024) else |e| fail Gpu(e)
+  gpu.fill(corners, xs: [-1.0, -1.0, 1.0, 0.5, 0.0, 1.0, 1.0, -1.0, 1.0, 0.5, 0.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 1.0, -1.0, 1.0, 1.0, 0.5, 0.0, 1.0]) else |e| fail Gpu(e)
+  var places = gpu.buffer(g, bytes: 64) else |e| fail Gpu(e)
+  gpu.fill(places, xs: [-0.5, 0.5]) else |e| fail Gpu(e)
+  var order = gpu.index_buffer(g, bytes: 64) else |e| fail Gpu(e)
+  gpu.fill_indices(order, xs: [0, 1, 2, 0, 2, 3]) else |e| fail Gpu(e)
+  let white = gpu.image(g, w: 1, h: 1, pixels: [255, 255, 255, 255]) else |e| fail Gpu(e)
+
+  var f = gpu.begin(g) else |e| fail Gpu(e)
+  if gpu.width(f) != 64 || gpu.height(f) != 32 { fail Wrong(1) }
+  gpu.vertex_uniforms(f, slot: 0, xs: [0.25, 0.25, 0.0, 0.0]) else |e| fail Gpu(e)
+  gpu.pass(f, r: 0.0, g: 0.0, b: 1.0) else |e| fail Gpu(e)
+  square(f, p, corners, places, order, t: white) else |e| fail Gpu(e)
+  gpu.submit(f) else |e| fail Gpu(e)
+  var pixels: Array[U8, 8192] = filled(9)
+  gpu.pixels(g, into: pixels) else |e| fail Gpu(e)
+  // The square is up and to the left, a quarter of the way in.
+  dot(out, pixels, x: 16, y: 8)
+  dot(out, pixels, x: 48, y: 24)
+  dot(out, pixels, x: 16, y: 24)
+  mistakes(out, g, p, corners, order) else |e| fail Gpu(e)
+}
+
+fn square(f: inout gpu.Frame, p: gpu.Pipeline, corners: gpu.Buffer, places: gpu.Buffer, order: gpu.Buffer, t: gpu.Texture) -> or gpu.GpuError {
+  gpu.use_pipeline(f, p)?
+  gpu.vertices(f, b: corners)?
+  gpu.instances(f, b: places)?
+  gpu.indices(f, b: order)?
+  gpu.texture(f, slot: 0, t, crisp: true)?
+  gpu.draw_all(f)?
+}
+
+fn dot(out: Out, pixels: View[U8], x: Int in 0..=63, y: Int in 0..=31) {
+  let at = (y * 64 + x) * 4
+  for i in 0..3 {
+    out.write(describe(pixels.get(at + i) else 1))
+    out.write(if i < 2 { " " } else { "\n" })
+  }
+}
+
+fn pipeline(g: inout gpu.Gpu) -> gpu.Pipeline or gpu.GpuError {
+  let vertex = gpu.vertex_shader(g, msl: embed("shaders/a.metal"), spirv: embed("shaders/a.vert.spv"), hlsl: embed("shaders/a.hlsl"), uses: gpu.Uses { uniforms: 1, textures: 0 })?
+  let fragment = gpu.fragment_shader(g, msl: embed("shaders/a.metal"), spirv: embed("shaders/a.frag.spv"), hlsl: embed("shaders/a.hlsl"), uses: gpu.Uses { uniforms: 0, textures: 1 })?
+  let p = gpu.pipeline(g, vertex, fragment, layout: LAYOUT, style: PLAIN)?
+  let _ = gpu.pipeline(g, vertex: fragment, fragment: vertex, layout: LAYOUT, style: PLAIN) else |e| {
+    if e != Misuse { fail e }
+    return p
+  }
+  fail Failed
+}
+
+fn mistakes(out: Out, g: inout gpu.Gpu, p: gpu.Pipeline, corners: gpu.Buffer, order: gpu.Buffer) -> or gpu.GpuError {
+  var canvas = gpu.canvas(g, w: 16, h: 16)?
+  var few = gpu.buffer(g, bytes: 24)?
+  gpu.fill(few, xs: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]) else |e| say(out, what: "too many", e)
+  gpu.fill_indices(few, xs: [1]) else |e| say(out, what: "floats as indices", e)
+  gpu.fill(few, xs: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+  var f = gpu.begin(g)?
+  gpu.use_pipeline(f, p) else |e| say(out, what: "no pass", e)
+  gpu.pass_into(f, t: canvas, r: 1.0, g: 1.0, b: 1.0)?
+  gpu.vertices(f, b: corners) else |e| say(out, what: "no pipeline", e)
+  gpu.use_pipeline(f, p)?
+  gpu.texture(f, slot: 0, t: canvas, crisp: false) else |e| say(out, what: "draws in what it reads", e)
+  gpu.draw(f, n: 3, instances: 1) else |e| say(out, what: "no uniforms and no texture", e)
+  gpu.vertex_uniforms(f, slot: 0, xs: [1.0, 1.0, 1.0, 1.0])?
+  gpu.pass(f, r: 0.0, g: 0.0, b: 0.0)?
+  gpu.use_pipeline(f, p)?
+  gpu.texture(f, slot: 0, t: canvas, crisp: false)?
+  gpu.texture(f, slot: 1, t: canvas, crisp: false) else |e| say(out, what: "no such texture", e)
+  gpu.draw(f, n: 3, instances: 1) else |e| say(out, what: "no vertices", e)
+  gpu.vertices(f, b: few)?
+  gpu.instances(f, b: few)?
+  gpu.draw(f, n: 3, instances: 1) else |e| say(out, what: "one vertex", e)
+  gpu.indices(f, b: order)?
+  gpu.draw_indexed(f, n: 3, instances: 1) else |e| say(out, what: "an index past the vertices", e)
+  gpu.vertices(f, b: corners)?
+  gpu.draw_indexed(f, n: 3, instances: 4) else |e| say(out, what: "four instances", e)
+  gpu.draw_indexed(f, n: 7, instances: 1) else |e| say(out, what: "seven indices", e)
+  gpu.draw_indexed(f, n: 6, instances: 3) else |e| say(out, what: "three", e)
+}
+
+fn say(out: Out, what: Text[max 64], e: gpu.GpuError) {
+  out.write(what)
+  out.write(": ")
+  out.write_line(describe(e))
+}

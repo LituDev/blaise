@@ -1,0 +1,77 @@
+use std.mmio
+
+const DATA: U32 = 0
+const INTERRUPTS: U32 = 4
+const FIFO: U32 = 8
+const LINE: U32 = 12
+const STATUS: U32 = 20
+const SCRATCH: U32 = 28
+
+const READY: U8 = 0x01
+const ROOM: U8 = 0x20
+const FIFO_SIZE: U32 = 16
+const TRIES: U32 = 100000
+
+type Port {
+  regs:     mmio.Region
+  received: Queue[U8, max 1024]
+  lost:     Count
+}
+
+state port: Port = Port { regs: mmio.Region { base: 0, len: 0 }, received: [], lost: 0 }
+
+fn open(base: Int in 0..=0xFFFFFFFEFFFFFFFF, divisor: Int in 1..=65535) -> or PortError {
+  let r = mmio.Region { base, len: 32 }
+  // The scratch register keeps what it is given; where there is no device,
+  // nothing does.
+  mmio.write32(r, at: SCRATCH, value: 0xA5)
+  if (mmio.read32(r, at: SCRATCH) & 0xFF) != 0xA5 { fail NoDevice }
+  mmio.write32(r, at: INTERRUPTS, value: 0)
+  mmio.write32(r, at: LINE, value: 0x80)
+  mmio.write32(r, at: DATA, value: divisor & 0xFF)
+  mmio.write32(r, at: INTERRUPTS, value: divisor >> 8)
+  mmio.write32(r, at: LINE, value: 0x03)
+  mmio.write32(r, at: FIFO, value: 0x07)
+  mmio.write32(r, at: INTERRUPTS, value: 0x01)
+  port.regs = r
+}
+
+fn send(data: View[U8]) -> or PortError {
+  let r = port.regs
+  if r.len < 32 { fail NotOpen }
+  for b in data {
+    if !has_room(r) { fail Timeout }
+    mmio.write32(r, at: DATA, value: b)
+  }
+}
+
+fn interrupt() -> Bool {
+  let r = port.regs
+  if r.len < 32 { return false }
+  var any = false
+  // At most what the device holds, so a broken one cannot keep us here.
+  for _i in 0..FIFO_SIZE {
+    if (mmio.read32(r, at: STATUS) & READY) == 0 { break }
+    any = true
+    let b: U8 = mmio.read32(r, at: DATA) & 0xFF
+    port.received.push(b) else { port.lost = port.lost + 1 }
+  }
+  return any
+}
+
+fn receive() -> U8? {
+  return port.received.pop()
+}
+
+fn lost() -> U64 {
+  return port.lost
+}
+
+fn has_room(r: mmio.Region) -> Bool
+  requires r.len >= 32
+{
+  for _i in 0..TRIES {
+    if (mmio.read32(r, at: STATUS) & ROOM) != 0 { return true }
+  }
+  return false
+}

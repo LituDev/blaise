@@ -1,0 +1,133 @@
+use std.bytes
+use std.encoding.base64
+
+const BEGIN: Text[max 11] = "-----BEGIN "
+const END: Text[max 9] = "-----END "
+const DASHES: Text[max 5] = "-----"
+
+type Line {
+  at:  Int in 0..=2147483647
+  len: Int in 0..=2147483647
+}
+
+fn decode(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> Block or PemError {
+  while at < xs.len {
+    let first = line(xs, at) else fail End
+    let start = at
+    let name = label(xs, l: first, mark: BEGIN) else continue
+    let from = out.len
+    return body(xs, name, at, out) else |e| {
+      if e == NoMemory { fail e }
+      out.truncate(min(from, out.len))
+      at = start
+      continue
+    }
+  }
+  fail End
+}
+
+fn encode(label: View[U8], bytes: View[U8], out: inout Bytes) -> or NoMemory {
+  out.append(BEGIN)?
+  out.append(label)?
+  out.append("-----\n")?
+  var text: Bytes = []
+  base64.encode(bytes, out: text) else fail NoMemory
+  var at: Int in 0..=2147483647 = 0
+  while at < text.len {
+    let end = min(at + 64, text.len)
+    out.append(text[at..end])?
+    out.push(10)?
+    at = end
+  }
+  out.append(END)?
+  out.append(label)?
+  out.append("-----\n")?
+}
+
+/// The line at `at`, without the blanks after it; `at` moves past its end.
+fn line(xs: View[U8], at: inout Int in 0..=2147483647) -> Line?
+  ensures result == none || result.at + result.len <= xs.len
+{
+  if at >= xs.len { return none }
+  let from = at
+  while at < xs.len && xs[at] != 10 { at = at + 1 }
+  var end = at
+  if at < xs.len { at = at + 1 }
+  while end > from && end <= xs.len && (xs[end - 1] == 32 || xs[end - 1] == 9 || xs[end - 1] == 13) { end = end - 1 }
+  return some(Line { at: from, len: end - from })
+}
+
+/// The name in a line of `mark`, the name and five dashes.
+fn label(xs: View[U8], l: Line, mark: View[U8]) -> Line?
+  requires l.at + l.len <= xs.len
+  ensures result == none || result.at + result.len <= xs.len
+{
+  let text = l.len
+  if text < mark.len + 5 { return none }
+  if !bytes.has_prefix(xs[l.at..l.at + l.len], part: mark) || !bytes.has_suffix(xs[l.at..l.at + l.len], part: DASHES) { return none }
+  return some(Line { at: l.at + mark.len, len: l.len - mark.len - 5 })
+}
+
+/// The block after its first line.
+fn body(xs: View[U8], name: Line, at: inout Int in 0..=2147483647, out: inout Bytes) -> Block or PemError
+  requires name.at + name.len <= xs.len
+  ensures result.label_at + result.label_len <= xs.len
+{
+  let heads = at
+  var start = at
+  var colons = false
+  var apart = false
+  // Lines with a colon, then an empty one.
+  while true {
+    var next = start
+    let l = line(xs, at: next) else fail Damaged
+    let named = bytes.index_byte(xs[l.at..l.at + l.len], b: 0x3A) != none
+    if !named {
+      if colons && l.len == 0 {
+        start = next
+        apart = true
+      }
+      break
+    }
+    colons = true
+    start = next
+  }
+  at = start
+  while true {
+    let from = at
+    let l = line(xs, at) else fail Damaged
+    if label(xs, l, mark: END) is some(other) {
+      if xs[other.at..other.at + other.len] != xs[name.at..name.at + name.len] { fail Damaged }
+      if start > from || from > xs.len || heads > start { fail Damaged }
+      if colons && !apart && from == start { fail Damaged }
+      unpacked(xs[start..from], out)?
+      return Block {
+        label_at: name.at, label_len: name.len, heads_at: heads, heads_len: start - heads, bytes_at: start, bytes_len: from - start
+      }
+    }
+  }
+}
+
+fn unpacked(xs: View[U8], out: inout Bytes) -> or PemError {
+  var plain: Bytes = []
+  for x in xs {
+    if x != 10 && x != 13 && x != 32 && x != 9 { plain.push(x) else fail NoMemory }
+  }
+  tidy(plain)
+  base64.decode(plain, out) else |e| fail match e {
+    Malformed -> Damaged
+    NoMemory  -> NoMemory
+  }
+}
+
+/// Clears the bits of the last digit that stand for nothing, which std.encoding.base64
+/// refuses and other programs leave set.
+fn tidy(xs: inout Bytes) {
+  let n = xs.len
+  if n < 4 || xs[n - 1] != 0x3D { return }
+  let two = xs[n - 2] == 0x3D
+  let at = if two { n - 3 } else { n - 2 }
+  let digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  let v = bytes.index_byte(digits, b: xs[at]) else return
+  xs[at] = digits[if two { v - v % 16 } else { v - v % 4 }]
+}

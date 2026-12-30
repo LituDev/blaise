@@ -1,0 +1,5 @@
+src/m.blz:2:24: P001 unexpected 'xs' (expected split(list, size: n), which cuts what the loop shares out)
+src/m.blz:5:29: P001 split takes what to cut, and the size of a part (expected split(list, size: n) or split(0..n, size: n))
+src/m.blz:8:29: P001 split takes what to cut, and the size of a part (expected split(list, size: n) or split(0..n, size: n))
+src/m.blz:13:14: P001 unexpected '{' (expected '|' and a name for what a part gave)
+src/m.blz:18:5: P005 unexpected 'then' after the end of the statement; put one statement per line (expected end of line)

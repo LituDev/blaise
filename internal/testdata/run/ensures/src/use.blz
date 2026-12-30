@@ -1,0 +1,20 @@
+use calc
+
+fn pick(xs: Array[U8, 51], n: Int in 0..=100) -> U8 {
+  let h = calc.honest(n)
+  return xs[h]
+}
+
+fn floor_at(xs: Array[U8, 51], n: Int in -50..=50, lo: Int in 0..=10) -> U8 {
+  let c = calc.clamp(n, lo: lo)
+  if calc.positive(c) {
+    return xs[c]
+  }
+  return xs[lo]
+}
+
+fn last(xs: Bytes[max 8]) -> U8? {
+  let n = calc.size(xs)
+  if n == 0 { return none }
+  return some(xs[n - 1])
+}

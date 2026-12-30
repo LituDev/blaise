@@ -1,0 +1,14 @@
+// Another module has a state of the same name, which is not this one.
+use small
+
+type High {
+  n: Int in 0..=100
+}
+
+state s: High = High { n: 0 }
+
+fn low(b: Bool) -> Int in 0..=5
+  writes s, small.s
+
+fn high(b: Bool) -> Int in 0..=100
+  writes s, small.s

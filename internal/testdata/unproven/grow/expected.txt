@@ -1,0 +1,20 @@
+src/m.api.blz:4:6: C002 Holder holds a growable list in a record field; a growable list can only be a local, a parameter or a result
+src/m.api.blz:9:6: C002 Nest holds a growable list in a record field; a growable list can only be a local, a parameter or a result
+src/m.api.blz:10:10: C002 a growable list cannot be an element; it can only be a local, a parameter or a result
+src/m.api.blz:11:10: C002 a growable list cannot be optional; an empty one costs nothing
+src/m.blz:2:10: C022 xs is not this function's to give away, and a growable list is never copied without being asked; take it as sink, or append it to a new list
+src/m.blz:6:25: C002 Bytes is not Bytes[max 8]: a growable list and a bounded one are stored differently, and a copy from one to the other is an append (expected append)
+src/m.blz:6:25: C022 xs is not this function's to give away, and a growable list is never copied without being asked; take it as sink, or append it to a new list
+src/m.blz:11:19: C010 a growable list starts empty: its elements need memory, which push and append ask for and may not get (expected [])
+src/m.blz:12:12: C002 a growable list has no cap
+src/m.blz:13:17: C002 copying a growable list can fail for want of memory; append it to a new list (expected other.append(xs) else ...)
+src/m.blz:14:3: C004 xs.push(1) can fail and must be handled (expected xs.push(1) else ...)
+src/m.blz:20:10: C022 xs was moved; a growable list has one owner
+src/m.blz:28:6: C001 Bytes[max 4] has no member reserve; it is for a growable list
+src/m.blz:29:3: V004 precondition of reserve not proven (expected 0 <= n <= 18446744073709551615)
+src/m.blz:30:3: C004 xs.reserve(8) can fail and must be handled (expected xs.reserve(8) else ...)
+src/m.blz:31:12: C002 the loop over xs changes it, and a growable list is not copied; count over 0..xs.len, or change it after
+src/m.blz:32:12: C002 the loop over xs changes it, and a growable list is not copied; count over 0..xs.len, or change it after
+src/m.blz:33:12: C002 the loop over xs changes it, and a growable list is not copied; count over 0..xs.len, or change it after
+src/m.blz:40:3: V010 xs.push(1) can fail, and its else branch leaves on the failure without looking at it or leaving a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)
+src/m.blz:40:19: V005 postcondition not proven at this return (expected result == 2147483647)

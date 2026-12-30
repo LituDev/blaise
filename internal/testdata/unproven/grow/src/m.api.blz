@@ -1,0 +1,29 @@
+// What a growable list may not do.
+
+/// A list in a record.
+type Holder {
+  items: List[U32]
+}
+
+/// A list of lists, and an optional one.
+type Nest {
+  rows:  List[Bytes, max 4]
+  maybe: Bytes?
+}
+
+error GrowError { NoMemory }
+
+state kept: Holder = Holder { items: [] }
+
+fn keep(xs: List[U32]) -> List[U32]
+
+fn fixed(xs: Bytes) -> Bytes[max 8]
+
+fn starts() -> Bytes or GrowError
+
+fn after(xs: sink Bytes) -> Int in 0..=2147483647
+
+fn room(xs: inout List[U8, max 4]) -> or GrowError
+  ensures xs.len == old(xs.len) + 1
+
+fn space(xs: inout Bytes, ys: inout List[U8, max 4], n: I32) -> U8 or GrowError

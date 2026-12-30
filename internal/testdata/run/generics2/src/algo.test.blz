@@ -1,0 +1,74 @@
+error Odd {
+  By(U8)
+}
+
+fn halve(x: U8) -> U8 or Odd {
+  if x % 2 == 1 { fail By(x) }
+  return x / 2
+}
+
+fn halve_all(xs: List[U8, max 4], less: U8) -> List[U8, max 4] or Odd {
+  return each_or(xs, to: fn(x) -> halve(min(x, less))?)?
+}
+
+test "a capacity is a parameter" {
+  var s: Pile[U8, max 2] = empty()
+  put(s, x: 1) else fail
+  put(s, x: 2) else fail
+  put(s, x: 3) else |e| {
+    expect e == Full
+    return
+  }
+  fail
+}
+
+test "a function written where it is passed" {
+  let xs: List[U32, max 4] = [1, 2, 3]
+  let bound: U32 = 2
+  expect count_if(xs, keep: fn(x) -> x >= bound) == 2
+  let first: Text[max 8] = "one"
+  let ns = map_to(xs, to: fn(x) -> x > 1)
+  expect ns == [false, true, true]
+  let texts: List[Item, max 4] = map_to(xs, to: fn(x) {
+    if x > bound { return Item { name: "big", n: x } }
+    return Item { name: first, n: bound }
+  })
+  expect texts.len == 3
+  if texts.len == 3 { expect texts[2].name == "big" && texts[0].name == "one" }
+}
+
+test "constraints" {
+  let xs: Array[I64, 4] = [4, 9, -2, 9]
+  expect index_of(xs, x: 9) == some(1)
+  expect largest(xs) == some(9)
+  let ws: List[Text[max 4], max 3] = ["b", "c", "a"]
+  expect largest(ws) == some("c")
+  expect index_of(ws, x: "z") == none
+  let f: F64 = 1.5
+  expect dot(f, b: 2.0, c: 1.0) == 4.0
+  let table_of: Array[U8, 3] = [5, 5, 5]
+  let key = Item { name: "k", n: 3 }
+  expect slot(key, among: table_of) == 5
+  expect slot(ws, among: table_of) == 5
+  let a: Text[max 4] = "ab"
+  let b: Text[max 9] = "ab"
+  expect hash_of(a) == hash_of(b) && hash_of(a) != hash_of("ba")
+}
+
+test "a generic function passed, and one through another" {
+  let x: U8 = 3
+  expect twice(x, f: same) == 3
+  let big: U8 = 200
+  expect twice(x, f: fn(v) -> max(v, big)) == 200
+  expect twice(x, f: fn(v) -> twice(v, f: fn(w) -> max(w, max(big, 201)))) == 201
+}
+
+test "a function that can fail" {
+  let ys = halve_all([2, 4, 200], less: 100) else fail
+  expect ys == [1, 2, 50]
+  let _ = halve_all([2, 3], less: 100) else |e| {
+    expect e == By(3)
+    return
+  }
+  fail
+}

@@ -1,0 +1,119 @@
+// What a parallel for goes over is worked out in the function: one of the bounds may
+// leave it, or the loop around, and then no part runs.
+
+error Bad { Odd }
+
+fn gives(o: U32?) -> U32? {
+  let zs = three()
+  parallel for p in split(zs, size: max(o else return none, 1)) {
+    let _ = p.zs.len
+  }
+  return some(5)
+}
+
+fn number(o: U32?) -> U32 {
+  parallel for p in split(0..(o else return 7), size: 2) {
+    let _ = p.at
+  }
+  return 5
+}
+
+fn fails(n: U32) -> U32 or Bad {
+  let zs = three()
+  var sum: U32 = 0
+  parallel for p in split(zs[small(n)?..], size: 1) { p.zs[0] } in order |z| {
+    sum = max(sum, z)
+  }
+  return sum
+}
+
+fn around() -> U32 {
+  let zs = three()
+  var went: U32 = 0
+  for i in 0..6 {
+    parallel for p in split(zs, size: max(only(i, from: 0) else continue, 1)) { p.zs.len } in order |n| {
+      if n == 9 { went = 90 }
+    }
+    parallel for p in split(zs, size: max(only(i, from: 2) else break, 1)) { p.zs.len } in order |n| {
+      if n == 9 { went = 90 }
+    }
+    went = min(went + 1, 90)
+  }
+  return went
+}
+
+fn waits(asks: Chan[U32, max 2], answers: Chan[U32, max 2]) {
+  heard(asks, answers) else |e| {
+    if e == Closed { return }
+    answers.close()
+  }
+}
+
+fn heard(asks: Chan[U32, max 2], answers: Chan[U32, max 2]) -> or ChanError {
+  while true {
+    let n = asks.recv(within: 5000)?
+    var sum: U32 = n
+    let zs = three()
+    parallel for p in split(zs, size: max(only(n, from: 1) else break, 1)) { p.zs.len } in order |k| {
+      sum = min(sum + k, 90)
+    }
+    answers.send(sum, within: 5000)?
+  }
+  answers.send(99, within: 5000)?
+}
+
+fn three() -> List[U32, max 4]
+  ensures result.len == 3
+{
+  return [4, 5, 6]
+}
+
+fn small(n: U32) -> Int in 0..=2 or Bad {
+  if n > 2 { fail Odd }
+  return n
+}
+
+/// 1, but for from.
+fn only(n: U32, from: Int in 0..=2) -> U32? {
+  return if n == from { none } else { some(1) }
+}
+
+test "a bound leaves the function" {
+  expect gives(none) == none
+  expect gives(some(2)) == some(5)
+  expect number(none) == 7
+  expect number(some(4)) == 5
+  let n = fails(1) else fail
+  expect n == 6
+  var odd = false
+  let _late = fails(3) else |e| {
+    odd = e == Odd
+    0
+  }
+  expect odd
+}
+
+test "a bound leaves the loop around" {
+  expect around() == 1
+}
+
+test "in a task that waits" {
+  let asks: Chan[U32, max 2] = chan() else fail
+  let answers: Chan[U32, max 2] = chan() else fail
+  let w = go light waits(asks, answers) else fail
+  asks.send(4, within: 5000) else fail
+  let a = answers.recv(within: 5000) else fail
+  expect a == 7
+  asks.send(1, within: 5000) else fail
+  let b = answers.recv(within: 5000) else fail
+  expect b == 99
+  w.join(within: 5000) else fail
+}
+
+test "in a test" {
+  let zs = three()
+  let one = only(4, from: 1)
+  parallel for p in split(zs, size: max(one else { fail }, 1)) { p.zs.len } in order |n| {
+    expect n == 1
+  }
+}

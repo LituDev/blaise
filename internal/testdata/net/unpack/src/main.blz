@@ -1,0 +1,69 @@
+// Reads in.bin, records of four bytes of length and a gzip file each, and
+// writes to out.bin what each holds, after its length + 1, or 0 for one that
+// is damaged; after a whole one, the same packed again, its length first.
+// TestStdInflate compares it with what Go's library says.
+
+use std.compress.gzip
+use std.os
+
+error Stop { File(os.OsError), Memory, Short }
+
+fn slurp(fs: Fs, out: inout Bytes) -> or Stop {
+  var f = os.open(fs, path: "in.bin") else |e| fail File(e)
+  var piece: Bytes[max 65536] = []
+  while true {
+    let _ = os.read(f, into: piece) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    if piece.len == 0 { return }
+    out.append(piece) else fail Memory
+  }
+}
+
+fn number(x: U32, out: inout Bytes) -> or Stop {
+  var b: Array[U8, 4] = filled(0)
+  write_le(b, at: 0, value: x)
+  out.append(b) else fail Memory
+}
+
+fn unpack(fs: Fs) -> or Stop {
+  var all: Bytes = []
+  slurp(fs, out: all)?
+  var g = os.create(fs, path: "out.bin") else |e| fail File(e)
+  var got: Bytes = []
+  var small: Bytes = []
+  var out: Bytes = []
+  var at: Int in 0..=2147483647 = 0
+  while at + 4 <= all.len {
+    let n: U32 = read_le(all, at)
+    at = at + 4
+    if at + n > all.len { fail Short }
+    got.truncate(0)
+    var good = true
+    gzip.decompress(all[at..at + n], most: 100000, out: got) else |e| {
+      if e == NoMemory { fail Memory }
+      good = false
+    }
+    at = at + n
+    if good {
+      number(narrow(got.len + 1) else fail Memory, out)?
+      out.append(got) else fail Memory
+      small.truncate(0)
+      gzip.compress(got, out: small) else fail Memory
+      number(narrow(small.len) else fail Memory, out)?
+      out.append(small) else fail Memory
+    } else {
+      number(0, out)?
+    }
+  }
+  os.write(g, bytes: out) else |e| fail File(e)
+}
+
+fn main(sys: System) -> Exit {
+  unpack(sys.fs) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}

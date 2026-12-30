@@ -1,0 +1,47 @@
+// INI files, read as inih (benhoyt/inih) reads them with its default
+// options: [sections], name = value or name: value, comments after ; and #,
+// and indented lines that go on with the value before. Where the original
+// copies each line and calls a handler, this returns one entry at a time,
+// as places in the text, so no line or name is too long.
+
+/// A run of bytes of the text.
+type Span {
+  at:  Int in 0..=2147483647
+  len: Int in 0..=2147483647
+}
+
+/// A name and its value, or one more line of the value of the name before.
+type Entry {
+  section: Span
+  name:    Span
+  value:   Span
+}
+
+/// How far a text has been read. `bad` is the first line that made no sense,
+/// counted from 1, or 0: such lines are passed over.
+type Reader {
+  at:      Int in 0..=2147483647
+  line:    Int in 0..=2147483647
+  bad:     Int in 0..=2147483647
+  section: Span
+  name:    Span
+}
+
+fn start() -> Reader
+
+/// The next entry of `text`, or none at its end.
+fn next(text: Bytes, r: inout Reader) -> Entry?
+
+example "a section, a value and a comment" {
+  // [a] newline b = 1 ; c
+  let bytes: Bytes[max 13] = [0x5B, 0x61, 0x5D, 0x0A, 0x62, 0x20, 0x3D, 0x20, 0x31, 0x20, 0x3B, 0x20, 0x63]
+  var text: Bytes = []
+  text.append(bytes) else fail
+  var r = start()
+  let e = next(text, r) else fail
+  expect e.section == (Span { at: 1, len: 1 })
+  expect e.name == (Span { at: 4, len: 1 })
+  expect e.value == (Span { at: 8, len: 1 })
+  expect next(text, r) == none
+  expect r.bad == 0
+}

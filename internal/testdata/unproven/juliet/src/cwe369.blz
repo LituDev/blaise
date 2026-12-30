@@ -1,0 +1,69 @@
+use input
+
+// Juliet: CWE369_Divide_by_Zero__int_fgets_divide_01.c
+fn cwe369_int_fgets_divide_01_bad(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  // FLAW: data may be zero
+  return 100 / data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_fgets_modulo_01.c
+fn cwe369_int_fgets_modulo_01_bad(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  // FLAW: data may be zero
+  return 100 % data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_fscanf_divide_01.c
+fn cwe369_int_fscanf_divide_01_bad(data: I32) -> I32 {
+  // FLAW: data may be zero
+  return 100 / data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_fscanf_modulo_01.c
+fn cwe369_int_fscanf_modulo_01_bad(data: I32) -> I32 {
+  // FLAW: data may be zero
+  return 100 % data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_rand_divide_01.c
+fn cwe369_int_rand_divide_01_bad(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  // FLAW: data may be zero
+  return 100 / data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_rand_modulo_01.c
+fn cwe369_int_rand_modulo_01_bad(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  // FLAW: data may be zero
+  return 100 % data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_connect_socket_divide_01.c
+fn cwe369_int_connect_socket_divide_01_bad(packet: Bytes[max 14]) -> I32 {
+  let data = input.atoi_bytes(packet)
+  // FLAW: data may be zero
+  return 100 / data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_connect_socket_modulo_01.c
+fn cwe369_int_connect_socket_modulo_01_bad(packet: Bytes[max 14]) -> I32 {
+  let data = input.atoi_bytes(packet)
+  // FLAW: data may be zero
+  return 100 % data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_zero_divide_01.c
+fn cwe369_int_zero_divide_01_bad() -> I32 {
+  let data: I32 = 0
+  // FLAW: data may be zero
+  return 100 / data
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_zero_modulo_01.c
+fn cwe369_int_zero_modulo_01_bad() -> I32 {
+  let data: I32 = 0
+  // FLAW: data may be zero
+  return 100 % data
+}

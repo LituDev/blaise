@@ -1,0 +1,5 @@
+use worker
+
+fn crashed(e: worker.WorkError) -> Bool {
+  return e == Crashed
+}

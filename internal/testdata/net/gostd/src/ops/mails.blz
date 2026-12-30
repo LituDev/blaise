@@ -1,0 +1,126 @@
+use std.bytes
+use std.encoding.xml
+use std.mime
+use std.mime.multipart
+use std.mime.quotedprintable
+use std.net.http.cookie
+use std.net.mail
+use std.time
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "xml" {
+    tokens(a, out) else fail Refused
+  } else if op == "xmlescape" {
+    xml.escape(a, out) else fail Refused
+  } else if op == "media" {
+    media(a, b, out) else fail Refused
+  } else if op == "mediaparam" {
+    mime.write_param(out, name: a, value: b) else fail Refused
+  } else if op == "extension" {
+    out.append(mime.type_by_extension(a)) else fail Refused
+  } else if op == "sniff" {
+    out.append(mime.detect(a)) else fail Refused
+  } else if op == "words" {
+    mime.decode_words(a, out) else fail Refused
+  } else if op == "encodewords" {
+    mime.encode_words(a, out) else fail Refused
+  } else if op == "qp" {
+    quotedprintable.encode(a, binary: b.len > 0, out) else fail Refused
+  } else if op == "unqp" {
+    quotedprintable.decode(a, out) else fail Refused
+  } else {
+    more(op, a, b, out)?
+  }
+}
+
+fn more(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "multiparts" {
+    parts(a, b, out) else fail Refused
+  } else if op == "form" {
+    multipart.write_field(out, boundary: "xYz", name: a, value: b) else fail Refused
+    multipart.write_file(out, boundary: "xYz", name: a, file: a, kind: "a/b", body: b) else fail Refused
+    multipart.finish(out, boundary: "xYz") else fail Refused
+  } else if op == "cookies" {
+    var at: Int in 0..=2147483647 = 0
+    while cookie.next(a, at) is some(c) {
+      put(a, s: c.name, out)?
+      put(a, s: c.value, out)?
+    }
+  } else if op == "setcookie" {
+    set_cookie(a, out)?
+  } else if op == "addresses" {
+    addresses(a, out) else fail Refused
+  } else if op == "address" {
+    mail.write(out, name: a, address: b) else fail Refused
+  } else if op == "maildate" {
+    let ms = time.parse_http(a) else fail Refused
+    out.append(describe(ms)) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn put(xs: View[U8], s: bytes.Span, out: inout Bytes) -> or Bad {
+  if s.at + s.len <= xs.len { out.append(xs[s.at..s.at + s.len]) else fail Refused }
+  out.push(124) else fail Refused
+}
+
+fn tokens(a: View[U8], out: inout Bytes) -> or xml.XmlError {
+  var r = xml.new()
+  var attributes: List[xml.Attribute, max 64] = []
+  var text: Bytes = []
+  while true {
+    let t = xml.next(r, xs: a, attributes, text)?
+    if t.kind == Done { return }
+    out.append(describe(t.kind)) else fail NoMemory
+    put(a, s: t.name, out) else fail NoMemory
+    out.append(text) else fail NoMemory
+    out.push(124) else fail NoMemory
+    for x in attributes {
+      put(a, s: x.name, out) else fail NoMemory
+      if x.value.at + x.value.len <= a.len { xml.unescape(a[x.value.at..x.value.at + x.value.len], out)? }
+      out.push(124) else fail NoMemory
+    }
+  }
+}
+
+fn media(a: View[U8], b: View[U8], out: inout Bytes) -> or mime.MimeError {
+  let m = mime.parse(a)?
+  put(a, s: m.kind, out) else fail NoMemory
+  let there = mime.param(a, m, name: b, out)?
+  if !there { out.push(33) else fail NoMemory }
+}
+
+fn parts(a: View[U8], b: View[U8], out: inout Bytes) -> or multipart.MultipartError {
+  var r = multipart.new(b)?
+  var p = multipart.blank()
+  while true {
+    let more = multipart.next(r, xs: a, p)?
+    if !more { return }
+    let name = multipart.field(a, p, name: "name", out)?
+    if !name { out.push(33) else fail NoMemory }
+    out.push(124) else fail NoMemory
+    if multipart.header(a, p, name: "content-type") is some(s) { put(a, s, out) else fail NoMemory }
+    put(a, s: p.body, out) else fail NoMemory
+  }
+}
+
+fn set_cookie(a: View[U8], out: inout Bytes) -> or Bad {
+  var rules = cookie.no_rules()
+  let c = cookie.parse(a, rules) else fail Refused
+  cookie.write(out, name: a[c.name.at..c.name.at + c.name.len], value: a[c.value.at..c.value.at + c.value.len], rules) else fail Refused
+}
+
+fn addresses(a: View[U8], out: inout Bytes) -> or mail.MailError {
+  var at: Int in 0..=2147483647 = 0
+  var name: Bytes = []
+  var address: Bytes = []
+  while true {
+    let more = mail.next(a, at, name, address)?
+    if !more { return }
+    out.append(name) else fail NoMemory
+    out.push(124) else fail NoMemory
+    out.append(address) else fail NoMemory
+    out.push(124) else fail NoMemory
+  }
+}

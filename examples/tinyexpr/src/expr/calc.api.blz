@@ -1,0 +1,89 @@
+// Arithmetic read from text and evaluated many times, as TinyExpr
+// (codeplea/tinyexpr) does it: the same grammar, functions and results.
+// Functions of the caller's own are not supported.
+
+/// What an instruction does to its operands.
+enum Op {
+  Add
+  Sub
+  Mul
+  Div
+  Mod
+  Pow
+  Comma
+  Less
+  LessEq
+  More
+  MoreEq
+  Equal
+  NotEqual
+  And
+  Or
+  Not
+  NotNot
+  Neg
+  NegNot
+  NegNotNot
+  Abs
+  Acos
+  Asin
+  Atan
+  Atan2
+  Ceil
+  Cos
+  Cosh
+  Exp
+  Fac
+  Floor
+  Ln
+  Log10
+  Ncr
+  Npr
+  Sin
+  Sinh
+  Sqrt
+  Tan
+  Tanh
+}
+
+/// to = a op b, each the number of a register.
+type Inst {
+  op: Op
+  a:  Int in 0..=1023
+  b:  Int in 0..=1023
+  to: Int in 0..=1023
+}
+
+/// A compiled expression. It works on registers its caller keeps: the first
+/// are the variables, in the order they were named.
+type Program {
+  code:   List[Inst, max 1024]
+  used:   Int in 0..=1024
+  answer: Int in 0..=1023
+}
+
+/// Syntax gives how far the text was read when it stopped making sense.
+error ExprError {
+  Syntax(Int in 0..=65535)
+  TooLong
+}
+
+/// Compiles `text`, in which `names` may stand for variables, and writes its
+/// constants to `regs`.
+fn compile(text: Bytes[max 65535], names: List[Text[max 16], max 16], p: set Program, regs: inout Array[F64, 1024]) -> or ExprError
+
+/// The expression's value for the variables as they stand in `regs`.
+fn eval(p: Program, regs: inout Array[F64, 1024]) -> F64
+
+/// The value of one operation.
+fn apply(op: Op, a: F64, b: F64) -> F64
+
+example "a variable changes between evaluations" {
+  var regs: Array[F64, 1024] = filled(0.0)
+  var p: Program
+  compile([40, 97, 43, 53, 41, 42, 50], names: ["a"], p, regs) else fail
+  regs[0] = 1.0
+  expect eval(p, regs) == 12.0
+  regs[0] = 2.5
+  expect eval(p, regs) == 15.0
+}

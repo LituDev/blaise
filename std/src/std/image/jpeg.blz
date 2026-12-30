@@ -1,0 +1,307 @@
+use std.image
+use std.image.color
+use std.internal.jpegbits
+use std.internal.jpegscan
+use std.internal.jpegwrite
+
+/// What the segments say that is not for the scans.
+type About {
+  /// JFIF files have brightness and two colours.
+  jfif: Bool
+  /// What an Adobe segment says of the colours: 0 for none but those stored.
+  adobe: U8?
+  /// Whether the head, and a scan, have come.
+  head: Bool
+  scan: Bool
+}
+
+/// How the numbers of the parts make a colour.
+enum Way { Grey, Bright, Plain, Inks, BrightInks }
+
+fn size(xs: View[U8]) -> image.Size or JpegError {
+  if xs.len < 2 || xs[0] != 255 || xs[1] != 0xD8 { fail Malformed }
+  var at: Int in 0..=2147483647 = 2
+  while true {
+    let kind = marker(xs, at)?
+    if kind == 0xD9 { fail Malformed }
+    if is_restart(kind) { continue }
+    let end = segment(xs, at)?
+    if kind == 0xC0 || kind == 0xC1 || kind == 0xC2 {
+      if at + 7 > end { fail Malformed }
+      return dimensions(xs[at + 3..at + 7])
+    }
+    at = end
+  }
+}
+
+fn decode(xs: View[U8], most: Int in 0..=33554431, out: inout Bytes) -> image.Size or JpegError {
+  if xs.len < 2 || xs[0] != 255 || xs[1] != 0xD8 { fail Malformed }
+  var p = none_yet()
+  var a = About { jfif: false, adobe: none, head: false, scan: false }
+  var coefs: List[I16] = []
+  var planes: Bytes = []
+  var at: Int in 0..=2147483647 = 2
+  while true {
+    let kind = marker(xs, at)?
+    if kind == 0xD9 { break }
+    if is_restart(kind) { continue }
+    let end = segment(xs, at)?
+    let from = at + 2
+    at = end
+    if from > end { fail Malformed }
+    if kind == 0xC0 || kind == 0xC1 || kind == 0xC2 {
+      if a.head { fail Malformed }
+      head(xs[from..end], progressive: kind == 0xC2, most, p)?
+      a.head = true
+      room(p, coefs, planes)?
+    } else if kind == 0xDA {
+      if !a.head { fail Malformed }
+      scan(xs[from..end], p)?
+      at = jpegscan.read(xs, at: end, p, coefs, planes) else fail Malformed
+      a.scan = true
+    } else {
+      other(xs[from..end], kind, p, a)?
+    }
+  }
+  if !a.scan { fail Malformed }
+  if p.progressive { jpegscan.finish(p, coefs, planes) else fail Malformed }
+  return colours(p, a, planes, out)?
+}
+
+fn encode(pixels: View[U8], size: image.Size, quality: Int in 1..=100, out: inout Bytes) -> or JpegError {
+  if pixels.len != size.width * size.height * 4 { fail Malformed }
+  jpegwrite.write(pixels, width: size.width, height: size.height, quality, out) else fail NoMemory
+}
+
+fn none_yet() -> jpegscan.Picture {
+  let part = jpegscan.Part { id: 0, h: 1, v: 1, quant: 0, across: 0, down: 0, first: 0 }
+  let scan = jpegscan.Scan { count: 1, parts: filled(0), dc: filled(0), ac: filled(0), low: 0, high: 63, before: 0, bit: 0 }
+  return jpegscan.Picture {
+    width: 1, height: 1, count: 1, parts: filled(part), max_h: 1, max_v: 1, progressive: false, restart: 0,
+    quants: filled(0), dc: filled(jpegbits.no_codes()), ac: filled(jpegbits.no_codes()), scan,
+  }
+}
+
+fn is_restart(kind: U8) -> Bool {
+  return kind >= 0xD0 && kind <= 0xD7
+}
+
+/// The next marker. What is between the segments does not count.
+fn marker(xs: View[U8], at: inout Int in 0..=2147483647) -> U8 or JpegError {
+  while at + 1 < xs.len {
+    if xs[at] == 255 && xs[at + 1] != 0 && xs[at + 1] != 255 {
+      let kind = xs[at + 1]
+      at = at + 2
+      return kind
+    }
+    at = at + 1
+  }
+  fail Malformed
+}
+
+/// Where the segment ends whose length is at `at`.
+fn segment(xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=2147483647 or JpegError
+  ensures result <= xs.len
+{
+  if at + 2 > xs.len { fail Malformed }
+  let len: U16 = read_be(xs, at: at)
+  if len < 2 || at + len > xs.len { fail Malformed }
+  return at + len
+}
+
+fn dimensions(xs: View[U8]) -> image.Size or JpegError
+  requires xs.len == 4
+{
+  let height: U16 = read_be(xs, at: 0)
+  let width: U16 = read_be(xs, at: 2)
+  if width == 0 || height == 0 { fail Malformed }
+  return image.Size { width, height }
+}
+
+/// The size, and what parts there are.
+fn head(xs: View[U8], progressive: Bool, most: Int in 0..=33554431, p: inout jpegscan.Picture) -> or JpegError {
+  if xs.len < 6 { fail Malformed }
+  if xs[0] != 8 { fail Unsupported }
+  let s = dimensions(xs[1..5])?
+  let n = xs[5]
+  if n != 1 && n != 3 && n != 4 { fail Unsupported }
+  if xs.len != 6 + n * 3 { fail Malformed }
+  if s.width * s.height > most { fail TooLong }
+  p.width = s.width
+  p.height = s.height
+  p.count = n
+  p.progressive = progressive
+  for i in 0..n {
+    let h = xs[7 + i * 3] >> 4
+    let v = xs[7 + i * 3] & 15
+    let quant = xs[8 + i * 3]
+    if h < 1 || h > 4 || v < 1 || v > 4 || quant > 3 { fail Malformed }
+    if h == 3 || v == 3 { fail Unsupported }
+    for k in 0..i {
+      if p.parts[k].id == xs[6 + i * 3] { fail Malformed }
+    }
+    // A single part has one block in a unit, whatever it says.
+    let share_h: Int in 1..=4 = if n == 1 { 1 } else { h }
+    let share_v: Int in 1..=4 = if n == 1 { 1 } else { v }
+    p.parts[i] = jpegscan.Part { id: xs[6 + i * 3], h: share_h, v: share_v, quant, across: 0, down: 0, first: 0 }
+    p.max_h = max(p.max_h, share_h)
+    p.max_v = max(p.max_v, share_v)
+  }
+}
+
+/// Makes room for the blocks of all parts.
+fn room(p: inout jpegscan.Picture, coefs: inout List[I16], planes: inout Bytes) -> or JpegError {
+  let across = (p.width + p.max_h * 8 - 1) / (p.max_h * 8)
+  let down = (p.height + p.max_v * 8 - 1) / (p.max_v * 8)
+  var all: Int in 0..=33554431 = 0
+  for i in 0..p.count {
+    p.parts[i].across = clamp(across * p.parts[i].h, lo: 0, hi: 65536)
+    p.parts[i].down = clamp(down * p.parts[i].v, lo: 0, hi: 65536)
+    p.parts[i].first = all
+    let next = all + p.parts[i].across * p.parts[i].down
+    if next > 33554431 { fail TooLong }
+    all = next
+  }
+  let none_of: Array[U8, 64] = filled(0)
+  let zeros: Array[I16, 64] = filled(0)
+  planes.reserve(all * 64) else fail NoMemory
+  if p.progressive { coefs.reserve(all * 64) else fail NoMemory }
+  for _i in 0..all {
+    planes.append(none_of) else fail NoMemory
+    if p.progressive { coefs.append(zeros) else fail NoMemory }
+  }
+}
+
+/// What a scan has.
+fn scan(xs: View[U8], p: inout jpegscan.Picture) -> or JpegError {
+  if xs.len < 1 { fail Malformed }
+  let n = xs[0]
+  if n < 1 || n > p.count || xs.len != 4 + n * 2 { fail Malformed }
+  p.scan.count = n
+  var blocks: Int in 0..=64 = 0
+  for i in 0..n {
+    let at = part_of(p, id: xs[1 + i * 2])?
+    for k in 0..i {
+      if p.scan.parts[k] == at { fail Malformed }
+    }
+    let codes = xs[2 + i * 2]
+    if codes >> 4 > 3 || (codes & 15) > 3 { fail Malformed }
+    p.scan.parts[i] = at
+    p.scan.dc[i] = codes >> 4
+    p.scan.ac[i] = codes & 15
+    blocks = min(blocks + p.parts[at].h * p.parts[at].v, 64)
+  }
+  if p.count > 1 && blocks > 10 { fail Malformed }
+  if !p.progressive { return }
+  let low = xs[1 + n * 2]
+  let high = xs[2 + n * 2]
+  let before = xs[3 + n * 2] >> 4
+  let bit = xs[3 + n * 2] & 15
+  if low > high || high > 63 || (low == 0 && high != 0) || (low != 0 && n != 1) || bit > 13 { fail Malformed }
+  if before != 0 && before != bit + 1 { fail Malformed }
+  p.scan.low = low
+  p.scan.high = high
+  p.scan.before = before
+  p.scan.bit = bit
+}
+
+fn part_of(p: jpegscan.Picture, id: U8) -> Int in 0..=3 or JpegError {
+  for i in 0..p.count {
+    if p.parts[i].id == id { return i }
+  }
+  fail Malformed
+}
+
+/// A segment that is neither the head nor a scan.
+fn other(xs: View[U8], kind: U8, p: inout jpegscan.Picture, a: inout About) -> or JpegError {
+  if kind == 0xC4 {
+    codes_of(xs, p)?
+  } else if kind == 0xDB {
+    quants_of(xs, p)?
+  } else if kind == 0xDD {
+    if xs.len != 2 { fail Malformed }
+    let units: U16 = read_be(xs, at: 0)
+    p.restart = units
+  } else if kind == 0xE0 {
+    if xs.len >= 5 { a.jfif = xs[0..5] == "JFIF\u{0}" }
+  } else if kind == 0xEE {
+    if xs.len >= 12 && xs[0..5] == "Adobe" { a.adobe = some(xs[11]) }
+  } else if kind < 0xE0 && kind >= 0xC0 {
+    fail Unsupported
+  } else if kind < 0xC0 || (kind > 0xEF && kind != 0xFE) {
+    fail Malformed
+  }
+}
+
+fn codes_of(xs: View[U8], p: inout jpegscan.Picture) -> or JpegError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    if at + 17 > xs.len { fail Malformed }
+    let i = xs[at] & 15
+    let kind = xs[at] >> 4
+    if i > 3 || kind > 1 { fail Malformed }
+    var n: Int in 0..=4080 = 0
+    for k in 0..16 { n = min(n + xs[at + 1 + k], 4080) }
+    if n > 256 || at + 17 + n > xs.len { fail Malformed }
+    let c = jpegbits.build(xs[at + 1..at + 17], symbols: xs[at + 17..at + 17 + n]) else fail Malformed
+    if kind == 0 { p.dc[i] = c } else { p.ac[i] = c }
+    at = at + 17 + n
+  }
+}
+
+fn quants_of(xs: View[U8], p: inout jpegscan.Picture) -> or JpegError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let i = xs[at] & 15
+    let wide = xs[at] >> 4
+    if i > 3 || wide > 1 { fail Malformed }
+    let size = 64 + wide * 64
+    if at + 1 + size > xs.len { fail Malformed }
+    for k in 0..64 {
+      p.quants[i * 64 + k] = if wide == 0 { xs[at + 1 + k] } else { xs[at + 1 + k * 2] * 256 + xs[min(at + 2 + k * 2, xs.len - 1)] }
+    }
+    at = at + 1 + size
+  }
+}
+
+fn colours(p: jpegscan.Picture, a: About, planes: View[U8], out: inout Bytes) -> image.Size or JpegError {
+  var way: Way = Bright
+  if p.count == 1 {
+    way = Grey
+  } else if p.count == 4 {
+    let told = a.adobe else fail Unsupported
+    way = if told == 0 { Inks } else { BrightInks }
+  } else if !a.jfif && (a.adobe == some(0) || (p.parts[0].id == 82 && p.parts[1].id == 71 && p.parts[2].id == 66)) {
+    way = Plain
+  }
+  out.reserve(p.width * p.height * 4) else fail NoMemory
+  for y in 0..p.height {
+    for x in 0..p.width {
+      let c = pixel(p, way, planes, x, y)
+      let four: Array[U8, 4] = [c.r, c.g, c.b, 255]
+      out.append(four) else fail NoMemory
+    }
+  }
+  return image.Size { width: p.width, height: p.height }
+}
+
+fn pixel(p: jpegscan.Picture, way: Way, planes: View[U8], x: Int in 0..=65534, y: Int in 0..=65534) -> color.Rgb {
+  let one = sample(p, i: 0, planes, x, y)
+  if way == Grey { return color.Rgb { r: one, g: one, b: one } }
+  let two = sample(p, i: 1, planes, x, y)
+  let three = sample(p, i: 2, planes, x, y)
+  if way == Plain { return color.Rgb { r: one, g: two, b: three } }
+  let rgb = color.from_ycc(color.Ycc { y: one, cb: two, cr: three })
+  if way == Bright { return rgb }
+  // Adobe's inks are the other way round: 255 is none.
+  let black = 255 - sample(p, i: 3, planes, x, y)
+  if way == Inks { return color.from_cmyk(255 - one, m: 255 - two, y: 255 - three, k: black) }
+  return color.from_cmyk(rgb.r, m: rgb.g, y: rgb.b, k: black)
+}
+
+/// The sample of a part at a pixel.
+fn sample(p: jpegscan.Picture, i: Int in 0..=3, planes: View[U8], x: Int in 0..=65534, y: Int in 0..=65534) -> U8 {
+  let part = p.parts[i]
+  let at = part.first * 64 + y * part.v / p.max_v * part.across * 8 + x * part.h / p.max_h
+  return if at < planes.len { planes[at] } else { 0 }
+}

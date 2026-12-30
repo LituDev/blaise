@@ -1,0 +1,6 @@
+name = "groups"
+kind = "lib"
+stack_max = 262144
+task_max = 8
+light_max = 8
+chan_max = 32

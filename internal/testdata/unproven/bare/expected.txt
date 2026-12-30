@@ -1,0 +1,7 @@
+src/dev.blz:3:12: C015 a project with os = "none" has no floats: a kernel does not keep the registers of floats
+src/dev.blz:7:12: C015 a project with os = "none" has no Clock: it comes from the operating system
+src/dev.blz:11:4: C015 a project with os = "none" has no recursion: its depth is counted for each thread
+src/dev.blz:17:10: V004 precondition of read32 not proven (expected at % 4 == 0 && at + 4 <= r.len)
+src/dev.blz:21:10: V004 precondition of read32 not proven (expected at % 4 == 0 && at + 4 <= r.len)
+src/dev.blz:29:14: C023 this part of xs is a copy, of up to 32768 elements as far as is known here (expected to pass it, unnamed, to a function that takes a View, which copies nothing, or a test on the length before it)
+src/dev.blz:30:13: C015 a project with os = "none" has no <invalid>: it comes from the operating system

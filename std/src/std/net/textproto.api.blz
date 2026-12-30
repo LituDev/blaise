@@ -1,0 +1,37 @@
+// What HTTP, mail and news have in common: header lines, answers that start with
+// three digits, and texts that end with a dot alone on a line.
+
+use std.bytes
+
+/// Partial: more bytes have to come first.
+error TextError { Partial, Malformed, NoMemory }
+
+/// Reads the header line at `at` and goes past it: where its name is, and its
+/// value in place of what `value` held. One that goes on in the next lines is
+/// made one. False at the empty line that ends them, which is passed too.
+fn next_header(xs: View[U8], at: inout Int in 0..=2147483647, name: inout bytes.Span, value: inout Bytes) -> Bool or TextError
+
+/// Adds the usual form of a header's name: "Content-Type" for "content-type".
+/// What is no name is added as it is.
+fn canonical(name: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Reads an answer such as "250 OK" at `at` and goes past it. One of several
+/// lines, "250-a" and "250 b", is given as one text with "\n" between.
+fn read_response(xs: View[U8], at: inout Int in 0..=2147483647, text: inout Bytes) -> Int in 100..=999 or TextError
+
+/// Adds a text and the dot that ends it, with "\r\n" for line ends, and another
+/// dot before each line that starts with one.
+fn write_dot(out: inout Bytes, xs: View[U8]) -> or NoMemory
+
+/// Reads such a text at `at`, with "\n" for line ends, and goes past its end.
+fn read_dot(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> or TextError
+
+example "there and back" {
+  var out: Bytes = []
+  write_dot(out, xs: "a\n.b") else fail
+  expect out == "a\r\n..b\r\n.\r\n"
+  var at: Int in 0..=2147483647 = 0
+  var back: Bytes = []
+  read_dot(out, at, out: back) else fail
+  expect back == "a\n.b\n" && at == out.len
+}

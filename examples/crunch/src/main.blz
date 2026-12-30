@@ -1,0 +1,65 @@
+/// A running total of squares.
+type Total {
+  sum:   U64
+  count: Count
+}
+
+/// Squares every second number below 100000, starting at `first`, and sends
+/// their total.
+fn crunch(first: Int in 0..=1, totals: Chan[Total, max 2]) {
+  var total = Total { sum: 0, count: 0 }
+  for i in 0..50000 {
+    let x = 2 * i + first
+    total.sum = narrow(total.sum + x * x) else |_e| {
+      totals.close()
+      return
+    }
+    total.count = total.count + 1
+  }
+  totals.send(total, within: 1000) else |_e| {
+    totals.close()
+  }
+}
+
+/// Sums the squares of the even and the odd numbers below 100000 on two
+/// threads, and gives both totals added up.
+fn both(out: Out) -> Total or ChanError {
+  let totals: Chan[Total, max 2] = chan() else |e| {
+    out.write_line(describe(e))
+    fail Closed
+  }
+  let evens = go heavy crunch(0, totals) else |e| {
+    out.write_line(describe(e))
+    fail Closed
+  }
+  let odds = go heavy crunch(1, totals) else |e| {
+    out.write_line(describe(e))
+    evens.join(within: 1000) else |late| out.write_line(describe(late))
+    fail Closed
+  }
+  let none_yet = Total { sum: 0, count: 0 }
+  let a = totals.recv(within: 10000) else |e| {
+    out.write_line(describe(e))
+    none_yet
+  }
+  let b = totals.recv(within: 10000) else |e| {
+    out.write_line(describe(e))
+    none_yet
+  }
+  evens.join(within: 1000) else |e| out.write_line(describe(e))
+  odds.join(within: 1000) else |e| out.write_line(describe(e))
+  return Total { sum: narrow(a.sum + b.sum) else fail Closed, count: a.count + b.count }
+}
+
+fn main(sys: System) -> Exit {
+  let total = both(sys.stderr) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  if total.count != 100000 || total.sum != 333328333350000 {
+    sys.stderr.write_line("wrong sums")
+    return Exit.Failure
+  }
+  sys.stdout.write_line("sums ok")
+  return Exit.Success
+}

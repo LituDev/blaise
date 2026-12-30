@@ -1,0 +1,65 @@
+use std.math
+
+fn add(a: Complex, b: Complex) -> Complex {
+  return Complex { re: a.re + b.re, im: a.im + b.im }
+}
+
+fn sub(a: Complex, b: Complex) -> Complex {
+  return Complex { re: a.re - b.re, im: a.im - b.im }
+}
+
+fn mul(a: Complex, b: Complex) -> Complex {
+  return Complex { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }
+}
+
+fn div(a: Complex, b: Complex) -> Complex {
+  // By the larger part first, so that nothing overflows on the way.
+  if abs(b.re) >= abs(b.im) {
+    let r = b.im / b.re
+    let d = b.re + r * b.im
+    return Complex { re: (a.re + a.im * r) / d, im: (a.im - a.re * r) / d }
+  }
+  let r = b.re / b.im
+  let d = b.im + r * b.re
+  return Complex { re: (a.re * r + a.im) / d, im: (a.im * r - a.re) / d }
+}
+
+fn conj(a: Complex) -> Complex {
+  return Complex { re: a.re, im: -a.im }
+}
+
+fn abs_of(a: Complex) -> F64 {
+  return math.hypot(a.re, y: a.im)
+}
+
+fn phase(a: Complex) -> F64 {
+  return math.atan2(a.im, x: a.re)
+}
+
+fn rect(r: F64, angle: F64) -> Complex {
+  return Complex { re: r * math.cos(angle), im: r * math.sin(angle) }
+}
+
+fn exp(a: Complex) -> Complex {
+  return rect(math.exp(a.re), angle: a.im)
+}
+
+fn log(a: Complex) -> Complex {
+  return Complex { re: math.log(abs_of(a)), im: phase(a) }
+}
+
+fn sqrt(a: Complex) -> Complex {
+  if a.re == 0.0 && a.im == 0.0 { return a }
+  let half = math.sqrt((abs_of(a) + abs(a.re)) / 2.0)
+  let other = abs(a.im) / (2.0 * half)
+  let im = if a.re >= 0.0 { other } else { half }
+  return Complex { re: if a.re >= 0.0 { half } else { other }, im: math.copysign(im, sign: a.im) }
+}
+
+fn pow(a: Complex, b: Complex) -> Complex {
+  if a.re == 0.0 && a.im == 0.0 {
+    let one = b.re == 0.0 && b.im == 0.0
+    return Complex { re: if one { 1.0 } else { 0.0 }, im: 0.0 }
+  }
+  return exp(mul(b, b: log(a)))
+}

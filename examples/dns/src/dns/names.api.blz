@@ -1,0 +1,24 @@
+// Names as DNS sends them: each part after a byte with its length, and a zero at
+// the end. All are kept in small letters, since "WWW" and "www" are one name.
+
+error NameError { Malformed, TooLong }
+
+/// "www.example.test" as it is sent.
+fn from_text(xs: View[U8]) -> Bytes[max 255] or NameError
+  ensures result.len >= 1
+
+/// Reads the name at `at` in a packet, which must be written out: one that
+/// points elsewhere has no place in a question.
+fn read(xs: View[U8], at: Int in 0..=65535) -> Bytes[max 255] or NameError
+  ensures result.len >= 1 && at + result.len <= xs.len
+
+/// Where the name starts without its first part, or none for the root.
+fn parent(name: View[U8], at: Int in 0..=255) -> Int in 0..=255?
+
+example "a name both ways" {
+  let name = from_text("Www.a") else fail
+  expect name == [3, 119, 119, 119, 1, 97, 0]
+  let again = read(name, at: 0) else fail
+  expect again == name
+  expect parent(name, at: 0) == some(4)
+}

@@ -1,0 +1,65 @@
+type Seen {
+  n: U32
+}
+
+error Bad {
+  Bad
+}
+
+table items: Item[max 200] {
+  n: U32
+}
+
+state seen: Seen = Seen { n: 0 }
+
+fn changed(xs: Array[U8, 2]) -> U8
+  reads items
+
+fn after(xs: Array[U8, 1]) -> U8
+  writes items
+
+fn moved() -> U64 or NoMemory
+  reads items
+
+fn removed() -> U8
+  writes items
+
+fn counted() -> U8
+  reads items
+  writes seen
+
+fn grown() -> U8
+  reads items
+
+fn fails() -> U8 or Bad
+  reads items
+
+fn returns() -> U8
+  reads items
+
+fn breaks() -> U8
+  reads items
+
+fn prints(out: Out) -> U8
+  reads items
+
+fn receives(c: Chan[U32, max 4]) -> U8
+  reads items
+
+fn sleeps(clock: Clock) -> U8
+  reads items
+
+fn hidden() -> U8
+  reads items
+
+fn itself() -> U8
+  writes items
+
+fn length(xs: Array[U8, 200]) -> U8
+  writes items
+
+fn through() -> U8
+  writes items
+
+fn never(xs: Array[U8, 1]) -> U8
+  reads items

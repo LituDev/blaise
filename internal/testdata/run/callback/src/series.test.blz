@@ -1,0 +1,14 @@
+use calc
+
+fn odd(i: I32) -> Bool {
+  return i % 2 != 0
+}
+
+test "the library calls back for each index" {
+  expect squares(4) == 14
+  expect squares(0) == 0
+}
+
+test "a Bool result crosses as a C int" {
+  expect calc.count(10, keep: odd) == 5
+}

@@ -1,0 +1,57 @@
+// Balls on a floor at height 0, and the first of them that a ray meets. The balls are in
+// a tree of boxes, so that a ray is tried with a few of them and not with all.
+
+use glint.vec
+
+/// Stands for the floor where a ball is meant.
+const FLOOR: U16 = 65535
+
+/// What a ball is made of. Metal says how rough it is, Glass how much it bends
+/// light, Lamp how bright it is.
+enum Matter { Matte, Metal(F32), Glass(F32), Lamp(F32) }
+
+type Ball {
+  at:     vec.Vec
+  size:   F32
+  colour: vec.Vec
+  matter: Matter
+}
+
+enum Axis { East, Up, North }
+
+/// A box around balls. With `count` above 0 it has those from `first` on; or
+/// else two boxes: the next one, and `first`, where `axis` says along which side
+/// the balls of the second are farther.
+type Box {
+  low:   vec.Vec
+  high:  vec.Vec
+  first: U16
+  count: U16
+  axis:  Axis
+}
+
+type Scene {
+  balls: List[Ball, max 512]
+  boxes: List[Box, max 1024]
+}
+
+type Ray {
+  from: vec.Vec
+  way:  vec.Vec
+}
+
+/// How far away the ball is that a ray meets, and which one it is.
+type Hit {
+  far:  F32
+  ball: U16
+}
+
+error SceneError { TooMany, TooDeep }
+
+/// The boxes for these balls, which end up in another order.
+fn build(balls: sink List[Ball, max 512]) -> Scene or SceneError
+
+fn first_hit(s: Scene, r: Ray) -> Hit?
+
+/// Small balls around three large ones, always the same for a seed.
+fn sample(seed: U64) -> Scene or SceneError

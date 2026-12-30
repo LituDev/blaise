@@ -1,0 +1,6 @@
+test "tables" {
+  expect room()
+  let w = add_and_read(42) else fail
+  expect w == 42
+  expect items.len == 1
+}

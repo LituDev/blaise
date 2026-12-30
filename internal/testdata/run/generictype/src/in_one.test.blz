@@ -1,0 +1,3 @@
+test "the Item of one" {
+  expect one_swapped() == 1
+}

@@ -1,0 +1,20 @@
+test "a single entry is both head and tail" {
+  put(1, value: [9]) else fail
+  let head = order.head else fail
+  let tail = order.tail else fail
+  expect head == tail
+}
+
+test "evicting keeps the list consistent" {
+  put(1, value: [1]) else fail
+  put(2, value: [2]) else fail
+  put(3, value: [3]) else fail
+  put(4, value: [4]) else fail
+  put(5, value: [5]) else fail
+  expect entries.len == 4
+  let _ = get(1) else |e| {
+    expect e == Miss
+    return
+  }
+  fail
+}

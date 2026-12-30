@@ -1,0 +1,183 @@
+// The functions of C's math.h that std.math gives. They are the platform's, and
+// may differ in the last bit from one to another.
+import cpp "math.h" {
+  fn sqrt(x: F64) -> F64
+    = "::sqrt($x)"
+    nothrow
+    never blocks from docs
+
+  fn log(x: F64) -> F64
+    = "::log($x)"
+    nothrow
+    never blocks from docs
+
+  fn log2(x: F64) -> F64
+    = "::log2($x)"
+    nothrow
+    never blocks from docs
+
+  fn log10(x: F64) -> F64
+    = "::log10($x)"
+    nothrow
+    never blocks from docs
+
+  fn tan(x: F64) -> F64
+    = "::tan($x)"
+    nothrow
+    never blocks from docs
+
+  fn asin(x: F64) -> F64
+    = "::asin($x)"
+    nothrow
+    never blocks from docs
+
+  fn acos(x: F64) -> F64
+    = "::acos($x)"
+    nothrow
+    never blocks from docs
+
+  fn atan(x: F64) -> F64
+    = "::atan($x)"
+    nothrow
+    never blocks from docs
+
+  fn sinh(x: F64) -> F64
+    = "::sinh($x)"
+    nothrow
+    never blocks from docs
+
+  fn cosh(x: F64) -> F64
+    = "::cosh($x)"
+    nothrow
+    never blocks from docs
+
+  fn tanh(x: F64) -> F64
+    = "::tanh($x)"
+    nothrow
+    never blocks from docs
+
+  fn cbrt(x: F64) -> F64
+    = "::cbrt($x)"
+    nothrow
+    never blocks from docs
+
+  fn sin(x: F64) -> F64
+    = "::sin($x)"
+    nothrow
+    never blocks from docs
+
+  fn cos(x: F64) -> F64
+    = "::cos($x)"
+    nothrow
+    never blocks from docs
+
+  fn exp(x: F64) -> F64
+    = "::exp($x)"
+    nothrow
+    never blocks from docs
+
+  fn pow(x: F64, y: F64) -> F64
+    = "::pow($x, $y)"
+    nothrow
+    never blocks from docs
+
+  fn atan2(y: F64, x: F64) -> F64
+    = "::atan2($y, $x)"
+    nothrow
+    never blocks from docs
+
+  fn fmod(x: F64, y: F64) -> F64
+    = "::fmod($x, $y)"
+    nothrow
+    never blocks from docs
+
+  fn whole(x: F64) -> I64
+    = "bz::whole($x)"
+    nothrow
+    never blocks from docs
+
+  fn trunc(x: F64) -> F64
+    = "::trunc($x)"
+    nothrow
+    never blocks from docs
+
+  fn round(x: F64) -> F64
+    = "::round($x)"
+    nothrow
+    never blocks from docs
+
+  fn round_to_even(x: F64) -> F64
+    = "::nearbyint($x)"
+    nothrow
+    never blocks from docs
+
+  fn exp2(x: F64) -> F64
+    = "::exp2($x)"
+    nothrow
+    never blocks from docs
+
+  fn expm1(x: F64) -> F64
+    = "::expm1($x)"
+    nothrow
+    never blocks from docs
+
+  fn log1p(x: F64) -> F64
+    = "::log1p($x)"
+    nothrow
+    never blocks from docs
+
+  fn gamma(x: F64) -> F64
+    = "::tgamma($x)"
+    nothrow
+    never blocks from docs
+
+  fn lgamma(x: F64) -> F64
+    = "::lgamma($x)"
+    nothrow
+    never blocks from docs
+
+  fn erf(x: F64) -> F64
+    = "::erf($x)"
+    nothrow
+    never blocks from docs
+
+  fn erfc(x: F64) -> F64
+    = "::erfc($x)"
+    nothrow
+    never blocks from docs
+
+  fn asinh(x: F64) -> F64
+    = "::asinh($x)"
+    nothrow
+    never blocks from docs
+
+  fn acosh(x: F64) -> F64
+    = "::acosh($x)"
+    nothrow
+    never blocks from docs
+
+  fn atanh(x: F64) -> F64
+    = "::atanh($x)"
+    nothrow
+    never blocks from docs
+
+  fn copysign(x: F64, sign: F64) -> F64
+    = "::copysign($x, $sign)"
+    nothrow
+    never blocks from docs
+
+  fn remainder(x: F64, y: F64) -> F64
+    = "::remainder($x, $y)"
+    nothrow
+    never blocks from docs
+
+  fn fma(x: F64, y: F64, z: F64) -> F64
+    = "::fma($x, $y, $z)"
+    nothrow
+    never blocks from docs
+
+  fn ldexp(x: F64, by: Int in -2147483648..=2147483647) -> F64
+    = "::ldexp($x, static_cast<int>($by))"
+    nothrow
+    never blocks from docs
+}

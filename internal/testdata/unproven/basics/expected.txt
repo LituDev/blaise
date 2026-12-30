@@ -1,0 +1,4 @@
+src/m.blz:10:14: V003 divisor y is not proven nonzero (expected y != 0)
+src/m.blz:14:10: C012 match is not exhaustive; missing Blue (expected Blue)
+src/m.blz:21:12: C004 f(buf, at: 0) can fail and must be handled here (expected ?, else fail ... or else |e| ... after a U8 or m.ParseError)
+src/m.blz:22:10: C001 unknown name Purple

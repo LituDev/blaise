@@ -1,0 +1,206 @@
+use std.math32
+
+// A shuffle of 0..=255, twice over, so that the sum of two bytes needs no
+// mask; and which gradient each entry stands for.
+const SHUFFLE: Array[U8, 512] = [
+  23, 125, 161, 52, 103, 117, 70, 37, 247, 101, 203, 169, 124, 126, 44, 123,
+  152, 238, 145, 45, 171, 114, 253, 10, 192, 136, 4, 157, 249, 30, 35, 72,
+  175, 63, 77, 90, 181, 16, 96, 111, 133, 104, 75, 162, 93, 56, 66, 240,
+  8, 50, 84, 229, 49, 210, 173, 239, 141, 1, 87, 18, 2, 198, 143, 57,
+  225, 160, 58, 217, 168, 206, 245, 204, 199, 6, 73, 60, 20, 230, 211, 233,
+  94, 200, 88, 9, 74, 155, 33, 15, 219, 130, 226, 202, 83, 236, 42, 172,
+  165, 218, 55, 222, 46, 107, 98, 154, 109, 67, 196, 178, 127, 158, 13, 243,
+  65, 79, 166, 248, 25, 224, 115, 80, 68, 51, 184, 128, 232, 208, 151, 122,
+  26, 212, 105, 43, 179, 213, 235, 148, 146, 89, 14, 195, 28, 78, 112, 76,
+  250, 47, 24, 251, 140, 108, 186, 190, 228, 170, 183, 139, 39, 188, 244, 246,
+  132, 48, 119, 144, 180, 138, 134, 193, 82, 182, 120, 121, 86, 220, 209, 3,
+  91, 241, 149, 85, 205, 150, 113, 216, 31, 100, 41, 164, 177, 214, 153, 231,
+  38, 71, 185, 174, 97, 201, 29, 95, 7, 92, 54, 254, 191, 118, 34, 221,
+  131, 11, 163, 99, 234, 81, 227, 147, 156, 176, 17, 142, 69, 12, 110, 62,
+  27, 255, 0, 194, 59, 116, 242, 252, 19, 21, 187, 53, 207, 129, 64, 135,
+  61, 40, 167, 237, 102, 223, 106, 159, 197, 189, 215, 137, 36, 32, 22, 5,
+  23, 125, 161, 52, 103, 117, 70, 37, 247, 101, 203, 169, 124, 126, 44, 123,
+  152, 238, 145, 45, 171, 114, 253, 10, 192, 136, 4, 157, 249, 30, 35, 72,
+  175, 63, 77, 90, 181, 16, 96, 111, 133, 104, 75, 162, 93, 56, 66, 240,
+  8, 50, 84, 229, 49, 210, 173, 239, 141, 1, 87, 18, 2, 198, 143, 57,
+  225, 160, 58, 217, 168, 206, 245, 204, 199, 6, 73, 60, 20, 230, 211, 233,
+  94, 200, 88, 9, 74, 155, 33, 15, 219, 130, 226, 202, 83, 236, 42, 172,
+  165, 218, 55, 222, 46, 107, 98, 154, 109, 67, 196, 178, 127, 158, 13, 243,
+  65, 79, 166, 248, 25, 224, 115, 80, 68, 51, 184, 128, 232, 208, 151, 122,
+  26, 212, 105, 43, 179, 213, 235, 148, 146, 89, 14, 195, 28, 78, 112, 76,
+  250, 47, 24, 251, 140, 108, 186, 190, 228, 170, 183, 139, 39, 188, 244, 246,
+  132, 48, 119, 144, 180, 138, 134, 193, 82, 182, 120, 121, 86, 220, 209, 3,
+  91, 241, 149, 85, 205, 150, 113, 216, 31, 100, 41, 164, 177, 214, 153, 231,
+  38, 71, 185, 174, 97, 201, 29, 95, 7, 92, 54, 254, 191, 118, 34, 221,
+  131, 11, 163, 99, 234, 81, 227, 147, 156, 176, 17, 142, 69, 12, 110, 62,
+  27, 255, 0, 194, 59, 116, 242, 252, 19, 21, 187, 53, 207, 129, 64, 135,
+  61, 40, 167, 237, 102, 223, 106, 159, 197, 189, 215, 137, 36, 32, 22, 5,
+]
+const GRADIENT: Array[Int in 0..=11, 512] = [
+  7, 9, 5, 0, 11, 1, 6, 9, 3, 9, 11, 1, 8, 10, 4, 7,
+  8, 6, 1, 5, 3, 10, 9, 10, 0, 8, 4, 1, 5, 2, 7, 8,
+  7, 11, 9, 10, 1, 0, 4, 7, 5, 0, 11, 6, 1, 4, 2, 8,
+  8, 10, 4, 9, 9, 2, 5, 7, 9, 1, 7, 2, 2, 6, 11, 5,
+  5, 4, 6, 9, 0, 1, 1, 0, 7, 6, 9, 8, 4, 10, 3, 1,
+  2, 8, 8, 9, 10, 11, 5, 11, 11, 2, 6, 10, 3, 4, 2, 4,
+  9, 10, 3, 2, 6, 3, 6, 10, 5, 3, 4, 10, 11, 2, 9, 11,
+  1, 11, 10, 4, 9, 4, 11, 0, 4, 11, 4, 0, 0, 0, 7, 6,
+  10, 4, 1, 3, 11, 5, 3, 4, 2, 9, 1, 3, 0, 1, 8, 0,
+  6, 7, 8, 7, 0, 4, 6, 10, 8, 2, 3, 11, 11, 8, 0, 2,
+  4, 8, 3, 0, 0, 10, 6, 1, 2, 2, 4, 5, 6, 0, 1, 3,
+  11, 9, 5, 5, 9, 6, 9, 8, 3, 8, 1, 8, 9, 6, 9, 11,
+  10, 7, 5, 6, 5, 9, 1, 3, 7, 0, 2, 10, 11, 2, 6, 1,
+  3, 11, 7, 7, 2, 1, 7, 3, 0, 8, 1, 1, 5, 0, 6, 10,
+  11, 11, 0, 2, 7, 0, 10, 8, 3, 5, 7, 1, 11, 1, 0, 7,
+  9, 0, 11, 5, 10, 3, 2, 3, 5, 9, 7, 9, 8, 4, 6, 5,
+  7, 9, 5, 0, 11, 1, 6, 9, 3, 9, 11, 1, 8, 10, 4, 7,
+  8, 6, 1, 5, 3, 10, 9, 10, 0, 8, 4, 1, 5, 2, 7, 8,
+  7, 11, 9, 10, 1, 0, 4, 7, 5, 0, 11, 6, 1, 4, 2, 8,
+  8, 10, 4, 9, 9, 2, 5, 7, 9, 1, 7, 2, 2, 6, 11, 5,
+  5, 4, 6, 9, 0, 1, 1, 0, 7, 6, 9, 8, 4, 10, 3, 1,
+  2, 8, 8, 9, 10, 11, 5, 11, 11, 2, 6, 10, 3, 4, 2, 4,
+  9, 10, 3, 2, 6, 3, 6, 10, 5, 3, 4, 10, 11, 2, 9, 11,
+  1, 11, 10, 4, 9, 4, 11, 0, 4, 11, 4, 0, 0, 0, 7, 6,
+  10, 4, 1, 3, 11, 5, 3, 4, 2, 9, 1, 3, 0, 1, 8, 0,
+  6, 7, 8, 7, 0, 4, 6, 10, 8, 2, 3, 11, 11, 8, 0, 2,
+  4, 8, 3, 0, 0, 10, 6, 1, 2, 2, 4, 5, 6, 0, 1, 3,
+  11, 9, 5, 5, 9, 6, 9, 8, 3, 8, 1, 8, 9, 6, 9, 11,
+  10, 7, 5, 6, 5, 9, 1, 3, 7, 0, 2, 10, 11, 2, 6, 1,
+  3, 11, 7, 7, 2, 1, 7, 3, 0, 8, 1, 1, 5, 0, 6, 10,
+  11, 11, 0, 2, 7, 0, 10, 8, 3, 5, 7, 1, 11, 1, 0, 7,
+  9, 0, 11, 5, 10, 3, 2, 3, 5, 9, 7, 9, 8, 4, 6, 5,
+]
+const BASIS: Array[Array[F32, 3], 12] = [
+  [1.0, 1.0, 0.0],
+  [-1.0, 1.0, 0.0],
+  [1.0, -1.0, 0.0],
+  [-1.0, -1.0, 0.0],
+  [1.0, 0.0, 1.0],
+  [-1.0, 0.0, 1.0],
+  [1.0, 0.0, -1.0],
+  [-1.0, 0.0, -1.0],
+  [0.0, 1.0, 1.0],
+  [0.0, -1.0, 1.0],
+  [0.0, 1.0, -1.0],
+  [0.0, -1.0, -1.0],
+]
+
+/// The two lattice planes around a coordinate, wrapped, and how far past the
+/// first it lies.
+type Axis {
+  a: U8
+  b: U8
+  t: F32
+}
+
+fn noise(p: Point, period: Period, seed: U8) -> F32 {
+  let x = axis(p.x, period: period.x)
+  let y = axis(p.y, period: period.y)
+  let z = axis(p.z, period: period.z)
+  return corners(x, y, z, r0: SHUFFLE[x.a + seed], r1: SHUFFLE[x.b + seed])
+}
+
+fn noise_any(p: Point, period: Period, seed: U8) -> F32 {
+  let x = axis_any(p.x, period: period.x)
+  let y = axis_any(p.y, period: period.y)
+  let z = axis_any(p.z, period: period.z)
+  let r0 = SHUFFLE[SHUFFLE[x.a] + seed]
+  let r1 = SHUFFLE[SHUFFLE[x.b] + seed]
+  return corners(x, y, z, r0, r1)
+}
+
+fn fbm(p: Point, f: Fractal) -> F32 {
+  var frequency: F32 = 1.0
+  var amplitude: F32 = 1.0
+  var sum: F32 = 0.0
+  for i in 0..f.octaves {
+    sum = sum + noise(scaled(p, by: frequency), period: Period { x: 0, y: 0, z: 0 }, seed: i) * amplitude
+    frequency = frequency * f.lacunarity
+    amplitude = amplitude * f.gain
+  }
+  return sum
+}
+
+fn turbulence(p: Point, f: Fractal) -> F32 {
+  var frequency: F32 = 1.0
+  var amplitude: F32 = 1.0
+  var sum: F32 = 0.0
+  for i in 0..f.octaves {
+    sum = sum + abs(noise(scaled(p, by: frequency), period: Period { x: 0, y: 0, z: 0 }, seed: i) * amplitude)
+    frequency = frequency * f.lacunarity
+    amplitude = amplitude * f.gain
+  }
+  return sum
+}
+
+fn ridge(p: Point, f: Fractal, offset: F32) -> F32 {
+  var frequency: F32 = 1.0
+  var amplitude: F32 = 0.5
+  var prev: F32 = 1.0
+  var sum: F32 = 0.0
+  for i in 0..f.octaves {
+    let n = offset - abs(noise(scaled(p, by: frequency), period: Period { x: 0, y: 0, z: 0 }, seed: i))
+    let r = n * n
+    sum = sum + r * amplitude * prev
+    prev = r
+    frequency = frequency * f.lacunarity
+    amplitude = amplitude * f.gain
+  }
+  return sum
+}
+
+fn scaled(p: Point, by: F32) -> Point {
+  return Point { x: p.x * by, y: p.y * by, z: p.z * by }
+}
+
+fn axis(v: F32, period: Int in 0..=256) -> Axis {
+  let n: I32 = math32.whole(v)
+  let mask = (period + 255) & 255
+  let low = bits(n)
+  let next: Wrap[U32] = low
+  return Axis { a: low & mask, b: (next + 1) & mask, t: v - to_f32(n) }
+}
+
+fn axis_any(v: F32, period: Int in 0..=256) -> Axis {
+  let n = math32.whole(v)
+  let span = if period == 0 { 256 } else { period }
+  let r = n % span
+  let a = if r < 0 { r + span } else { r }
+  let b = if a + 1 == span { 0 } else { a + 1 }
+  return Axis { a, b, t: v - to_f32(n) }
+}
+
+fn ease(a: F32) -> F32 {
+  return ((a * 6.0 - 15.0) * a + 10.0) * a * a * a
+}
+
+fn lerp(a: F32, b: F32, t: F32) -> F32 {
+  return a + (b - a) * t
+}
+
+fn grad(i: Int in 0..=510, x: F32, y: F32, z: F32) -> F32 {
+  let g = GRADIENT[i]
+  return BASIS[g][0] * x + BASIS[g][1] * y + BASIS[g][2] * z
+}
+
+/// The noise inside one cell: the gradients at its eight corners, blended.
+fn corners(x: Axis, y: Axis, z: Axis, r0: U8, r1: U8) -> F32 {
+  let u = ease(x.t)
+  let v = ease(y.t)
+  let w = ease(z.t)
+  let r00 = SHUFFLE[r0 + y.a]
+  let r01 = SHUFFLE[r0 + y.b]
+  let r10 = SHUFFLE[r1 + y.a]
+  let r11 = SHUFFLE[r1 + y.b]
+  let n000 = grad(r00 + z.a, x: x.t, y: y.t, z: z.t)
+  let n001 = grad(r00 + z.b, x: x.t, y: y.t, z: z.t - 1.0)
+  let n010 = grad(r01 + z.a, x: x.t, y: y.t - 1.0, z: z.t)
+  let n011 = grad(r01 + z.b, x: x.t, y: y.t - 1.0, z: z.t - 1.0)
+  let n100 = grad(r10 + z.a, x: x.t - 1.0, y: y.t, z: z.t)
+  let n101 = grad(r10 + z.b, x: x.t - 1.0, y: y.t, z: z.t - 1.0)
+  let n110 = grad(r11 + z.a, x: x.t - 1.0, y: y.t - 1.0, z: z.t)
+  let n111 = grad(r11 + z.b, x: x.t - 1.0, y: y.t - 1.0, z: z.t - 1.0)
+  let n0 = lerp(lerp(n000, b: n001, t: w), b: lerp(n010, b: n011, t: w), t: v)
+  let n1 = lerp(lerp(n100, b: n101, t: w), b: lerp(n110, b: n111, t: w), t: v)
+  return lerp(n0, b: n1, t: u)
+}

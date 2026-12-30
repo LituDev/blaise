@@ -1,0 +1,113 @@
+// A screen for std.term: it is drawn in memory, all of it each time, and `show`
+// sends the terminal only what changed.
+//
+//   let size = screen.begin(sys)
+//   var title = screen.colors(Black, back: Cyan)
+//   title.bold = true
+//   screen.fill(0, y: 0, width: size.width, height: 1, c: 0x20, style: title)
+//   let _ = screen.write(1, y: 0, text: "Files", style: title)
+//   screen.show(sys)?
+//
+// The first place is 0, 0, at the top left. A program needs some 2 MB for it.
+
+use std.term
+
+/// Default is the terminal's own choice. The bright ones, 8 to 15, a cube of 6 by 6 by
+/// 6 and greys are at an Index. A terminal that has fewer than all takes one near it.
+enum Color {
+  Default
+  Black
+  Red
+  Green
+  Yellow
+  Blue
+  Magenta
+  Cyan
+  White
+  Index(U8)
+  Rgb(U8, U8, U8)
+}
+
+/// How characters look: their color and that behind them.
+type Style {
+  fore:      Color
+  back:      Color
+  bold:      Bool
+  dim:       Bool
+  italic:    Bool
+  underline: Bool
+  /// The two colors change places.
+  reverse: Bool
+}
+
+/// A place on the screen: a character, its colors as numbers, and the rest of its
+/// style.
+type Cell {
+  c:     Int in 0..=1114111
+  fore:  Int in 0..=33554432
+  back:  Int in 0..=33554432
+  marks: Int in 0..=31
+}
+
+type Spot {
+  x: Int in 0..=511
+  y: Int in 0..=511
+}
+
+/// What is drawn, and what the terminal shows.
+type Drawn {
+  width:  Int in 1..=512
+  height: Int in 1..=512
+  now:    List[Cell, max 65536]
+  shown:  List[Cell, max 65536]
+  /// Nothing is known of what the terminal shows.
+  fresh: Bool
+  /// Which opening of the terminal it is for.
+  serial: U32
+  /// Where the cursor is to be, and was last put.
+  cursor: Spot?
+  was:    Spot?
+}
+
+error ScreenError { Closed, NoMemory, Failed }
+
+state drawn: Drawn = Drawn { width: 1, height: 1, now: [], shown: [], fresh: true, serial: 0, cursor: none, was: none }
+
+/// Starts a new picture, empty and of the window's size, which it gives. Without
+/// it, what is drawn is added to the last one.
+fn begin(sys: System) -> term.Size
+  writes drawn
+
+/// The terminal's own colors, and nothing else.
+fn plain() -> Style
+
+fn colors(fore: Color, back: Color) -> Style
+
+/// How many places a character takes: 2 for Chinese and emoji, 0 for an accent
+/// that goes on the one before it.
+fn width(c: Int in 0..=1114111) -> Int in 0..=2
+
+fn text_width(text: View[U8]) -> Int in 0..=4294967294
+
+/// Draws a character. What is outside the screen is left out, here and below.
+fn put(x: I32, y: I32, c: Int in 0..=1114111, style: Style)
+  writes drawn
+
+/// Draws text on one line, and gives the place after it. A line end, or anything
+/// else that would move the cursor or change the terminal, is shown as U+FFFD, so
+/// text from elsewhere is safe. An accent apart from its letter is left out.
+fn write(x: I32, y: I32, text: View[U8], style: Style) -> I32
+  writes drawn
+
+/// Fills a rectangle with a character.
+fn fill(x: I32, y: I32, width: Int in 0..=65535, height: Int in 0..=65535, c: Int in 0..=1114111, style: Style)
+  writes drawn
+
+/// Shows the cursor there, from the next `show` until `begin`.
+fn cursor(x: I32, y: I32)
+  writes drawn
+
+/// Sends the terminal what changed since the last time: nothing, when that is
+/// nothing.
+fn show(sys: System) -> or ScreenError
+  writes drawn

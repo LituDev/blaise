@@ -1,0 +1,47 @@
+# Lint configuration. Run: golangci-lint run ./...
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - errorlint # errors.Is / errors.As instead of == and type assertions
+    - gocritic
+    - gocyclo
+    - misspell
+    - nakedret
+    - revive
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    gocyclo:
+      # The checker and emitter dispatch on AST node types with large
+      # switches; 40 leaves room for those and flags functions that do
+      # several jobs at once.
+      min-complexity: 40
+    revive:
+      rules:
+        # A file over this many code lines (comments and blank lines not
+        # counted) should be split by concern.
+        - name: file-length-limit
+          arguments:
+            - max: 600
+              skipComments: true
+              skipBlankLines: true
+    staticcheck:
+      checks:
+        - all
+        - -QF1001 # De Morgan rewrites: keep conditions as written
+        - -ST1000 # package comments are not required on internal packages
+        - -ST1003 # names such as Id follow the spec's spelling
+  exclusions:
+    presets:
+      - std-error-handling
+
+formatters:
+  enable:
+    - gofmt

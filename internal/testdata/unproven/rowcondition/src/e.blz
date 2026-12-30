@@ -1,0 +1,163 @@
+use std.time
+
+/// The condition of a table operation is asked for each row, and may only read.
+fn changed(xs: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  let _r = items.find(.n == look(xs, k))
+  return 0
+}
+
+fn after(xs: Array[U8, 1]) -> U8 {
+  var k: U32 = 0
+  let _r = items.remove_where(odd(k))
+  return xs[k]
+}
+
+fn moved() -> U64 or NoMemory {
+  var xs: List[U8] = []
+  xs.push(1)?
+  let _r = items.find(eat(xs) > 5)
+  return 0
+}
+
+fn removed() -> U8 {
+  let _r = items.find(less())
+  return 0
+}
+
+fn counted() -> U8 {
+  let _r = items.find(count() > 3)
+  return 0
+}
+
+fn grown() -> U8 {
+  var xs: List[U8, max 4] = [1]
+  let _r = items.find(if .n > 0 {
+    let last = xs.pop() else 0
+    last > 3
+    } else { false })
+  return 0
+}
+
+fn fails() -> U8 or Bad {
+  let _r = items.find(may(.n)? > 3)
+  return 0
+}
+
+fn returns() -> U8 {
+  let _r = items.find((may(.n) else return 7) > 3)
+  return 0
+}
+
+fn breaks() -> U8 {
+  for _i in 0..3 {
+    let _r = items.find(if .n > 2 { true } else { break })
+  }
+  return 0
+}
+
+fn prints(out: Out) -> U8 {
+  let _r = items.find(says(out) > 3)
+  return 0
+}
+
+fn receives(c: Chan[U32, max 4]) -> U8 {
+  let _r = items.find(.n == (c.recv(within: 5) else 0))
+  return 0
+}
+
+fn sleeps(clock: Clock) -> U8 {
+  let _r = items.find(naps(clock) > 3)
+  return 0
+}
+
+fn hidden() -> U8 {
+  let _r = items.find(slow(.n) > 3)
+  return 0
+}
+
+/// Rows go while the condition of remove_where is asked.
+fn itself() -> U8 {
+  let one = items.find(.n == 0) else return 0
+  let _r = items.remove_where(.n == items.at(one).n)
+  return 0
+}
+
+fn length(xs: Array[U8, 200]) -> U8 {
+  if items.len == 0 { return 0 }
+  let _r = items.remove_where(xs[items.len - 1] > 9)
+  return 0
+}
+
+fn through() -> U8 {
+  let _r = items.remove_where(.n > size())
+  return 0
+}
+
+/// With no row the condition is never asked, and says nothing.
+fn never(xs: Array[U8, 1]) -> U8 {
+  let _r = items.find(spins())
+  return xs[1]
+}
+
+fn look(xs: Array[U8, 2], k: inout U32) -> U32
+  requires k < 2
+  ensures k == old(k) + 1
+{
+  let v = xs[k]
+  k = k + 1
+  return v
+}
+
+fn size() -> U32
+  reads items
+{
+  return items.len
+}
+
+fn odd(k: inout U32) -> Bool
+  ensures k == old(k) % 100 + 1
+{
+  k = k % 100 + 1
+  return k == 9
+}
+
+fn eat(xs: sink List[U8]) -> U64 { return min(xs.len, 5) }
+
+fn less() -> Bool
+  writes items
+{
+  return items.remove_where(.n > 0) > 0
+}
+
+fn count() -> U32
+  writes seen
+{
+  seen.n = min(seen.n, 100) + 1
+  return seen.n
+}
+
+fn may(n: U32) -> U32 or Bad {
+  if n == 7 { fail Bad }
+  return n
+}
+
+fn says(out: Out) -> U32 {
+  out.write_line("x")
+  return 1
+}
+
+fn naps(clock: Clock) -> U32 {
+  time.sleep(clock, ms: 1)
+  return 1
+}
+
+fn slow(n: U32) -> U32 { return heavy twice(n) within: 50 else 0 }
+
+fn twice(n: U32) -> U32 { return n % 100 * 2 }
+
+fn spins() -> Bool
+  ensures 1 == 2
+{
+  while true {}
+}

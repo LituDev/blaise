@@ -1,0 +1,45 @@
+use std.bytes
+use std.os
+
+fn new() -> Flags {
+  return Flags { at: 0, name: [], value: [], has_value: false, only_plain: false }
+}
+
+fn next(f: inout Flags, args: Args) -> Kind or os.OsError {
+  f.has_value = false
+  if f.at >= os.arg_count(args) { return Done }
+  take(f, args)?
+  if f.only_plain || f.name.len < 2 || f.name[0] != 0x2D { return Plain }
+  if bytes.equal(f.name, b: "--") {
+    f.only_plain = true
+    if f.at >= os.arg_count(args) { return Done }
+    take(f, args)?
+    return Plain
+  }
+  let dashes: Int in 1..=2 = if f.name[1] == 0x2D { 2 } else { 1 }
+  let all = copy(f.name)
+  let end = bytes.index_byte(all, b: 0x3D) else all.len
+  if end < dashes || end > all.len { return Plain }
+  f.name = copy(all[dashes..end])
+  if end < all.len {
+    f.value = copy(all[end + 1..])
+    f.has_value = true
+  }
+  return Option
+}
+
+fn value(f: inout Flags, args: Args) -> or os.OsError {
+  if f.has_value { return }
+  var v: Bytes[max 4096] = []
+  let _ = os.arg(args, at: f.at, into: v)?
+  f.value = v
+  f.has_value = true
+  f.at = min(f.at + 1, 2147483647)
+}
+
+fn take(f: inout Flags, args: Args) -> or os.OsError {
+  var v: Bytes[max 4096] = []
+  let _ = os.arg(args, at: f.at, into: v)?
+  f.name = v
+  f.at = min(f.at + 1, 2147483647)
+}

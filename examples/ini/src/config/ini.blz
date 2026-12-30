@@ -1,0 +1,111 @@
+const LF: U8 = 0x0A
+const HASH: U8 = 0x23
+const COLON: U8 = 0x3A
+const SEMICOLON: U8 = 0x3B
+const EQUALS: U8 = 0x3D
+const OPEN: U8 = 0x5B
+const CLOSE: U8 = 0x5D
+
+fn start() -> Reader {
+  return Reader { at: 0, line: 0, bad: 0, section: Span { at: 0, len: 0 }, name: Span { at: 0, len: 0 } }
+}
+
+fn next(text: Bytes, r: inout Reader) -> Entry? {
+  while r.at < text.len {
+    let first = r.at
+    var end = first
+    while end < text.len && text[end] != LF { end = end + 1 }
+    r.at = min(end + 1, 2147483647)
+    r.line = min(r.line + 1, 2147483647)
+    let from = skip(text, from: after_mark(text, line: r.line, first), end)
+    if from < end && text[from] != SEMICOLON && text[from] != HASH {
+      if r.name.len > 0 && from > first {
+        let value = trim(text, from, end: comment(text, from, end))
+        return some(Entry { section: r.section, name: r.name, value })
+      }
+      if text[from] == OPEN {
+        header(text, from: from + 1, end, r)
+      } else if pair(text, from, end, r) is some(value) {
+        return some(Entry { section: r.section, name: r.name, value })
+      }
+    }
+  }
+  return none
+}
+
+fn space(c: U8) -> Bool {
+  return c == 32 || (c >= 9 && c <= 13)
+}
+
+/// Past the UTF-8 byte order mark a file may start with.
+fn after_mark(text: Bytes, line: Int in 0..=2147483647, first: Int in 0..=2147483647) -> Int in 0..=2147483647
+  requires first <= text.len
+  ensures result <= text.len
+{
+  if line == 1 && text.len - first >= 3 && text[first] == 0xEF && text[first + 1] == 0xBB && text[first + 2] == 0xBF {
+    return first + 3
+  }
+  return first
+}
+
+fn skip(text: Bytes, from: Int in 0..=2147483647, end: Int in 0..=2147483647) -> Int in 0..=2147483647
+  requires end <= text.len
+{
+  var i = from
+  while i < end && space(text[i]) { i = i + 1 }
+  return i
+}
+
+/// The bytes between, without the spaces at their end.
+fn trim(text: Bytes, from: Int in 0..=2147483647, end: Int in 0..=2147483647) -> Span
+  requires end <= text.len
+{
+  var e = end
+  while e > from && space(text[e - 1]) { e = e - 1 }
+  return Span { at: from, len: max(e - from, 0) }
+}
+
+/// Where a comment starts, a ; after a space, or `end`.
+fn comment(text: Bytes, from: Int in 0..=2147483647, end: Int in 0..=2147483647) -> Int in 0..=2147483647
+  requires end <= text.len
+  ensures result <= text.len
+{
+  var i = from
+  while i < end {
+    if text[i] == SEMICOLON && i > from && space(text[i - 1]) { return i }
+    i = i + 1
+  }
+  return end
+}
+
+fn header(text: Bytes, from: Int in 0..=2147483647, end: Int in 0..=2147483647, r: inout Reader)
+  requires end <= text.len
+{
+  let stop = comment(text, from, end)
+  var i = from
+  while i < stop && text[i] != CLOSE { i = i + 1 }
+  if i < stop {
+    r.section = Span { at: from, len: i - from }
+    r.name = Span { at: 0, len: 0 }
+  } else if r.bad == 0 {
+    r.bad = r.line
+  }
+}
+
+/// Reads name = value, and gives the value.
+fn pair(text: Bytes, from: Int in 0..=2147483647, end: Int in 0..=2147483647, r: inout Reader) -> Span?
+  requires end <= text.len
+{
+  var i = from
+  while i < end && text[i] != EQUALS && text[i] != COLON {
+    if text[i] == SEMICOLON && i > from && space(text[i - 1]) { break }
+    i = i + 1
+  }
+  if i >= end || text[i] == SEMICOLON {
+    if r.bad == 0 { r.bad = r.line }
+    return none
+  }
+  r.name = trim(text, from, end: i)
+  let stop = comment(text, from: i + 1, end)
+  return some(trim(text, from: skip(text, from: i + 1, end: stop), end: stop))
+}

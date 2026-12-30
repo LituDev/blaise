@@ -1,0 +1,18 @@
+src/m.blz:59:10: C027 a Task parameter is taken as sink: whoever holds a task joins it
+src/m.blz:64:7: C027 t may still be running at the end of its block: a task is joined on every path out of the block it was started in (expected t.join(within: ms) else ...)
+src/m.blz:72:3: C027 t may still be running: join it before giving it a new one (expected t.join(within: ms) else ...)
+src/m.blz:72:7: C027 t may still be running here: a task is joined on every path out of the block it was started in (expected t.join(within: ms) else ...)
+src/m.blz:77:11: C028 counts writes state tally, so main or a test starts it, which run once; twice may run more than once and start two of its tasks (expected go heavy counts(...) in main)
+src/m.blz:79:11: C028 counts writes state tally, so one go in the program starts it: two of its tasks would share it (another go starts it at line 77)
+src/m.blz:79:11: C028 counts writes state tally, so main or a test starts it, which run once; twice may run more than once and start two of its tasks (expected go heavy counts(...) in main)
+src/m.blz:85:13: C028 bumps writes state shared, and this go is inside a loop: two of its tasks would share it
+src/m.blz:85:13: C028 bumps writes state shared, which peeks also reads; a task's tables and states are its own
+src/m.blz:91:20: C002 a task's function returns nothing and cannot fail; gives returns U8, and a task's results leave it through channels
+src/m.blz:94:26: C027 edits takes x as inout; a task shares nothing with its caller, so its parameters are let or sink
+src/m.blz:96:26: C027 a heavy task uses no sockets, and dials calls net.connect: a light one does, or hand what you read to a channel (expected go light dials(...))
+src/m.blz:102:5: C029 c has no closed arm: a closed channel is always ready, so the select says what it means (expected c closed -> ...)
+src/m.blz:109:3: C029 a select has a timeout arm: it says what waiting `within` long and finding nothing means (expected timeout -> ...)
+src/m.blz:121:12: C003 gives takes 0 arguments, found 1 (expected gives())
+src/m.blz:121:18: C003 the first argument of a call is positional; only recv and join take a lone within: label (expected 3)
+src/m.blz:131:33: C027 a task takes Out, Clock, Env, Args and FsRead, which it shares with its caller; not Fs (expected fs: FsRead, to open files and read them)
+src/m.blz:133:16: C002 expected Fs, found FsRead (expected Fs)

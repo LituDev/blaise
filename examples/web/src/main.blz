@@ -1,0 +1,84 @@
+use std.bytes
+use std.net.http.server
+
+// A web server in a page: it greets, counts, and sends back what it is given.
+// Each client is served by a light task of its own.
+//
+// PORT is the port (8080 when it is not set; 0 lets the system choose).
+
+error WebError { BadPort, Socket(NetError), Tasks(TaskError), Chan(ChanError) }
+
+fn main(sys: System) -> Exit {
+  serve(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn serve(sys: System) -> or WebError {
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    if e == Invalid { fail BadPort }
+    8080
+  }
+  let listener = sys.net.listen(port) else |e| fail Socket(e)
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(bound))
+  // How many asked for /visits. The task that has taken the number may change it.
+  let visits: Chan[Count, max 1] = chan() else |e| fail Tasks(e)
+  visits.send(0, within: 0) else |e| fail Chan(e)
+  var clients: Tasks[max 256] = tasks()
+  let why = welcome(sys, listener, visits, clients)
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Takes clients, and gives why it ended.
+fn welcome(sys: System, listener: Listener, visits: Chan[Count, max 1], clients: inout Tasks[max 256]) -> NetError {
+  while true {
+    let conn = sys.net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light client(sys.net, clock: sys.clock, log: sys.stderr, conn, visits) in clients else { sys.net.drop(conn) }
+  }
+}
+
+/// A client's requests, one after another.
+fn client(net: Net, clock: Clock, log: Out, conn: Conn, visits: Chan[Count, max 1]) {
+  var s: server.Session[max 32768] = server.new(conn)
+  while server.next(net, clock, s) is some(ask) {
+    route(net, s, ask, visits) else |e| {
+      if e != Gone { log.write_line(describe(e)) }
+      server.close(net, s)
+    }
+  }
+}
+
+/// The page at a path, but for those that have to be made.
+fn page(path: View[U8]) -> Text[max 32]? {
+  return if path == "/" { some("Hello, World!") } else { none }
+}
+
+/// Answers one request.
+fn route(net: Net, s: inout server.Session[max 32768], ask: server.Ask, visits: Chan[Count, max 1]) -> or server.ServerError {
+  let path = part(s.input, at: ask.path)
+  if page(path) is some(text) {
+    server.answer(net, s, status: 200, kind: "text/plain", body: text)?
+  } else if path == "/visits" {
+    let n = visits.recv(within: 5000) else fail Gone
+    let now = min(n, 2147483646) + 1
+    visits.send(now, within: 0) else fail Gone
+    server.answer(net, s, status: 200, kind: "text/plain", body: describe(now))?
+  } else if path == "/echo" {
+    let body = part(s.input, at: ask.body)
+    server.answer(net, s, status: 200, kind: "application/octet-stream", body)?
+  } else {
+    server.answer(net, s, status: 404, kind: "text/plain", body: "there is nothing here\n")?
+  }
+}
+
+fn part(xs: Bytes[max 32768], at: bytes.Span) -> Bytes[max 32768] {
+  return if at.at + at.len <= xs.len { copy(xs[at.at..at.at + at.len]) } else { [] }
+}

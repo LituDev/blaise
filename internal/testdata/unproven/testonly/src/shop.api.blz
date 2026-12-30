@@ -1,0 +1,2 @@
+/// Half of n.
+fn half(n: U8) -> U8

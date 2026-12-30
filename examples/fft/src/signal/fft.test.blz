@@ -1,0 +1,43 @@
+/// Transforms a wave that turns twice over `n` points, there and back.
+fn wave(n: Int in 3..=100) -> Bool or FftError {
+  var plan: Plan
+  var inverse: Plan
+  prepare(n, inverse: false, plan)?
+  prepare(n, inverse: true, plan: inverse)?
+  var input: List[Complex, max 4096] = []
+  var out: List[Complex, max 4096] = []
+  var back: List[Complex, max 4096] = []
+  for i in 0..n {
+    input.push(root(12.566370614359172 * to_f64(i) / to_f64(n))) else fail BadLength
+  }
+  transform(plan, input, out)?
+  transform(inverse, input: out, out: back)?
+  if out.len != n || back.len != n || input.len != n { return false }
+  let size = to_f64(n)
+  for i in 0..n {
+    let want = if i == 2 { size } else { 0.0 }
+    if abs(to_f64(out[i].re) - want) > 0.001 || abs(to_f64(out[i].im)) > 0.001 { return false }
+    if abs(to_f64(back[i].re) / size - to_f64(input[i].re)) > 0.001 { return false }
+  }
+  return true
+}
+
+test "one wave is one line of the spectrum, and comes back" {
+  for n in 3..101 {
+    let ok = wave(n) else fail
+    expect ok
+  }
+}
+
+test "a transform needs its plan's length" {
+  var plan: Plan
+  prepare(8, inverse: false, plan) else fail
+  var input: List[Complex, max 4096] = []
+  var out: List[Complex, max 4096] = []
+  input.push(Complex { re: 1.0, im: 0.0 }) else fail
+  transform(plan, input, out) else |e| {
+    expect e == BadLength
+    return
+  }
+  fail
+}

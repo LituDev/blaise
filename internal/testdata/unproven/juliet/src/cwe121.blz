@@ -1,0 +1,306 @@
+use input
+
+type CharVoid {
+  char_first:  Array[U8, 16]
+  void_second: U64
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_fgets_01.c
+fn cwe121_cwe129_fgets_01_bad(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_fscanf_01.c
+fn cwe121_cwe129_fscanf_01_bad(data: I32) -> I32 {
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_large_01.c
+fn cwe121_cwe129_large_01_bad() -> I32 {
+  let data: I32 = 10
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_rand_01.c
+fn cwe121_cwe129_rand_01_bad(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_connect_socket_01.c
+fn cwe121_cwe129_connect_socket_01_bad(packet: Bytes[max 14]) -> I32 {
+  let data = input.atoi_bytes(packet)
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE131_loop_01.c
+fn cwe121_cwe131_loop_01_bad() -> I32 {
+  // FLAW: room for 10 bytes, not for 10 ints: two elements
+  var data: Array[I32, 2] = filled(0)
+  let source: Array[I32, 10] = filled(0)
+  for i in 0..10 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE131_memcpy_01.c
+fn cwe121_cwe131_memcpy_01_bad() -> Int in 0..=2 {
+  // FLAW: room for 10 bytes, not for 10 ints: two elements
+  var data: List[I32, max 2] = []
+  let source: Array[I32, 10] = filled(0)
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_cpy_01.c
+fn cwe121_cwe193_char_declare_cpy_01_bad() -> Int in 0..=10 {
+  // FLAW: no room for the terminator
+  var data: Bytes[max 10] = []
+  let source: Array[U8, 11] = [65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0]
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_loop_01.c
+fn cwe121_cwe193_char_declare_loop_01_bad() -> U8 {
+  // FLAW: no room for the terminator
+  var data: Array[U8, 10] = filled(0)
+  let source: Array[U8, 11] = [65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0]
+  for i in 0..source.len {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_memcpy_01.c
+fn cwe121_cwe193_char_declare_memcpy_01_bad() -> Int in 0..=10 {
+  // FLAW: no room for the terminator
+  var data: Bytes[max 10] = []
+  let source: Array[U8, 11] = [65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0]
+  var n: Int in 0..=10 = 0
+  while n < 10 && source[n] != 0 {
+    n = n + 1
+  }
+  // strlen(source) + 1 bytes
+  data.append(source[0..n + 1])
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_loop_01.c
+fn cwe121_cwe805_char_declare_loop_01_bad() -> U8 {
+  // FLAW: the destination is the small buffer
+  var data: Array[U8, 50] = filled(1)
+  let source: Array[U8, 100] = filled(67)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_memcpy_01.c
+fn cwe121_cwe805_char_declare_memcpy_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: List[U8, max 50] = []
+  let source: Array[U8, 100] = filled(67)
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_loop_01.c
+fn cwe121_cwe805_int_declare_loop_01_bad() -> I32 {
+  // FLAW: the destination is the small buffer
+  var data: Array[I32, 50] = filled(1)
+  let source: Array[I32, 100] = filled(0)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_memcpy_01.c
+fn cwe121_cwe805_int_declare_memcpy_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: List[I32, max 50] = []
+  let source: Array[I32, 100] = filled(0)
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int64_t_declare_loop_01.c
+fn cwe121_cwe805_int64_t_declare_loop_01_bad() -> I64 {
+  // FLAW: the destination is the small buffer
+  var data: Array[I64, 50] = filled(1)
+  let source: Array[I64, 100] = filled(0)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_loop_01.c
+fn cwe121_cwe805_struct_declare_loop_01_bad() -> I32 {
+  // FLAW: the destination is the small buffer
+  var data: Array[input.TwoInts, 50] = filled(input.TwoInts { int_one: 1, int_two: 1 })
+  let source: Array[input.TwoInts, 100] = filled(input.TwoInts { int_one: 0, int_two: 0 })
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0].int_one
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_memcpy_01.c
+fn cwe121_cwe805_struct_declare_memcpy_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: List[input.TwoInts, max 50] = []
+  let source: Array[input.TwoInts, 100] = filled(input.TwoInts { int_one: 0, int_two: 0 })
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncat_01.c
+fn cwe121_cwe805_char_declare_ncat_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: Text[max 50] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncpy_01.c
+fn cwe121_cwe805_char_declare_ncpy_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: Text[max 50] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data = source
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_snprintf_01.c
+fn cwe121_cwe805_char_declare_snprintf_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: Text[max 50] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source)
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_loop_01.c
+fn cwe121_cwe806_char_declare_loop_01_bad() -> U8 {
+  // FLAW: the source is longer than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Array[U8, 50] = filled(0)
+  for i in 0..data.len {
+    dest[i] = data[i]
+  }
+  return dest[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_memcpy_01.c
+fn cwe121_cwe806_char_declare_memcpy_01_bad() -> Int in 0..=50 {
+  let data: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 50] = []
+  // FLAW: the 99 bytes of the source are copied
+  dest.append(data[0..99]) else return 0
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_ncat_01.c
+fn cwe121_cwe806_char_declare_ncat_01_bad() -> Int in 0..=50 {
+  // FLAW: the source is longer than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest.append(data) else return 0
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_ncpy_01.c
+fn cwe121_cwe806_char_declare_ncpy_01_bad() -> Int in 0..=50 {
+  // FLAW: the source is longer than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest = data
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_snprintf_01.c
+fn cwe121_cwe806_char_declare_snprintf_01_bad() -> Int in 0..=50 {
+  // FLAW: the source is longer than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest.append(data)
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__char_type_overrun_memcpy_01.c
+fn cwe121_char_type_overrun_memcpy_01_bad() -> U64 {
+  let source: Array[U8, 32] = filled(48)
+  var s = CharVoid { char_first: filled(0), void_second: 7 }
+  // FLAW: the size of the whole struct, 24 bytes, into its 16-byte field
+  for i in 0..24 {
+    s.char_first[i] = source[i]
+  }
+  return s.void_second
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__dest_char_declare_cat_01.c
+fn cwe121_dest_char_declare_cat_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: Text[max 50] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cat_01.c
+fn cwe121_src_char_declare_cat_01_bad() -> Int in 0..=50 {
+  // FLAW: the source is longer than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest.append(data) else return 0
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__dest_char_declare_cpy_01.c
+fn cwe121_dest_char_declare_cpy_01_bad() -> Int in 0..=50 {
+  // FLAW: the destination is the small buffer
+  var data: Text[max 50] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data = source
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cpy_01.c
+fn cwe121_src_char_declare_cpy_01_bad() -> Int in 0..=50 {
+  // FLAW: the source is longer than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest = data
+  return dest.len
+}

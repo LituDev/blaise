@@ -1,0 +1,16 @@
+use bad
+
+/// Owned handles stored where they cannot be released once.
+type Holder {
+  h: bad.H
+}
+
+enum Coded {
+  Alpha = 1
+}
+
+fn uses() -> or bad.F
+
+fn copies() -> or bad.F
+
+fn passes(_e: bad.Each) -> I32

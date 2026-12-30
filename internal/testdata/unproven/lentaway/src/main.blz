@@ -1,0 +1,86 @@
+// A handle of a library has one owner, and only the owner gives it away.
+use pool
+
+fn main(_sys: System) -> Exit { return Success }
+
+fn eats(_b: sink pool.Buf) {}
+
+fn lent(b: pool.Buf) { eats(b) }
+
+fn lent_inout(b: inout pool.Buf) { eats(b) }
+
+fn lent_to_c(b: pool.Buf) { pool.eats(b) }
+
+fn bound(b: pool.Buf) {
+  let c = b
+  eats(c)
+}
+
+fn returned(b: pool.Buf) -> pool.Buf { return b }
+
+fn assigned(b: pool.Buf, into: inout pool.Buf) { into = b }
+
+fn chosen(b: pool.Buf, d: sink pool.Buf, k: Bool) -> pool.Buf { return if k { b } else { d } }
+
+fn named_by_if(c: Chan[pool.Buf, max 2]) {
+  if c.take() is some(b) { eats(b) }
+}
+
+fn named_by_match(c: Chan[pool.Buf, max 2]) {
+  match c.take() {
+    some(b) -> eats(b)
+    none    -> {}
+  }
+}
+
+// What was taken is held in o, and leaves it once.
+fn unwrapped_twice(c: Chan[pool.Buf, max 2]) {
+  let o = c.take()
+  let b = o else return
+  let d = o else return
+  eats(b)
+  eats(d)
+}
+
+fn list_unwrapped_twice(c: Chan[Bytes, max 2]) -> U64 {
+  let o = c.take()
+  let b = o else return 0
+  let d = o else return 0
+  return max(b.len, d.len)
+}
+
+fn copied(c: Chan[pool.Buf, max 2]) {
+  let o = c.take()
+  let _p = copy(o)
+}
+
+fn list_copied(c: Chan[Bytes, max 2]) {
+  let o = c.take()
+  let _p = copy(o)
+}
+
+// These own what they give away, or only look at it.
+fn owned(b: sink pool.Buf) { eats(b) }
+
+fn taken(c: Chan[pool.Buf, max 2]) {
+  let b = c.take() else return
+  eats(b)
+}
+
+fn unwrapped(c: Chan[pool.Buf, max 2]) {
+  let o = c.take()
+  let b = o else return
+  eats(b)
+}
+
+fn looked(c: Chan[pool.Buf, max 2]) -> I32 {
+  let o = c.take()
+  if o is some(b) { return pool.look(b) }
+  if o is some(b) { return pool.look(b) }
+  return 0
+}
+
+fn channel_shared(c: Chan[pool.Buf, max 2]) {
+  let same = c
+  taken(same)
+}

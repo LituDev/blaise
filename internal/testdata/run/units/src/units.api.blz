@@ -1,0 +1,23 @@
+// Units kept apart by a record each, and quiet else branches that hold a select or a nested
+// fail. Written as a fuzz seed: no other project reached these parts of
+// the checker (tools/fuzz-coverage.sh).
+
+type Meters {
+  raw: U32
+}
+
+type Millis {
+  raw: U32
+}
+
+error Slow { TooSlow, Stopped }
+
+/// Meters per second over `d` in `t`; TooSlow below `floor`.
+fn speed(d: Meters, t: Millis, floor: U32) -> U32 or Slow
+
+/// Sum of the distances, saturated at 1_000_000.
+fn total(ds: List[Meters, max 8]) -> Meters
+
+/// The first distance received on `c`, or the fallback when there is none
+/// within the wait, through a select in the else branch.
+fn first(c: Chan[U32, max 4], fallback: U32) -> Meters

@@ -1,0 +1,57 @@
+// The byte-level half of the cJSON port: white space, string literals in
+// both directions, the length of a number, cJSON_Minify. No tables here.
+
+error CharsError { Invalid, NoRoom }
+
+/// Where cJSON's buffer_skip_whitespace stops from `at`: the first byte
+/// above a space, or the last byte when only white space is left.
+fn skip_space(buf: Bytes[max 16777216], at: Int in 0..=16777216) -> Int in 0..=16777216
+  ensures result >= at
+  ensures at >= buf.len || result < buf.len
+
+/// 3 when the buffer starts with a UTF-8 byte order mark and has more than
+/// four bytes, else 0.
+fn after_bom(buf: Bytes[max 16777216]) -> Int in 0..=3
+  ensures result <= buf.len
+
+/// Reads the string literal at `at` (cJSON's parse_string) and appends its
+/// bytes, escapes resolved, to `out`. Leaves `at` after the closing quote.
+/// On failure `at` is where the original reports the error.
+fn unquote(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, out: inout Bytes[max 16777216]) -> or CharsError
+  requires at < buf.len
+  ensures at <= buf.len
+  ensures out.len >= old(out.len)
+
+/// Appends `src[from..from + len]` as a string literal (cJSON's
+/// print_string_ptr). As in C, the string ends at its first zero byte.
+/// `Invalid` when the range is not inside `src`.
+fn quote(src: Bytes[max 16777216], from: Int in 0..=16777216, len: Int in 0..=16777216, out: inout Bytes[max 16777216]) -> or CharsError
+
+/// How many bytes from `at` can belong to a number: digits, signs, `e`,
+/// `E` and `.`.
+fn number_len(buf: Bytes[max 16777216], at: Int in 0..=16777216) -> Int in 0..=16777216
+  ensures at + result <= buf.len || result == 0
+
+/// Whether the C string in `src[from..from + len]` equals the C string
+/// `name`; when not `exact`, without regard to the case of A to Z.
+fn same_name(src: Bytes[max 16777216], from: Int in 0..=16777216, len: Int in 0..=16777216, name: Bytes[max 16777216], exact: Bool) -> Bool
+
+/// Whether the C strings in `src[a..a + a_len]` and `src[b..b + b_len]`
+/// are equal; when not `exact`, without regard to the case of A to Z.
+fn same_pair(src: Bytes[max 16777216], a: Int in 0..=16777216, a_len: Int in 0..=16777216, b: Int in 0..=16777216, b_len: Int in 0..=16777216, exact: Bool) -> Bool
+
+/// Copies the C string in `src[from..from + len]`: up to its first zero
+/// byte.
+fn c_string(src: Bytes[max 16777216], from: Int in 0..=16777216, len: Int in 0..=16777216, out: set Bytes[max 16777216]) -> or CharsError
+
+/// Appends a number as cJSON's print_number writes it: a whole number as
+/// an int, else 15 significant digits, or 17 when 15 do not read back as
+/// the same number; `null` for a NaN or an infinity.
+fn number(d: F64, whole: I32, out: inout Bytes[max 16777216]) -> or CharsError
+
+/// compare_double: equal within DBL_EPSILON of the larger.
+fn same(a: F64, b: F64) -> Bool
+
+/// cJSON_Minify: copies the C string in `json` without the white space
+/// and the comments that are outside its string literals.
+fn minify(json: Bytes[max 16777216], out: set Bytes[max 16777216]) -> or CharsError

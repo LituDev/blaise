@@ -1,0 +1,31 @@
+const DIGITS: Array[U8, 16] = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+
+fn joined(a: U32, b: U32, xs: List[U8, max 64]) -> U8 {
+  return xs[a | b]
+}
+
+fn differ(a: U32, b: U32, xs: List[U8, max 64]) -> U8 {
+  return xs[a ^ b]
+}
+
+fn masked(a: U32, b: U32, xs: List[U8, max 64]) -> U8 {
+  return xs[a & b]
+}
+
+fn rest(a: Int in -1000..=1000, b: Int in 1..=64, xs: Array[U8, 128]) -> U8 {
+  return xs[a % b]
+}
+
+fn digit(b: U8) -> U8 {
+  return DIGITS[b >> 3]
+}
+
+fn rounded(x: F64) -> U8 {
+  let n: U8 = to_int(clamp(x, lo: 0.0, hi: 256.0))
+  return n
+}
+
+// -7 / 2 is -3 and not -4: division cuts towards zero.
+fn floored(a: Int in -9..=9) -> Bool {
+  return a / 2 * 2 <= a
+}

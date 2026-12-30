@@ -1,0 +1,4 @@
+name       = "tlv"
+kind       = "lib"
+stack_max  = 262144
+[dependencies]

@@ -1,0 +1,323 @@
+use std.bytes
+use std.crypto.sha1
+use std.encoding.base64
+use std.net.http
+use std.unicode.utf8
+
+const MAGIC: Text[max 36] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+fn new[max N](server: Bool) -> Reader[max N] {
+  return Reader {
+    message: [],
+    note: [],
+    code: 0,
+    server,
+    inside: false,
+    left: 0,
+    mask: 0,
+    last: false,
+    frame: More,
+    begun: More,
+    checked: 0,
+  }
+}
+
+fn read[max N](r: inout Reader[max N], buf: View[U8], at: inout Int in 0..=2147483647) -> Event or WsError {
+  while at < buf.len {
+    // Nothing counts after a close.
+    if r.code != 0 {
+      at = buf.len
+      return More
+    }
+    if !r.inside {
+      let whole = header(r, buf, at)?
+      if !whole { return More }
+    }
+    if at > buf.len { return More }
+    let n = min(r.left, buf.len - at)
+    if r.frame == Text || r.frame == Binary {
+      data(r, xs: buf[at..at + n])?
+    } else {
+      note(r, xs: buf[at..at + n])?
+    }
+    at = at + n
+    r.left = max(r.left - n, 0)
+    if r.left > 0 { return More }
+    r.inside = false
+    let event = ended(r)?
+    if event != More { return event }
+  }
+  return More
+}
+
+fn respond[max N](r: Reader[max N], event: Event, out: inout Bytes, mask: U32?) -> or NoMemory {
+  if event == Ping { frame(out, op: 10, xs: r.note, mask)? }
+  if event == Close { frame(out, op: 8, xs: r.note[0..min(r.note.len, 2)], mask)? }
+}
+
+fn write_text(out: inout Bytes, xs: View[U8], mask: U32?) -> or NoMemory {
+  frame(out, op: 1, xs, mask)?
+}
+
+fn write_binary(out: inout Bytes, xs: View[U8], mask: U32?) -> or NoMemory {
+  frame(out, op: 2, xs, mask)?
+}
+
+fn write_ping(out: inout Bytes, xs: View[U8], mask: U32?) -> or NoMemory {
+  frame(out, op: 9, xs: xs[0..min(xs.len, 125)], mask)?
+}
+
+fn write_close(out: inout Bytes, code: Int in 1000..=4999, reason: View[U8], mask: U32?) -> or NoMemory {
+  var both: Bytes = []
+  both.push(code >> 8)?
+  both.push(code & 255)?
+  both.append(reason[0..min(reason.len, 123)])?
+  frame(out, op: 8, xs: both, mask)?
+}
+
+fn close_for(e: WsError) -> Int in 1000..=4999 {
+  return match e {
+    NotUtf8  -> 1007
+    TooLong  -> 1009
+    NoMemory -> 1011
+    _        -> 1002
+  }
+}
+
+fn accept(buf: View[U8], r: http.Request, headers: List[http.Header, max 64], out: inout Bytes) -> or WsError {
+  if r.method.at + r.method.len > buf.len || r.minor != 1 { fail Handshake }
+  if buf[r.method.at..r.method.at + r.method.len] != "GET" { fail Handshake }
+  upgrades(buf, headers)?
+  if !http.has_word(buf, headers, name: "sec-websocket-version", word: "13") { fail Handshake }
+  let key = http.find(buf, headers, name: "sec-websocket-key") else fail Handshake
+  if key.at + key.len > buf.len { fail Handshake }
+  var bytes_of: Bytes = []
+  base64.decode(buf[key.at..key.at + key.len], out: bytes_of) else fail Handshake
+  if bytes_of.len != 16 { fail Handshake }
+  var answer: Bytes = []
+  proof(buf[key.at..key.at + key.len], out: answer) else fail NoMemory
+  out.append("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ") else fail NoMemory
+  out.append(answer) else fail NoMemory
+  out.append("\r\n\r\n") else fail NoMemory
+}
+
+fn connect(out: inout Bytes, host: View[U8], target: View[U8], key: Array[U8, 16]) -> or WsError {
+  for c in target {
+    if c <= 32 || c == 127 { fail Handshake }
+  }
+  var text: Bytes = []
+  base64.encode(key, out: text) else fail NoMemory
+  out.append("GET ") else fail NoMemory
+  out.append(target) else fail NoMemory
+  out.append(" HTTP/1.1\r\n") else fail NoMemory
+  http.write_header(out, name: "Host", value: host) else fail Handshake
+  http.write_header(out, name: "Sec-WebSocket-Key", value: text) else fail Handshake
+  out.append("Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\r\n") else fail NoMemory
+}
+
+fn accepted(buf: View[U8], r: http.Response, headers: List[http.Header, max 64], key: Array[U8, 16]) -> or WsError {
+  if r.status != 101 { fail Handshake }
+  upgrades(buf, headers)?
+  let got = http.find(buf, headers, name: "sec-websocket-accept") else fail Handshake
+  var text: Bytes = []
+  base64.encode(key, out: text) else fail NoMemory
+  var want: Bytes = []
+  proof(text, out: want) else fail NoMemory
+  if got.at + got.len > buf.len || !bytes.equal(buf[got.at..got.at + got.len], b: want) { fail Handshake }
+}
+
+fn upgrades(buf: View[U8], headers: List[http.Header, max 64]) -> or WsError {
+  if !http.has_word(buf, headers, name: "upgrade", word: "websocket") { fail Handshake }
+  if !http.has_word(buf, headers, name: "connection", word: "upgrade") { fail Handshake }
+}
+
+/// What a server answers to a key, to show that it knows WebSocket.
+fn proof(key: View[U8], out: inout Bytes) -> or base64.Base64Error {
+  var d = sha1.new()
+  sha1.write(d, xs: key)
+  sha1.write(d, xs: MAGIC)
+  base64.encode(sha1.sum(d), out)?
+}
+
+/// Reads what stands before the bytes of a frame. False, and `at` as it was,
+/// when not all of it has come.
+fn header[max N](r: inout Reader[max N], buf: View[U8], at: inout Int in 0..=2147483647) -> Bool or WsError
+  requires at < buf.len
+  ensures at <= buf.len
+{
+  if buf.len - at < 2 { return false }
+  let first = buf[at]
+  let second = buf[at + 1]
+  // No extension was agreed on, so their three bits are 0. A server is sent
+  // only masked frames, a client none.
+  if (first & 0x70) != 0 || (second >= 128) != r.server { fail Protocol }
+  let short = second & 127
+  let wide: Int in 0..=8 = match short {
+    126 -> 2
+    127 -> 8
+    _   -> 0
+  }
+  let masked: Int in 0..=4 = if r.server { 4 } else { 0 }
+  let size: Int in 2..=14 = 2 + wide + masked
+  if buf.len - at < size { return false }
+  start(r, first, short)?
+  var len: U64 = short
+  if wide == 2 {
+    let l: U16 = read_be(buf, at: at + 2)
+    len = l
+  }
+  if wide == 8 { len = read_be(buf, at: at + 2) }
+  // The shortest way to write a length is the only one.
+  if (wide == 2 && len < 126) || (wide == 8 && (len < 65536 || len >> 63 != 0)) { fail Protocol }
+  let is_data = r.frame == Text || r.frame == Binary
+  if len > 2147483647 || (is_data && r.message.len + len > N) { fail TooLong }
+  r.left = len
+  r.mask = 0
+  if masked == 4 { r.mask = read_le(buf, at: at + 2 + wide) }
+  r.inside = true
+  at = at + size
+  return true
+}
+
+/// Takes the kind of a frame, and whether it is the last of a message, from its
+/// first byte.
+fn start[max N](r: inout Reader[max N], first: U8, short: Int in 0..=127) -> or WsError {
+  let op = first & 15
+  r.last = first >= 128
+  if op >= 8 {
+    // What is about the line may come between the parts of a message, whole.
+    if !r.last || short > 125 { fail Protocol }
+    r.note = []
+    r.frame = match op {
+      8  -> Close
+      9  -> Ping
+      10 -> Pong
+      _  -> fail Protocol
+    }
+    return
+  }
+  if op == 0 {
+    if r.begun == More { fail Protocol }
+    r.frame = r.begun
+    return
+  }
+  if op > 2 || r.begun != More { fail Protocol }
+  r.begun = if op == 1 { Text } else { Binary }
+  r.frame = r.begun
+  r.message = []
+  r.checked = 0
+}
+
+/// Adds bytes of a message, and checks a text as far as it goes.
+fn data[max N](r: inout Reader[max N], xs: View[U8]) -> or WsError {
+  let from = r.message.len
+  if from + xs.len > N { fail TooLong }
+  r.message.append(xs) else fail TooLong
+  if r.server && from <= r.message.len {
+    unmask(r.message[from..], mask: r.mask)
+    r.mask = turned(r.mask, by: xs.len % 4)
+  }
+  if r.frame == Text { check(r, whole: r.last && xs.len >= r.left)? }
+}
+
+fn note[max N](r: inout Reader[max N], xs: View[U8]) -> or WsError {
+  for x in xs {
+    r.note.push(x ^ (r.mask & 255)) else fail Protocol
+    r.mask = turned(r.mask, by: 1)
+  }
+}
+
+/// Whether the text is UTF-8 up to its end, or but for a character that has not
+/// come whole.
+fn check[max N](r: inout Reader[max N], whole: Bool) -> or WsError {
+  var end = r.message.len
+  if !whole {
+    for back in 1..4 {
+      let i = r.message.len - back
+      if i < r.checked || i < 0 { break }
+      if r.message[i] >= 0xC0 && !utf8.full_rune(r.message[i..]) { end = i }
+      if r.message[i] >= 0xC0 || r.message[i] < 0x80 { break }
+    }
+  }
+  if r.checked > end { return }
+  if !utf8.valid(r.message[r.checked..end]) { fail NotUtf8 }
+  r.checked = end
+}
+
+/// What the frame that has come whole makes known.
+fn ended[max N](r: inout Reader[max N]) -> Event or WsError {
+  if r.frame == Close {
+    closed(r)?
+    return Close
+  }
+  if r.frame == Ping || r.frame == Pong { return r.frame }
+  if !r.last { return More }
+  r.begun = More
+  return r.frame
+}
+
+/// Reads why the other end closes: a number and a text.
+fn closed[max N](r: inout Reader[max N]) -> or WsError {
+  r.code = 1005
+  if r.note.len == 0 { return }
+  if r.note.len == 1 { fail Protocol }
+  let code: U16 = read_be(r.note, at: 0)
+  let known = (code >= 1000 && code <= 1014 && (code < 1004 || code > 1006)) || (code >= 3000 && code <= 4999)
+  if !known { fail Protocol }
+  if !utf8.valid(r.note[2..]) { fail NotUtf8 }
+  r.code = clamp(code, lo: 1000, hi: 4999)
+}
+
+/// The mask for the byte that is `by` further.
+fn turned(mask: U32, by: Int in 0..=3) -> U32 {
+  if by == 0 { return mask }
+  let m: Wrap[U32] = mask
+  return bits((m >> (by * 8)) | (m << (32 - by * 8)))
+}
+
+/// Takes the mask off `xs`, or puts it on.
+fn unmask(xs: inout View[U8], mask: U32) {
+  let low: U64 = mask
+  let wide: U64 = low * 4294967297
+  var at: Int in 0..=2147483647 = 0
+  while xs.len - at >= 8 {
+    let word: U64 = read_le(xs, at: at)
+    write_le(xs, at: at, value: word ^ wide)
+    at = at + 8
+  }
+  for i in 0..8 {
+    if at + i < xs.len { xs[at + i] = xs[at + i] ^ ((wide >> (i * 8)) & 255) }
+  }
+}
+
+/// Adds one whole frame.
+fn frame(out: inout Bytes, op: Int in 0..=15, xs: View[U8], mask: U32?) -> or NoMemory {
+  let top: Int in 0..=128 = if mask == none { 0 } else { 128 }
+  var head: Array[U8, 10] = filled(0)
+  head[0] = 128 + op
+  var size: Int in 2..=10 = 2
+  if xs.len < 126 {
+    head[1] = top + xs.len
+  } else if xs.len < 65536 {
+    head[1] = top + 126
+    let len: U16 = xs.len
+    write_be(head, at: 2, value: len)
+    size = 4
+  } else {
+    head[1] = top + 127
+    let len: U64 = xs.len
+    write_be(head, at: 2, value: len)
+    size = 10
+  }
+  out.append(head[0..size])?
+  if mask is some(m) {
+    var four: Array[U8, 4] = filled(0)
+    write_le(four, at: 0, value: m)
+    out.append(four)?
+    let from = out.len
+    out.append(xs)?
+    if from <= out.len { unmask(out[from..], mask: m) }
+    return
+  }
+  out.append(xs)?
+}

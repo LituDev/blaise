@@ -1,0 +1,10 @@
+// A module of the test build only: a .test.blz with no .api.blz or .blz.
+
+/// What the tests of shop start from.
+fn sample() -> U8 {
+  return 4
+}
+
+test "the sample is even" {
+  expect sample() % 2 == 0
+}

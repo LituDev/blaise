@@ -1,0 +1,267 @@
+use std.compress.lzw
+
+/// What the control block before a frame says of it.
+type Control {
+  delay: Int in 0..=65535
+  after: After
+  clear: U8?
+}
+
+fn blank() -> Frame {
+  return Frame { x: 0, y: 0, width: 0, height: 0, delay: 0, after: Keep, clear: none, colours: filled(0xFF000000), count: 0 }
+}
+
+fn open(xs: View[U8], at: inout Int in 0..=2147483647) -> Movie or GifError {
+  if xs.len < 13 || (xs[0..6] != "GIF89a" && xs[0..6] != "GIF87a") { fail Malformed }
+  let flags = xs[10]
+  let shared: Int in 0..=8 = if flags >= 128 { (flags & 7) + 1 } else { 0 }
+  at = 13 + (if shared == 0 { 0 } else { table_size(shared) })
+  if at > xs.len { fail Malformed }
+  return Movie { width: two(xs, at: 6), height: two(xs, at: 8), shared, loops: 1 }
+}
+
+fn next(xs: View[U8], m: inout Movie, at: inout Int in 0..=2147483647, most: Int in 0..=2147483647, f: inout Frame, pixels: inout Bytes) -> Bool or GifError {
+  pixels.truncate(0)
+  var c = Control { delay: 0, after: Keep, clear: none }
+  while at < xs.len {
+    let kind = xs[at]
+    at = at + 1
+    if kind == 0x3B { return false }
+    if kind == 0x21 {
+      at = extension(xs, m, at, c)?
+    } else if kind == 0x2C {
+      frame(xs, m, at, c, most, f)?
+      let apart = at + 9 <= xs.len && (xs[at + 8] & 0x40) != 0
+      at = unpack(xs, at: after_table(xs, at), f, pixels)?
+      if apart { put_in_order(f, pixels)? }
+      return true
+    } else {
+      fail Malformed
+    }
+  }
+  fail Malformed
+}
+
+fn rgba(f: Frame, pixels: View[U8], out: inout Bytes) -> or NoMemory {
+  out.reserve(pixels.len * 4)?
+  for p in pixels {
+    var four: Array[U8, 4] = filled(0)
+    write_le(four, at: 0, value: f.colours[p])
+    out.append(four)?
+  }
+}
+
+fn write_head(out: inout Bytes, m: Movie) -> or GifError {
+  out.append("GIF89a") else fail NoMemory
+  put_two(out, n: m.width)?
+  put_two(out, n: m.height)?
+  out.append("\u{0}\u{0}\u{0}") else fail NoMemory
+  if m.loops != 1 {
+    out.append("\u{21}") else fail NoMemory
+    out.push(255) else fail NoMemory
+    out.append("\u{B}NETSCAPE2.0\u{3}\u{1}") else fail NoMemory
+    put_two(out, n: max(m.loops - 1, 0))?
+    out.push(0) else fail NoMemory
+  }
+}
+
+fn write_frame(out: inout Bytes, f: Frame, pixels: View[U8]) -> or GifError {
+  if pixels.len != f.width * f.height || f.count == 0 { fail Malformed }
+  for p in pixels {
+    if p >= f.count { fail Malformed }
+  }
+  var depth: Int in 1..=8 = 1
+  for _i in 0..7 {
+    if depth < 8 && table_size(depth) < f.count * 3 { depth = depth + 1 }
+  }
+  let after: Int in 1..=3 = match f.after {
+    Keep    -> 1
+    Clear   -> 2
+    Restore -> 3
+  }
+  out.append("\u{21}") else fail NoMemory
+  out.push(0xF9) else fail NoMemory
+  out.push(4) else fail NoMemory
+  out.push(after * 4 + (if f.clear == none { 0 } else { 1 })) else fail NoMemory
+  put_two(out, n: f.delay)?
+  out.push(f.clear else 0) else fail NoMemory
+  out.append("\u{0},") else fail NoMemory
+  put_two(out, n: f.x)?
+  put_two(out, n: f.y)?
+  put_two(out, n: f.width)?
+  put_two(out, n: f.height)?
+  out.push(128 + depth - 1) else fail NoMemory
+  for i in 0..table_size(depth) / 3 {
+    let c: U32 = if i < f.count { f.colours[i & 255] } else { 0 }
+    out.push(c & 255) else fail NoMemory
+    out.push((c >> 8) & 255) else fail NoMemory
+    out.push((c >> 16) & 255) else fail NoMemory
+  }
+  let width: Int in 2..=8 = max(depth, 2)
+  out.push(width) else fail NoMemory
+  var packed: Bytes = []
+  lzw.compress(pixels, order: Lsb, width, out: packed) else fail NoMemory
+  blocks(packed, out)?
+}
+
+fn finish(out: inout Bytes) -> or GifError {
+  out.push(0x3B) else fail NoMemory
+}
+
+/// Two bytes, the lowest first; 0 past the end.
+fn two(xs: View[U8], at: Int in 0..=4294967295) -> U16 {
+  return if at + 2 <= xs.len { read_le(xs, at: at) } else { 0 }
+}
+
+fn put_two(out: inout Bytes, n: U16) -> or GifError {
+  out.push(n & 255) else fail NoMemory
+  out.push(n >> 8) else fail NoMemory
+}
+
+/// The bytes that a table of 2^bits colours takes.
+fn table_size(depth: Int in 1..=8) -> Int in 6..=768 {
+  return match depth {
+    1 -> 6
+    2 -> 12
+    3 -> 24
+    4 -> 48
+    5 -> 96
+    6 -> 192
+    7 -> 384
+    _ -> 768
+  }
+}
+
+/// Bytes come in blocks of up to 255, each behind its length, and 0 ends them.
+fn blocks(xs: View[U8], out: inout Bytes) -> or GifError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let n = min(xs.len - at, 255)
+    out.push(n) else fail NoMemory
+    out.append(xs[at..at + n]) else fail NoMemory
+    at = at + n
+  }
+  out.push(0) else fail NoMemory
+}
+
+/// Reads a block that is not a frame, and gives where it ends.
+fn extension(xs: View[U8], m: inout Movie, at: Int in 0..=2147483647, c: inout Control) -> Int in 0..=2147483647 or GifError {
+  if at + 2 > xs.len { fail Malformed }
+  let kind = xs[at]
+  if kind == 0xF9 {
+    if at + 7 > xs.len || xs[at + 1] != 4 || xs[at + 6] != 0 { fail Malformed }
+    let flags = xs[at + 2]
+    c.after = match (flags >> 2) & 7 {
+      2 -> Clear
+      3 -> Restore
+      _ -> Keep
+    }
+    c.delay = two(xs, at: at + 3)
+    c.clear = if (flags & 1) == 1 { some(xs[at + 5]) } else { none }
+    return at + 7
+  }
+  if kind != 0x01 && kind != 0xFE && kind != 0xFF { fail Malformed }
+  if at + 18 <= xs.len && kind == 0xFF && xs[at + 1] == 11 && xs[at + 2..at + 13] == "NETSCAPE2.0" && xs[at + 13] == 3 && xs[at + 14] == 1 {
+    let n = two(xs, at: at + 15)
+    m.loops = if n == 0 { 0 } else { n + 1 }
+  }
+  return after_blocks(xs, at: at + 1)
+}
+
+fn after_blocks(xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=2147483647 or GifError {
+  var p = at
+  while p < xs.len {
+    let n = xs[p]
+    p = min(p + 1 + n, 2147483647)
+    if n == 0 { return p }
+  }
+  fail Malformed
+}
+
+/// Reads where a frame goes, and its colours.
+fn frame(xs: View[U8], m: Movie, at: Int in 0..=2147483647, c: Control, most: Int in 0..=2147483647, f: inout Frame) -> or GifError {
+  if at + 9 > xs.len { fail Malformed }
+  f = blank()
+  f.x = two(xs, at)
+  f.y = two(xs, at: at + 2)
+  f.width = two(xs, at: at + 4)
+  f.height = two(xs, at: at + 6)
+  if f.x + f.width > m.width || f.y + f.height > m.height { fail Malformed }
+  if f.width * f.height > most { fail TooLong }
+  let flags = xs[at + 8]
+  if flags >= 128 {
+    table_of(xs, at: at + 9, depth: (flags & 7) + 1, f)?
+  } else {
+    if m.shared == 0 { fail Malformed }
+    table_of(xs, at: 13, depth: max(m.shared, 1), f)?
+  }
+  f.delay = c.delay
+  f.after = c.after
+  f.clear = c.clear
+  if c.clear is some(i) {
+    // Past the end of the table it makes that longer.
+    for k in 0..256 {
+      if k >= f.count && k <= i { f.colours[k] = 0 }
+    }
+    f.colours[i] = 0
+    f.count = max(f.count, i + 1)
+  }
+}
+
+fn table_of(xs: View[U8], at: Int in 0..=4294967295, depth: Int in 1..=8, f: inout Frame) -> or GifError {
+  let n = table_size(depth)
+  if at + n > xs.len { fail Malformed }
+  for i in 0..n / 3 { f.colours[i & 255] = xs[at + i * 3] + xs[at + i * 3 + 1] * 256 + xs[at + i * 3 + 2] * 65536 + 0xFF000000 }
+  f.count = n / 3
+}
+
+/// Where the pixels of the frame start whose place is at `at`.
+fn after_table(xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=2147483647 {
+  let flags: U8 = if at + 9 <= xs.len { xs[at + 8] } else { 0 }
+  return min(at + 9 + (if flags >= 128 { table_size((flags & 7) + 1) } else { 0 }), 2147483647)
+}
+
+/// Reads the pixels, and gives what is after them.
+fn unpack(xs: View[U8], at: Int in 0..=2147483647, f: Frame, pixels: inout Bytes) -> Int in 0..=2147483647 or GifError {
+  if at >= xs.len || xs[at] < 2 || xs[at] > 8 { fail Malformed }
+  var packed: Bytes = []
+  var p: Int in 0..=2147483647 = at + 1
+  while true {
+    if p >= xs.len { fail Malformed }
+    let n = xs[p]
+    if n == 0 { break }
+    if p + 1 + n > xs.len { fail Malformed }
+    packed.append(xs[p + 1..p + 1 + n]) else fail NoMemory
+    p = p + 1 + n
+  }
+  let want = f.width * f.height
+  if want > 2147483647 { fail TooLong }
+  lzw.decompress(packed, order: Lsb, width: xs[at], most: want, out: pixels) else |e| {
+    // Some programs leave out the code that ends the pixels.
+    if e != Malformed || pixels.len != want { fail Malformed }
+  }
+  if pixels.len != want { fail Malformed }
+  for x in pixels {
+    if x >= f.count { fail Malformed }
+  }
+  return min(p + 1, 2147483647)
+}
+
+/// Puts rows in order that came every eighth first, then those between.
+fn put_in_order(f: Frame, pixels: inout Bytes) -> or GifError {
+  var was: Bytes = []
+  was.append(pixels) else fail NoMemory
+  pixels.truncate(0)
+  // Which of the rows that came is row y: those of the passes before it, and
+  // the ones above it in its own.
+  let h = f.height
+  let a = (h + 7) / 8
+  let b = a + (h + 3) / 8
+  let c = b + (h + 1) / 4
+  for y in 0..h {
+    let row = if y % 8 == 0 { y / 8 } else if y % 8 == 4 { a + y / 8 } else if y % 4 == 2 { b + y / 4 } else { c + y / 2 }
+    let from = row * f.width
+    if from + f.width > was.len { fail Malformed }
+    pixels.append(was[from..from + f.width]) else fail NoMemory
+  }
+}

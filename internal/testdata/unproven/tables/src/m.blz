@@ -1,0 +1,67 @@
+fn stale_at(id: ItemId) -> U32 {
+  return items.at(id).n
+}
+
+fn no_clause(n: U32) -> ItemId or Full {
+  return items.insert(Item { n, tag: [] })
+}
+
+fn view_then_remove(id: ItemId) -> U32 {
+  let v = items.get(id) else return 0
+  items.drop(id)
+  return v.n
+}
+
+fn read_only(id: ItemId) {
+  let v = items.get(id) else return
+  v.n = 1
+}
+
+fn moved_twice() -> U32 {
+  let b: Bytes[max 8] = [1, 2]
+  let _c = b
+  let _d = b
+  return 0
+}
+
+fn grow_while_looping() -> or Full {
+  for row in items {
+    let _x = items.insert(Item { n: row.n, tag: [] })?
+  }
+}
+
+fn forever(n: U32) -> U32 {
+  if n == 0 { return 0 }
+  return forever(n - 1)
+}
+
+fn bump() {
+  counters.hits = 1
+}
+
+fn view_fallback(a: ItemId, b: ItemId) -> U32 {
+  let v = items.get(a) else items.at(b)
+  return v.n
+}
+
+fn remove_twice(id: ItemId)
+  writes items
+{
+  items.drop(id)
+  items.remove(id) else return
+}
+
+fn remove_two(a: ItemId, b: ItemId)
+  writes items
+{
+  items.drop(a)
+  items.drop(b)
+}
+
+fn remove_then_new(id: ItemId) -> or Full
+  writes items
+{
+  items.drop(id)
+  let fresh = items.insert(Item { n: 1, tag: [] })?
+  items.drop(fresh)
+}

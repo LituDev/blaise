@@ -1,0 +1,26 @@
+use std.crypto.hmac
+
+fn sha256(password: View[U8], salt: View[U8], turns: Int in 1..=4294967295, key: inout View[U8]) -> or NoMemory {
+  var text: Bytes = []
+  var number: U32 = 1
+  var at: Int in 0..=2147483647 = 0
+  while at < key.len {
+    text.truncate(0)
+    text.append(salt)?
+    var last: Array[U8, 4] = filled(0)
+    write_be(last, at: 0, value: number)
+    text.append(last)?
+    var u = hmac.sha256(password, xs: text)
+    var sum = copy(u)
+    for _i in 1..turns {
+      u = hmac.sha256(password, xs: u)
+      for j in 0..32 { sum[j] = sum[j] ^ u[j] }
+    }
+    for j in 0..32 {
+      if at + j < key.len { key[at + j] = sum[j] }
+    }
+    at = min(at + 32, 2147483647)
+    if number == 4294967295 { return }
+    number = number + 1
+  }
+}

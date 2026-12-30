@@ -1,0 +1,6 @@
+test "guards bound what the types do not" {
+  expect cube(10) == 1000
+  expect cube(1001) == 0
+  expect later(5, started: 1)
+  expect area(-3, h: 5) == 90
+}

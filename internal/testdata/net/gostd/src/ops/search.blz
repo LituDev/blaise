@@ -1,0 +1,29 @@
+use std.internal.reprog
+use std.regexp
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "find" {
+    let re = regexp.compile(a) else fail Refused
+    var s = regexp.search()
+    while regexp.next(re, xs: b, s) is some(m) { places(m, groups: re.program.groups, out)? }
+  } else if op == "resub" {
+    let re = regexp.compile(a) else fail Refused
+    regexp.replace_all(re, xs: b, with: "<$0|\u{24}{1}$x$$$2>", out) else fail Refused
+  } else if op == "requote" {
+    regexp.quote_meta(a, out) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn places(m: reprog.Match, groups: Int in 1..=10, out: inout Bytes) -> or Bad {
+  for i in 0..groups {
+    if m.groups[i] is some(g) {
+      out.append(describe(g.at)) else fail Refused
+      out.push(44) else fail Refused
+      out.append(describe(g.at + g.len)) else fail Refused
+    }
+    out.push(32) else fail Refused
+  }
+  out.push(10) else fail Refused
+}

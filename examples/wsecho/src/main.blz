@@ -1,0 +1,75 @@
+use std.net.http.server
+use std.net.websocket
+use std.net.websocket.line
+
+// A WebSocket server that sends every message back, to up to 256 clients at
+// once, each of them served by a light task.
+//
+// PORT is the port (9001 when it is not set; 0 lets the system choose). The
+// port is printed once the server listens.
+
+error WsError { BadPort, Socket(NetError), Tasks(TaskError) }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or WsError {
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    if e == Invalid { fail BadPort }
+    9001
+  }
+  let listener = sys.net.listen(port) else |e| fail Socket(e)
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(bound))
+  var clients: Tasks[max 256] = tasks()
+  let why = welcome(sys, listener, clients)
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Takes clients, and gives why it ended.
+fn welcome(sys: System, listener: Listener, clients: inout Tasks[max 256]) -> NetError {
+  while true {
+    let conn = sys.net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light serve(sys.net, clock: sys.clock, log: sys.stderr, conn) in clients else { sys.net.drop(conn) }
+  }
+}
+
+fn serve(net: Net, clock: Clock, log: Out, conn: Conn) {
+  var s: server.Session[max 65536] = server.new(conn)
+  while server.next(net, clock, s) is some(ask) {
+    answer(net, s, ask) else |e| {
+      if e != Gone { log.write_line(describe(e)) }
+    }
+  }
+}
+
+/// A request that asks for no WebSocket is told so.
+fn answer(net: Net, s: inout server.Session[max 65536], ask: server.Ask) -> or server.ServerError {
+  line.upgrade(net, s, ask) else |e| {
+    if e != Malformed { fail e }
+    server.answer(net, s, status: 400, kind: "text/plain", body: "a WebSocket is wanted here\n")?
+    return
+  }
+  talk(net, s)?
+}
+
+/// Sends back each message that is whole.
+fn talk(net: Net, s: inout server.Session[max 65536]) -> or server.ServerError {
+  var r: websocket.Reader[max 65536] = websocket.new(true)
+  while s.end == none {
+    if line.hear(net, s, r, within: 3600000) is some(event) {
+      if event == Text { line.send_text(net, s, xs: r.message)? }
+      if event == Binary { line.send_binary(net, s, xs: r.message)? }
+    }
+  }
+}

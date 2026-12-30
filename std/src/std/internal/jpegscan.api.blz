@@ -1,0 +1,57 @@
+// The scans of a JPEG file: the frequencies of its blocks, and from these the
+// samples of each part, brightness or a colour.
+
+use std.internal.jpegbits
+
+type Part {
+  id: U8
+  /// Its share of the samples across and down, 1, 2 or 4.
+  h: Int in 1..=4
+  v: Int in 1..=4
+  /// Which table of divisors it has.
+  quant: Int in 0..=3
+  /// Its blocks in a row and in a column, whole units of the picture.
+  across: Int in 0..=65536
+  down:   Int in 0..=65536
+  /// Where its first block is among those of all parts.
+  first: Int in 0..=33554431
+}
+
+/// What the scan to read has: `parts` of the picture, each with its codes, the
+/// frequencies from `low` to `high`, and of these which bits.
+type Scan {
+  count:  Int in 1..=4
+  parts:  Array[Int in 0..=3, 4]
+  dc:     Array[Int in 0..=3, 4]
+  ac:     Array[Int in 0..=3, 4]
+  low:    Int in 0..=63
+  high:   Int in 0..=63
+  before: Int in 0..=15
+  bit:    Int in 0..=13
+}
+
+type Picture {
+  width:       Int in 1..=65535
+  height:      Int in 1..=65535
+  count:       Int in 1..=4
+  parts:       Array[Part, 4]
+  max_h:       Int in 1..=4
+  max_v:       Int in 1..=4
+  progressive: Bool
+  /// Units between restart marks, 0 for none.
+  restart: Int in 0..=65535
+  quants:  Array[U16, 256]
+  dc:      Array[jpegbits.Codes, 4]
+  ac:      Array[jpegbits.Codes, 4]
+  scan:    Scan
+}
+
+error ScanError { Malformed, NoMemory }
+
+/// Reads a scan that starts at `at` and gives where it ends. A block has 64 of
+/// `coefs`, for a progressive picture, and otherwise its samples go at once to
+/// `planes`, 64 for a block, the rows of a part whole ones.
+fn read(xs: View[U8], at: Int in 0..=2147483647, p: Picture, coefs: inout List[I16], planes: inout Bytes) -> Int in 0..=2147483647 or ScanError
+
+/// Makes the samples from the frequencies of a progressive picture.
+fn finish(p: Picture, coefs: List[I16], planes: inout Bytes) -> or ScanError

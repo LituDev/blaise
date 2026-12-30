@@ -1,0 +1,37 @@
+// A regular expression read into a tree.
+
+use std.internal.reprog
+
+/// One is an instruction by itself; Group is `a` as group `x`.
+enum Kind { Empty, One, Cat, Alt, Repeat, Group }
+
+type Node {
+  kind: Kind
+  /// For One.
+  op: reprog.Op
+  x:  Int in 0..=1114111
+  y:  Int in 0..=511
+  /// For the others, what they are of.
+  a: Int in 0..=2147483647
+  b: Int in 0..=2147483647
+  /// For Repeat; most is 1001 when there is no end.
+  least: Int in 0..=1001
+  most:  Int in 0..=1001
+  lazy:  Bool
+  /// Whether it can match nothing.
+  empty: Bool
+}
+
+type Name {
+  at:    Int in 0..=65535
+  len:   Int in 0..=255
+  group: Int in 1..=9
+}
+
+/// Malformed: the syntax is not one that Go's regexp reads, or has \p. TooBig:
+/// it takes more than 512 steps, 512 ranges or nine groups.
+error RegexpError { Malformed, TooBig }
+
+/// Reads `pattern`, adds its nodes to `nodes`, the names of its groups to
+/// `names` and its ranges to `p`, and gives the root.
+fn parse(pattern: View[U8], p: inout reprog.Program, nodes: inout List[Node], names: inout List[Name, max 9]) -> Int in 0..=2147483647 or RegexpError

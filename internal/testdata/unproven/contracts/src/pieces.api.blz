@@ -1,0 +1,16 @@
+type Piece {
+  at:  Int in 0..=64
+  len: Int in 0..=64
+}
+
+fn unguarded(xs: Bytes[max 64], x: U8) -> Piece?
+  ensures result.at < xs.len
+
+fn past(xs: Bytes[max 64], x: U8) -> Piece?
+  ensures result == none || result.at < xs.len
+
+fn third(xs: Bytes[max 64], x: U8) -> U8
+  ensures result <= x / 3
+
+fn by_zero(xs: Bytes[max 64], x: U8) -> U8
+  ensures result <= x / 0

@@ -1,0 +1,23 @@
+fn fill() -> U8 {
+  var ys: List[U8, max 2] = []
+  ys.push(1) else return 0
+  ys.push(2) else return 0
+  let first = ys.get(5) else 0
+  let full: U8 = 255
+  let w: Wrap[U8] = full
+  let _b = w + 3
+  ys.push(3) else return 0
+  return first
+}
+
+fn bump(x: U8) -> Wrap[U8] {
+  let a: Wrap[U8] = x
+  return a + 5
+}
+
+/// A counter declared Wrap to dodge a proof: 255 + 1 would come back as 0.
+/// The modular value does not become a U8 by itself.
+fn launder(x: U8) -> U8 {
+  let w: Wrap[U8] = x
+  return w + 1
+}

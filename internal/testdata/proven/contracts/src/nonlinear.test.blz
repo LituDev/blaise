@@ -1,0 +1,6 @@
+test "products and quotients" {
+  expect area(30, h: 40) == 1200
+  expect slot(70, n: 64) == 6
+  expect low_byte(0x1234) == 0x34
+  expect pages(4097) == 2
+}

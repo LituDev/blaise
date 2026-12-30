@@ -1,0 +1,142 @@
+use std.simd
+
+/// A character and the bytes it takes; none at all when what is there is not
+/// UTF-8.
+type Read {
+  c:    Int in 0..=1114111
+  size: Int in 0..=4
+}
+
+fn valid(xs: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    at = plain(xs, at)
+    if at >= xs.len { return true }
+    let n = size_at(xs, at)
+    if n == 0 { return false }
+    at = at + n
+  }
+  return true
+}
+
+fn look(xs: View[U8], at: Int in 0..=2147483647) -> Rune {
+  let r = read(xs, at)
+  return if r.size == 0 { Rune { c: 0xFFFD, size: 1 } } else { Rune { c: r.c, size: r.size } }
+}
+
+fn decode_rune(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1114111 or Utf8Error {
+  let r = read(xs, at)
+  if r.size == 0 { fail Malformed }
+  at = at + r.size
+  return r.c
+}
+
+fn decode_last_rune(xs: View[U8], end: inout Int in 0..=2147483647) -> Int in 0..=1114111 or Utf8Error {
+  for back in 1..=4 {
+    if back <= end {
+      let r = read(xs, at: end - back)
+      if r.size == back {
+        end = end - back
+        return r.c
+      }
+    }
+  }
+  fail Malformed
+}
+
+fn size_at(xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=4 {
+  return read(xs, at).size
+}
+
+fn full_rune(xs: View[U8]) -> Bool {
+  if xs.len == 0 { return false }
+  let a = xs[0]
+  let need: Int in 1..=4 = if a < 0xC2 || a > 0xF4 { 1 } else if a < 0xE0 { 2 } else if a < 0xF0 { 3 } else { 4 }
+  if xs.len >= need { return true }
+  // One that cannot become a character is whole as it is.
+  if xs.len > 1 && !second(a, b: xs[1]) { return true }
+  return xs.len > 2 && (xs[2] & 0xC0) != 0x80
+}
+
+fn rune_len(c: Int in 0..=1114111) -> Int in 0..=4 {
+  if c >= 0xD800 && c < 0xE000 { return 0 }
+  return if c < 0x80 { 1 } else if c < 0x800 { 2 } else if c < 0x10000 { 3 } else { 4 }
+}
+
+fn append_rune(c: Int in 0..=1114111, out: inout Bytes) -> or Utf8Error {
+  let x: U32 = c
+  if x < 0x80 {
+    out.push(x & 127) else fail NoMemory
+  } else if x < 0x800 {
+    let two: Array[U8, 2] = [0xC0 + ((x >> 6) & 31), 0x80 + (x & 63)]
+    out.append(two) else fail NoMemory
+  } else if x < 0x10000 {
+    if x >= 0xD800 && x < 0xE000 { fail Malformed }
+    let three: Array[U8, 3] = [0xE0 + ((x >> 12) & 15), 0x80 + ((x >> 6) & 63), 0x80 + (x & 63)]
+    out.append(three) else fail NoMemory
+  } else {
+    let four: Array[U8, 4] = [0xF0 + ((x >> 18) & 7), 0x80 + ((x >> 12) & 63), 0x80 + ((x >> 6) & 63), 0x80 + (x & 63)]
+    out.append(four) else fail NoMemory
+  }
+}
+
+fn rune_count(xs: View[U8]) -> Int in 0..=2147483647 or Utf8Error {
+  var at: Int in 0..=2147483647 = 0
+  var n: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let to = plain(xs, at)
+    n = min(n + (max(to, at) - at), 2147483647)
+    at = to
+    if at >= xs.len { return n }
+    let size = size_at(xs, at)
+    if size == 0 { fail Malformed }
+    at = at + size
+    n = min(n + 1, 2147483647)
+  }
+  return n
+}
+
+/// The first place from `at` on that is not ASCII, or where fewer than sixteen
+/// bytes are left: they are looked at sixteen at a time.
+fn plain(xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=2147483647 {
+  let high = simd.splat(0x80)
+  var to = at
+  while to + 16 <= xs.len {
+    let skip = simd.first(simd.both(simd.load(xs, at: to), b: high))
+    if skip < 16 { return to + skip }
+    to = to + 16
+  }
+  return to
+}
+
+/// Whether b may follow a: neither a longer form than needed, nor half a
+/// surrogate pair, nor past the last character.
+fn second(a: U8, b: U8) -> Bool {
+  if (b & 0xC0) != 0x80 { return false }
+  return match a {
+    0xE0 -> b >= 0xA0
+    0xED -> b < 0xA0
+    0xF0 -> b >= 0x90
+    0xF4 -> b < 0x90
+    _    -> true
+  }
+}
+
+fn read(xs: View[U8], at: Int in 0..=2147483647) -> Read
+  requires at < xs.len
+  ensures at + result.size <= xs.len
+{
+  let bad = Read { c: 0, size: 0 }
+  let a = xs[at]
+  if a < 0x80 { return Read { c: a, size: 1 } }
+  if a < 0xC2 || a > 0xF4 || xs.len - at < 2 || !second(a, b: xs[at + 1]) { return bad }
+  let b = xs[at + 1] & 63
+  if a < 0xE0 { return Read { c: (a & 31) * 64 + b, size: 2 } }
+  if xs.len - at < 3 || (xs[at + 2] & 0xC0) != 0x80 { return bad }
+  let c = xs[at + 2] & 63
+  if a < 0xF0 { return Read { c: (a & 15) * 4096 + b * 64 + c, size: 3 } }
+  if xs.len - at < 4 || (xs[at + 3] & 0xC0) != 0x80 { return bad }
+  let n = (a & 7) * 262144 + b * 4096 + c * 64 + (xs[at + 3] & 63)
+  if n > 1114111 { return bad }
+  return Read { c: n, size: 4 }
+}

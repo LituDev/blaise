@@ -1,0 +1,11 @@
+// FNV-1a: a fast hash for short keys, and not for secrets.
+
+/// The hash of `xs`, in 32 bits or in 64.
+fn sum32a(xs: View[U8]) -> U32
+
+fn sum64a(xs: View[U8]) -> U64
+
+example "check values" {
+  expect sum64a("a") == 0xAF63DC4C8601EC8C
+  expect sum32a("a") == 0xE40C292C
+}

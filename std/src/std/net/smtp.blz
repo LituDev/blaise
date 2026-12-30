@@ -1,0 +1,227 @@
+use std.bytes
+use std.crypto.tls
+use std.encoding.base64
+use std.net.dns
+use std.net.textproto
+
+/// The address of a name, or why it has none.
+type Found {
+  address: U32
+  why:     dns.DnsError?
+}
+
+/// The line to the server, and until when the talk may go on. `eight` and `wide`:
+/// it takes 8BITMIME and SMTPUTF8.
+type Wire {
+  conn:  Conn
+  start: U64
+  ms:    Int in 0..=3600000
+  eight: Bool
+  wide:  Bool
+}
+
+fn send(
+  net: Net,
+  clock: Clock,
+  server: Server,
+  from: Text[max 254],
+  to: View[Text[max 254]],
+  message: View[U8]
+) -> or SmtpError {
+  if !fits(from) || to.len == 0 { fail BadAddress }
+  for one in to {
+    if one.len == 0 || !fits(one) { fail BadAddress }
+  }
+  let start = clock.millis()
+  let found = heavy find(net, name: server.host) within: server.ms else fail Timeout
+  if found.why != none { fail NoHost }
+  let left = left_of(server.ms, since: start, now: clock.millis())
+  let conn = net.connect(dns.dotted(found.address), port: server.port, within: left) else |e| {
+    fail if e == Wait { Timeout } else { Unreachable }
+  }
+  var w = Wire { conn, start, ms: server.ms, eight: false, wide: false }
+  greet(net, clock, w, server) else |e| {
+    net.drop(conn)
+    fail e
+  }
+  hand(net, clock, w, from, to, message) else |e| {
+    net.drop(conn)
+    fail e
+  }
+  net.drop(conn)
+}
+
+/// On a thread: it takes as long as the system lets it.
+fn find(net: Net, name: Text[max 253]) -> Found {
+  let address = dns.lookup(net, name) else |e| return Found { address: 0, why: some(e) }
+  return Found { address, why: none }
+}
+
+/// Everything before the mail: hello, TLS, and signing in.
+fn greet(net: Net, clock: Clock, w: inout Wire, server: Server) -> or SmtpError {
+  var raw: Bytes = []
+  var can: Bytes = []
+  if server.line == Secure { secure(net, clock, w, host: server.host)? }
+  let greeting = answer(net, clock, w, raw, text: can)?
+  if greeting != 220 { fail Refused }
+  hello(net, clock, w, raw, can)?
+  if server.line == Upgraded {
+    if !offers(can, what: "STARTTLS") { fail Insecure }
+    ask(net, clock, w, raw, line: "STARTTLS", want: 220)?
+    // What came before the line was secure could be from anybody.
+    if raw.len > 0 { fail Malformed }
+    secure(net, clock, w, host: server.host)?
+    hello(net, clock, w, raw, can)?
+  }
+  if server.user.len > 0 { sign_in(net, clock, w, server, raw)? }
+  // Nothing was asked yet that this could be the answer to.
+  if raw.len > 0 { fail Malformed }
+  w.eight = offers(can, what: "8BITMIME")
+  w.wide = offers(can, what: "SMTPUTF8")
+}
+
+fn hand(net: Net, clock: Clock, w: Wire, from: Text[max 254], to: View[Text[max 254]], message: View[U8]) -> or SmtpError {
+  var raw: Bytes = []
+  var line: Bytes = []
+  put_address(line, before: "MAIL FROM:<", from)?
+  if w.eight { line.append(" BODY=8BITMIME") else fail NoMemory }
+  if w.wide { line.append(" SMTPUTF8") else fail NoMemory }
+  ask(net, clock, w, raw, line, want: 250)?
+  for one in to {
+    line.truncate(0)
+    put_address(line, before: "RCPT TO:<", from: one)?
+    ask(net, clock, w, raw, line, want: 25)?
+  }
+  ask(net, clock, w, raw, line: "DATA", want: 354)?
+  var body: Bytes = []
+  textproto.write_dot(body, xs: message) else fail NoMemory
+  write(net, clock, w, xs: body)?
+  let code = answer(net, clock, w, raw, text: line)?
+  if code != 250 { fail Refused }
+  // The mail is on its way, whatever comes of this.
+  ask(net, clock, w, raw, line: "QUIT", want: 221) else |e| {
+    if e == NoMemory { fail e }
+  }
+}
+
+fn put_address(line: inout Bytes, before: View[U8], from: View[U8]) -> or SmtpError {
+  line.append(before) else fail NoMemory
+  line.append(from) else fail NoMemory
+  line.push(0x3E) else fail NoMemory
+}
+
+/// Whether an address can stand in a command.
+fn fits(address: View[U8]) -> Bool {
+  for x in address {
+    if x <= 32 || x == 0x3C || x == 0x3E || x == 127 { return false }
+  }
+  return true
+}
+
+/// Says hello, and has what the server can do in `can`.
+fn hello(net: Net, clock: Clock, w: Wire, raw: inout Bytes, can: inout Bytes) -> or SmtpError {
+  write(net, clock, w, xs: "EHLO localhost\r\n")?
+  let code = answer(net, clock, w, raw, text: can)?
+  if code == 250 { return }
+  can.truncate(0)
+  ask(net, clock, w, raw, line: "HELO localhost", want: 250)?
+}
+
+fn secure(net: Net, clock: Clock, w: Wire, host: Text[max 253]) -> or SmtpError {
+  let left = left(w, clock)
+  tls.connect(net, conn: w.conn, host, roots: "", within: left) else |e| {
+    fail match e {
+      Untrusted -> Untrusted
+      Expired   -> Untrusted
+      WrongName -> Untrusted
+      Timeout   -> Timeout
+      Closed    -> CutOff
+      _         -> Unreachable
+    }
+  }
+}
+
+/// AUTH PLAIN (RFC 4616).
+fn sign_in(net: Net, clock: Clock, w: Wire, server: Server, raw: inout Bytes) -> or SmtpError {
+  let here = server.host == "localhost" || server.host == "127.0.0.1"
+  if server.line == Plain && !here { fail Insecure }
+  var plain: Bytes = []
+  plain.push(0) else fail NoMemory
+  plain.append(server.user) else fail NoMemory
+  plain.push(0) else fail NoMemory
+  plain.append(server.password) else fail NoMemory
+  var line: Bytes = []
+  line.append("AUTH PLAIN ") else fail NoMemory
+  base64.encode(plain, out: line) else fail NoMemory
+  ask(net, clock, w, raw, line, want: 235) else |e| {
+    fail if e == Refused { Denied } else { e }
+  }
+}
+
+/// Whether a line of the answer to EHLO, but the first, starts with `what`.
+fn offers(can: View[U8], what: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  var first = true
+  while bytes.split_seq(can, sep: 10, at) is some(l) {
+    let end = l.at + what.len
+    if !first && what.len <= l.len && end <= can.len && bytes.equal_ascii_fold(can[l.at..end], b: what) {
+      if what.len == l.len || (end < can.len && can[end] == 32) { return true }
+    }
+    first = false
+  }
+  return false
+}
+
+/// Sends a command. Refused unless the answer is `want`, or starts with it when
+/// it has two digits.
+fn ask(net: Net, clock: Clock, w: Wire, raw: inout Bytes, line: View[U8], want: Int in 10..=999) -> or SmtpError {
+  var whole: Bytes = []
+  whole.append(line) else fail NoMemory
+  whole.append("\r\n") else fail NoMemory
+  write(net, clock, w, xs: whole)?
+  var text: Bytes = []
+  let code = answer(net, clock, w, raw, text)?
+  if code != want && code / 10 != want { fail Refused }
+}
+
+fn write(net: Net, clock: Clock, w: Wire, xs: View[U8]) -> or SmtpError {
+  var sent: Int in 0..=2147483647 = 0
+  while sent < xs.len {
+    let n = net.write(w.conn, bytes: xs[sent..xs.len], within: left(w, clock)) else |e| fail lost(e)
+    sent = min(sent + n, 2147483647)
+  }
+}
+
+/// Waits for the next answer, and takes it out of `raw`.
+fn answer(net: Net, clock: Clock, w: Wire, raw: inout Bytes, text: inout Bytes) -> Int in 100..=999 or SmtpError {
+  while true {
+    var at: Int in 0..=2147483647 = 0
+    let code = textproto.read_response(raw, at, text) else |e| {
+      if e == NoMemory { fail NoMemory }
+      if e != Partial || raw.len > 65536 { fail Malformed }
+      0
+    }
+    if code >= 100 && at <= raw.len {
+      var rest: Bytes = []
+      rest.append(raw[at..]) else fail NoMemory
+      raw = rest
+      return code
+    }
+    var piece: Bytes[max 4096] = []
+    let _ = net.read(w.conn, into: piece, within: left(w, clock)) else |e| fail lost(e)
+    raw.append(piece) else fail NoMemory
+  }
+}
+
+fn lost(e: NetError) -> SmtpError {
+  return if e == Wait { Timeout } else { CutOff }
+}
+
+fn left(w: Wire, clock: Clock) -> Int in 0..=3600000 {
+  return left_of(w.ms, since: w.start, now: clock.millis())
+}
+
+fn left_of(ms: Int in 0..=3600000, since: U64, now: U64) -> Int in 0..=3600000 {
+  if now < since { return ms }
+  return if now - since < ms { ms - (now - since) } else { 0 }
+}

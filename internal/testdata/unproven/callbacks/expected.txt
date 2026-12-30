@@ -1,0 +1,18 @@
+imports/ui.contract:16:22: C024 C could put values in View[Bool] that are no Bool; a callback takes a View of what may have any bits, as U8 and F32
+imports/ui.contract:20:17: C024 nothing says what xs is made of (expected xs.ptr = "$1" and xs.len = "$2")
+imports/ui.contract:20:31: C024 nothing says what n is made of (expected n = "$1")
+imports/ui.contract:22:5: C024 Half has no parameter m
+imports/ui.contract:25:5: C024 n has type I32; write n
+imports/ui.contract:27:5: C024 this is said twice
+src/app.api.blz:13:34: C002 a state that is a channel starts as a new one (expected chan())
+src/app.blz:6:3: C020 this call to each writes keys, which start does not declare (expected writes keys)
+src/app.blz:7:3: C020 this call to poll, from which C may call again, writes keys, which start does not declare (expected writes keys)
+src/app.blz:9:15: C024 add uses tables or state, and ui.Whenever does not say when C calls it: with `during call`, `during library` or `on thread` in the contract it may
+src/app.blz:10:15: C024 calls calls foreign function ui.quiet; a callback cannot call foreign code, unless C calls it `during call` or `during library`
+src/app.blz:18:3: V004 precondition of expect_one not proven (expected n == 1)
+src/app.blz:26:5: V004 precondition of expect_one not proven (expected n == 1)
+src/app.blz:35:5: V004 precondition of expect_one not proven (expected n == 1)
+src/app.blz:37:13: C003 keys.xs is part of keys, which change writes
+src/app.blz:44:11: C028 fill writes state sound, which loud also writes; a task's tables and states are its own
+src/app.blz:47:4: C016 quit stays the channel it is; to send and to receive, reset reads it (expected reads quit)
+src/app.blz:69:4: C023 again and poll call each other; only a function calling itself may recurse

@@ -1,0 +1,49 @@
+// std.net.udp: datagrams over IPv4.
+//
+// Opening a socket takes the program's Net. A task may be given one that
+// `main` opened.
+import cpp "stdint.h" {
+  /// A socket bound to a port, on every address of the machine.
+  type Socket = owned "bz::udp::Port*" release "bz::udp::close"
+
+  /// Who sent a datagram, or who gets one: 127.0.0.1 is 0x7F00_0001.
+  type Peer = struct "bz::udp::Peer" {
+    address: U32
+    port:    U16
+  }
+
+  error UdpError {
+    Denied = 1, InUse = 2, Timeout = -3, Failed
+  }
+
+  /// Takes `port`; port 0 lets the system choose one.
+  fn bind(net: Net, port: U16) -> Socket or UdpError
+    = "bz::udp::bind($port)"
+    result null -> UdpError
+    nothrow
+
+  /// The port the socket has.
+  fn port(s: Socket) -> U16 or UdpError
+    = "bz::udp::port($s)"
+    result negative -> UdpError
+    nothrow
+
+  /// The next datagram, waiting for one up to `within` milliseconds.
+  fn receive(
+    s: inout Socket,
+    into: set Bytes[max 65536],
+    from: set Peer,
+    within: Int in 0..=3600000
+  ) -> Int in 0..=65536 or UdpError
+    = "bz::udp::receive($s, $into.ptr, $into.cap, $from.ptr, $within)"
+    result negative -> UdpError
+    sets into.len = result
+    nothrow
+
+  /// Sends `bytes` as one datagram, which may be lost on the way. More than
+  /// 65507 bytes do not fit in one, and fail.
+  fn send(s: inout Socket, to: Peer, bytes: View[U8]) -> or UdpError
+    = "bz::udp::send($s, $to, $bytes.ptr, $bytes.len)"
+    result nonzero -> UdpError
+    nothrow
+}

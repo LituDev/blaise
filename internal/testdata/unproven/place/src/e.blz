@@ -1,0 +1,266 @@
+// A place is found in what a list was, so what finds it, or runs beside it, may not
+// change the list or give it away.
+
+fn assign_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  xs[cuts(xs)] = 7
+  return 1
+}
+
+fn assignval_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  xs[7] = byte(cuts(xs))
+  return 1
+}
+
+fn slice_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  wipes(xs[0..cuts(xs)])
+  return 1
+}
+
+fn slicelo_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  wipes(xs[cuts(xs)..8])
+  return 1
+}
+
+fn setarg_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  puts(xs[cuts(xs)])
+  return 1
+}
+
+fn inoutarg_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  bumps(xs[cuts(xs)])
+  return 1
+}
+
+fn wbeat_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  write_be(xs, at: cuts(xs) - 7, value: small())
+  return 1
+}
+
+fn ifidx_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  xs[if xs.len > 3 { cuts(xs) } else { 0 }] = 7
+  return 1
+}
+
+fn matchidx_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  xs[match xs[7] {
+    1 -> cuts(xs)
+    _ -> 0
+  }] = 7
+  return 1
+}
+
+fn splitsl_changed() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  parallel for p in split(xs[0..cuts(xs)], size: 2) {
+    for i in 0..p.xs.len { p.xs[i] = 1 }
+  }
+  return 1
+}
+
+fn assign_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  xs[eat(xs)] = 7
+  return 1
+}
+
+fn slicelo_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  wipes(xs[eat(xs)..8])
+  return 1
+}
+
+fn setarg_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  puts(xs[eat(xs)])
+  return 1
+}
+
+fn argread_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  let _q = reads2(xs[0..7], n: eat(xs))
+  return 1
+}
+
+fn trunc_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  xs.truncate(eat(xs))
+  return 1
+}
+
+fn push_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  xs.push(byte(eat(xs)))?
+  return 1
+}
+
+fn appendsl_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  var o: Bytes = []
+  o.append(xs[eat(xs)..8])?
+  return 1
+}
+
+fn read_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  let _q = xs[eat(xs)]
+  return 1
+}
+
+fn bin_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  let _q = xs.len + eat(xs)
+  return 1
+}
+
+fn split_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  parallel for p in split(xs, size: eat(xs)) {
+    for i in 0..p.xs.len { p.xs[i] = 1 }
+  }
+  return 1
+}
+
+fn natural_moved() -> U64 or NoMemory {
+  var xs: Bytes = []
+  for _i in 0..8 { xs.push(1)? }
+  if xs.len < 8 { return 0 }
+  let _q = keep(xs.len, xs: xs)
+  return 1
+}
+
+fn assign_state() -> U64 or Full {
+  if hold.xs.len < 8 { return 0 }
+  hold.xs[cutst()] = 7
+  return 1
+}
+
+fn setarg_field() -> U64 or Full {
+  var h = Hold { xs: [], ys: [], n: 0 }
+  for _i in 0..8 { h.xs.push(1)? }
+  if h.xs.len < 8 { return 0 }
+  puts(h.xs[cutb(h.xs)])
+  return 1
+}
+
+fn assign_whole() -> U64 or Full {
+  var h = Hold { xs: [], ys: [], n: 0 }
+  for _i in 0..8 { h.xs.push(1)? }
+  if h.xs.len < 8 { return 0 }
+  h.xs[cuth(h)] = 7
+  return 1
+}
+
+fn inoutarg_nested() -> U64 or Full {
+  var ls: List[Hold, max 4] = [Hold { xs: [], ys: [], n: 0 }]
+  for _i in 0..8 { ls[0].xs.push(1)? }
+  if ls[0].xs.len < 8 { return 0 }
+  bumps(ls[0].xs[cutl(ls)])
+  return 1
+}
+
+fn cutb(xs: inout List[U8, max 8]) -> Int in 7..=7
+  ensures xs.len == 0
+{
+  xs = []
+  return 7
+}
+
+fn keep(n: U64, xs: sink Bytes) -> U64 { return if n == xs.len { 1 } else { 0 } }
+
+fn byte(n: Int in 0..=7) -> U8 { return n }
+
+fn small() -> U32 { return 3 }
+
+fn cuts(xs: inout Bytes) -> Int in 7..=7
+  ensures xs.len == 0
+{
+  xs = []
+  return 7
+}
+
+fn eat(xs: sink Bytes) -> Int in 7..=7 {
+  if xs.len > 99 { return 7 }
+  return 7
+}
+
+fn cuth(h: inout Hold) -> Int in 7..=7 {
+  h.xs = []
+  return 7
+}
+
+fn cutl(ls: inout List[Hold, max 4]) -> Int in 7..=7
+  ensures ls.len == old(ls.len)
+{
+  if ls.len > 0 { ls[0].xs = [] }
+  return 7
+}
+
+fn cutst() -> Int in 7..=7
+  writes hold
+{
+  hold.xs = []
+  return 7
+}
+
+fn wipes(xs: inout View[U8]) { for i in 0..xs.len { xs[i] = 0 } }
+
+fn puts(x: set U8) { x = 3 }
+
+fn bumps(x: inout U8) { x = x / 2 }
+
+fn reads2(xs: View[U8], n: Int in 0..=7) -> Int in 0..=2000000 { return sum(xs) + n }
+
+fn sum(xs: View[U8]) -> Int in 0..=1000 {
+  var s: Int in 0..=1000 = 0
+  for x in xs { s = min(s + x, 1000) }
+  return s
+}

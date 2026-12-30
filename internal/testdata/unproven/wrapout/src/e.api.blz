@@ -1,0 +1,54 @@
+fn list(ws: List[Wrap[U8], max 4]) -> List[U8, max 4]
+
+fn wider(w: Wrap[U8]?) -> U16?
+
+fn same(w: Wrap[U8]?) -> U8?
+
+fn view(ws: View[Wrap[U8]]) -> U8
+
+fn through(p: U8) -> U8
+
+fn branch(yes: Bool, w: Wrap[U8], p: U8) -> U8
+
+fn broad(yes: Bool, w: Wrap[U8], p: U16) -> U16
+
+fn most(w: Wrap[U8]) -> U8
+
+fn least(w: Wrap[U8]) -> U8
+
+fn held(w: Wrap[U8]) -> U8
+
+fn size(w: Wrap[U8]) -> U8
+
+fn cut(w: Wrap[U16]) -> U8 or OutOfRange
+
+fn float(w: Wrap[U8]) -> F64
+
+fn below(w: Wrap[U8]) -> Int in -255..=0
+
+fn since(c: Count, w: Wrap[U64]) -> U64
+  requires w <= c
+
+fn word(w: Wrap[U8], b: Array[U8, 260]) -> U32
+
+fn place(w: Wrap[U8], xs: Array[U8, 256]) -> U8
+
+fn maybe(w: Wrap[U8], xs: Array[U8, 9]) -> U8?
+
+fn part(w: Wrap[U8], xs: Array[U8, 256]) -> U8
+
+fn from(w: Wrap[U8]) -> U8
+
+fn to(w: Wrap[U8]) -> U8
+
+fn parts_from(w: Wrap[U8]) -> U8
+
+fn parts_to(w: Wrap[U8]) -> U8
+
+fn parts_of(w: Wrap[U8]) -> U32
+
+fn told(w: Wrap[U8]) -> U8
+
+fn said(w: Wrap[U8], xs: Array[U8, 256]) -> U8
+
+fn kept(yes: Bool, w: Wrap[U8], p: U8) -> Wrap[U8]

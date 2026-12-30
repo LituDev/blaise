@@ -1,0 +1,5 @@
+src/e.blz:5:7: C021 this call to swaps uses table items while the view r is live (until line 6) (expected end the use of r first)
+src/e.blz:14:5: C021 this call to swaps uses table items while the view r is live (until line 15) (expected end the use of r first)
+src/e.blz:22:5: C021 this call to swaps uses table items while the edit view r is live (until line 23) (expected end the use of r first)
+src/e.blz:30:5: C021 this call to swaps uses table items while the view r is live (until line 31) (expected end the use of r first)
+src/e.blz:38:3: C021 this call to swaps uses table items while the view r is live (until line 39) (expected end the use of r first)

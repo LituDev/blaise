@@ -1,0 +1,42 @@
+// std.crypto.mldsa: ML-DSA (FIPS 204), signatures that a quantum computer cannot
+// forge either. By OpenSSL, 3.5 or later.
+//
+// `level` is 44, 65 or 87, of which 65 is the usual one. A private key is a seed
+// of 32 bytes, as std.crypto.rand fills. `purpose` says what a signature is for, and
+// may be empty; one for another is Forged.
+import cpp "stdint.h" link "openssl" {
+  /// BadKey: not a public key. Unsupported: the program runs with an OpenSSL
+  /// before 3.5.
+  error DsaError { BadKey = -1, Forged = -2, Unsupported = -13, Failed }
+
+  fn public_key(seed: Array[U8, 32], level: Int in 44..=87, out: set Bytes[max 2592]) -> Int in 0..=2592 or DsaError
+    = "bz::pki::public_of_seed(bz::pki::dsa_of($level), $seed.ptr, 32, $out.ptr, $out.cap)"
+    result negative -> DsaError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+    requires level == 44 || level == 65 || level == 87
+
+  fn sign(
+    seed: Array[U8, 32],
+    level: Int in 44..=87,
+    message: View[U8],
+    purpose: View[U8],
+    out: set Bytes[max 4627]
+  ) -> Int in 0..=4627 or DsaError
+    = "bz::pki::dsa_sign($level, $seed.ptr, $message.ptr, $message.len, $purpose.ptr, $purpose.len, $out.ptr, $out.cap)"
+    result negative -> DsaError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+    requires level == 44 || level == 65 || level == 87
+    requires purpose.len <= 255
+
+  /// Fails with Forged unless the signature is of this message, by this key.
+  fn verify(public: View[U8], message: View[U8], purpose: View[U8], signature: View[U8]) -> or DsaError
+    = "bz::pki::dsa_verify($public.ptr, $public.len, $message.ptr, $message.len, $purpose.ptr, $purpose.len, $signature.ptr, $signature.len)"
+    result nonzero -> DsaError
+    nothrow
+    never blocks from docs
+    requires purpose.len <= 255
+}

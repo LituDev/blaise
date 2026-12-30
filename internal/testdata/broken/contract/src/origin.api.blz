@@ -1,0 +1,1 @@
+fn g(x: Int in 0..=9) -> Int in 0..=9

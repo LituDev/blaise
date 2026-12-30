@@ -1,0 +1,6 @@
+name       = "rowcondition"
+kind       = "lib"
+stack_max  = 262144
+heap_max   = 1048576
+task_max   = 1
+chan_max   = 1

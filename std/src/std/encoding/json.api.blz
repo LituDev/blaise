@@ -1,0 +1,48 @@
+// JSON (RFC 8259), read a token at a time from the bytes it stands in, with
+// nothing built in memory. What is read is checked whole: a program that
+// gets as far as End has read one valid value.
+
+/// Key and Str are the text between the quotes, still escaped: see `text`.
+/// A Number reads with std.strconv.
+enum Kind { Object, ObjectEnd, List, ListEnd, Key, Str, Number, Yes, No, Null, End }
+
+type Token {
+  kind: Kind
+  at:   Int in 0..=2147483647
+  len:  Int in 0..=2147483647
+}
+
+/// What may come next.
+enum Next { Value, FirstValue, Key, FirstKey, More, Nothing }
+
+/// Where the reading is. An object or a list may be 256 deep.
+type Reader {
+  at:      Int in 0..=2147483647
+  depth:   Int in 0..=256
+  objects: Array[Bool, 256]
+  next:    Next
+}
+
+error JsonError { Malformed, TooDeep, NoMemory }
+
+fn start() -> Reader
+
+/// The next token of `src`, which is the same at each call.
+fn next(r: inout Reader, src: View[U8]) -> Token or JsonError
+
+/// Reads on to the end of the object or list that `t` starts; does nothing
+/// for any other token.
+fn skip(r: inout Reader, src: View[U8], t: Token) -> or JsonError
+
+/// Adds the text of a Key or Str to `out`, its escapes undone.
+fn text(src: View[U8], t: Token, out: inout Bytes) -> or JsonError
+
+/// Adds `xs`, which is UTF-8, to `out` as a string in quotes.
+fn quote(xs: View[U8], out: inout Bytes) -> or JsonError
+
+example "a list in an object" {
+  var r = start()
+  let open = next(r, src: "{\"n\": [1, true]}") else fail
+  let key = next(r, src: "{\"n\": [1, true]}") else fail
+  expect open.kind == Object && key == Token { kind: Key, at: 2, len: 1 }
+}

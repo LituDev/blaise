@@ -1,0 +1,5 @@
+name       = "web"
+kind       = "bin"
+stack_max  = 524288
+net_max    = 258
+[dependencies]

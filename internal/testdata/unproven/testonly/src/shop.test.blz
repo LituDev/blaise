@@ -1,0 +1,14 @@
+use fixtures
+
+fn helper(n: U8) -> U8 {
+  return n
+}
+
+fn lonely() -> U8 {
+  return 0
+}
+
+test "half of the sample" {
+  expect half(fixtures.sample()) == 2
+  expect small(fixtures.sample())
+}

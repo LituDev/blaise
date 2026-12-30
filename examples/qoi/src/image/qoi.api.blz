@@ -1,0 +1,26 @@
+// The QOI image format (qoiformat.org), as phoboslab/qoi encodes and
+// decodes it: a 14-byte header, then chunks that each stand for one pixel or
+// a run of them, then eight bytes of padding.
+
+/// The most pixels an image may have, as in the original.
+const PIXELS_MAX: U32 = 400_000_000
+
+/// What the header says. `channels` is 3 (RGB) or 4 (RGBA); `colorspace` is
+/// 0 (sRGB with linear alpha) or 1 (all linear), and only recorded.
+type Desc {
+  width:      U32
+  height:     U32
+  channels:   Int in 3..=4
+  colorspace: Int in 0..=1
+}
+
+error QoiError { BadHeader, BadSize, NoRoom }
+
+/// Appends the QOI file of `pixels`, rows from the top with no padding, to
+/// `out`. BadSize when `pixels` is not exactly the image `desc` describes.
+fn encode(pixels: Bytes, desc: Desc, out: inout Bytes) -> or QoiError
+
+/// Appends the pixels of the QOI file `src` to `out`, with as many channels
+/// as its header says. A file that ends early repeats its last pixel, as the
+/// original does.
+fn decode(src: Bytes, out: inout Bytes) -> Desc or QoiError

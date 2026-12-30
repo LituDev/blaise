@@ -1,0 +1,215 @@
+use cterm
+use std.unicode.utf8
+
+/// How long the rest of a key may take: Escape is also how others start.
+const PATIENCE: Int in 0..=3600000 = 40
+
+/// What stands at the start of the bytes that came: a key, a part of one, or
+/// something else that a terminal sends.
+enum Step {
+  Got(Press)
+  More
+  Other
+}
+
+fn open(sys: System) -> or TermError {
+  cterm.open(sys) else |e| fail named(e)
+  typed.pending = []
+}
+
+fn close(sys: System) {
+  cterm.close(sys)
+}
+
+fn size(sys: System) -> Size {
+  let both = cterm.size(sys)
+  let width = clamp(both / 65536, lo: 1, hi: 512)
+  return Size { width, height: clamp(both % 65536, lo: 1, hi: min(65536 / width, 512)) }
+}
+
+fn next(sys: System, within: Int in 0..=3600000) -> Event or TermError {
+  let start = sys.clock.millis()
+  while true {
+    var wait: Int in 0..=3600000 = 0
+    let partial = typed.pending.len > 0
+    if partial {
+      if key(false) is some(p) { return Pressed(p) }
+      wait = PATIENCE
+    } else {
+      let now = sys.clock.millis()
+      let gone = if now > start { now - start } else { 0 }
+      wait = if gone < within { within - gone } else { 0 }
+    }
+    // Emptied by a sequence that is no key: wait for another.
+    if partial && typed.pending.len == 0 { continue }
+    var more: Bytes[max 64] = []
+    let _ = cterm.read(sys, into: more, within: wait) else |e| {
+      if e == Resized { return Resized(size(sys)) }
+      if e != Timeout || !partial { fail named(e) }
+      if key(true) is some(p) { return Pressed(p) }
+      continue
+    }
+    typed.pending.append(more) else {
+      // No key is so long.
+      typed.pending = []
+      fail Failed
+    }
+  }
+}
+
+fn named(e: cterm.CtermError) -> TermError {
+  return match e {
+    Timeout    -> Timeout
+    Closed     -> Closed
+    NoTerminal -> NoTerminal
+    Resized    -> Failed
+    Failed     -> Failed
+  }
+}
+
+/// Takes the first key of what has come; none when it is not whole, unless it is
+/// `over`, or when there is none.
+fn key(over: Bool) -> Press?
+  writes typed
+{
+  var at: Int in 0..=2147483647 = 0
+  var found: Press? = none
+  while at < typed.pending.len && found == none {
+    let from = at
+    match step(typed.pending, at, over) {
+      Got(p) -> { found = some(p) }
+      More   -> { break }
+      Other  -> {}
+    }
+    if at <= from { break }
+  }
+  var rest: Bytes[max 128] = []
+  if at < typed.pending.len { rest.append(typed.pending[at..]) else return found }
+  typed.pending = rest
+  return found
+}
+
+fn step(xs: View[U8], at: inout Int in 0..=2147483647, over: Bool) -> Step {
+  if at >= xs.len { return More }
+  if xs[at] != 0x1B { return simple(xs, at, over) }
+  if at + 1 >= xs.len {
+    if !over { return More }
+    at = at + 1
+    return Got(bare(Escape))
+  }
+  let b = xs[at + 1]
+  if b == 0x5B && at + 2 < xs.len { return sequence(xs, at, over) }
+  if b == 0x4F && at + 2 < xs.len {
+    let last = xs[at + 2]
+    at = at + 3
+    return lettered(last, held: 0)
+  }
+  if (b == 0x5B || b == 0x4F) && !over { return More }
+  at = at + 1
+  // Escape twice is Escape and what follows; before all else it is Alt.
+  if b == 0x1B { return Got(bare(Escape)) }
+  match simple(xs, at, over) {
+    Got(p) -> { return Got(Press { key: p.key, ctrl: p.ctrl, alt: true, shift: p.shift }) }
+    More   -> {
+      at = max(at - 1, 0)
+      return More
+    }
+    Other -> { return Other }
+  }
+}
+
+fn bare(key: Key) -> Press {
+  return Press { key, ctrl: false, alt: false, shift: false }
+}
+
+/// A character, or one of the keys that are a single byte.
+fn simple(xs: View[U8], at: inout Int in 0..=2147483647, over: Bool) -> Step {
+  if at >= xs.len { return More }
+  let b = xs[at]
+  if b >= 128 {
+    if !over && !utf8.full_rune(xs[at..]) { return More }
+    let r = utf8.look(xs, at)
+    at = min(at + max(r.size, 1), 2147483647)
+    return Got(bare(Char(r.c)))
+  }
+  at = at + 1
+  if b == 0x0D || b == 0x0A { return Got(bare(Enter)) }
+  if b == 0x09 { return Got(bare(Tab)) }
+  if b == 0x7F || b == 0x08 { return Got(bare(Backspace)) }
+  if b >= 32 { return Got(bare(Char(b))) }
+  // Ctrl leaves the low five bits: of a letter, of a space, or of [ \\ ] ^ _.
+  let c: U8 = if b == 0 { 32 } else if b <= 26 { b + 96 } else { b + 64 }
+  return Got(Press { key: Char(c), ctrl: true, alt: false, shift: false })
+}
+
+/// ESC [ numbers and a last byte.
+fn sequence(xs: View[U8], at: inout Int in 0..=2147483647, over: Bool) -> Step {
+  var i: Int in 0..=2147483647 = min(at + 2, 2147483647)
+  var first: Int in 0..=9999 = 0
+  var second: Int in 0..=9999 = 0
+  var past = false
+  // The console of Linux writes F1 to F5 as ESC [ [ A to E.
+  let linux = i < xs.len && xs[i] == 0x5B
+  if linux { i = i + 1 }
+  while i < xs.len && xs[i] >= 0x20 && xs[i] < 0x40 {
+    let b = xs[i]
+    if b == 0x3B {
+      past = true
+    } else if b >= 0x30 && b <= 0x39 {
+      if past { second = min(second * 10 + (b - 0x30), 9999) } else { first = min(first * 10 + (b - 0x30), 9999) }
+    }
+    i = i + 1
+  }
+  if i >= xs.len {
+    if over { at = i }
+    return if over { Other } else { More }
+  }
+  let last = xs[i]
+  at = i + 1
+  if linux {
+    return if last >= 0x41 && last <= 0x45 { Got(bare(Function(last - 0x40))) } else { Other }
+  }
+  let held: Int in 0..=7 = if second >= 1 && second <= 8 { second - 1 } else { 0 }
+  if last == 0x7E { return numbered(first, held) }
+  return lettered(last, held)
+}
+
+/// `held` is 1 for shift, 2 for Alt and 4 for Ctrl, added up.
+fn holding(key: Key, held: Int in 0..=7) -> Step {
+  return Got(Press { key, ctrl: (held & 4) != 0, alt: (held & 2) != 0, shift: (held & 1) != 0 })
+}
+
+fn lettered(last: U8, held: Int in 0..=7) -> Step {
+  return match last {
+    0x41 -> holding(Up, held)
+    0x42 -> holding(Down, held)
+    0x43 -> holding(Right, held)
+    0x44 -> holding(Left, held)
+    0x46 -> holding(End, held)
+    0x48 -> holding(Home, held)
+    0x4D -> holding(Enter, held)
+    0x50 -> holding(Function(1), held)
+    0x51 -> holding(Function(2), held)
+    0x52 -> holding(Function(3), held)
+    0x53 -> holding(Function(4), held)
+    0x5A -> holding(Tab, held: held | 1)
+    _    -> Other
+  }
+}
+
+fn numbered(n: Int in 0..=9999, held: Int in 0..=7) -> Step {
+  if n >= 11 && n <= 15 { return holding(Function(n - 10), held) }
+  if n >= 17 && n <= 21 { return holding(Function(n - 11), held) }
+  if n == 23 || n == 24 { return holding(Function(n - 12), held) }
+  return match n {
+    1 -> holding(Home, held)
+    2 -> holding(Insert, held)
+    3 -> holding(Delete, held)
+    4 -> holding(End, held)
+    5 -> holding(PageUp, held)
+    6 -> holding(PageDown, held)
+    7 -> holding(Home, held)
+    8 -> holding(End, held)
+    _ -> Other
+  }
+}

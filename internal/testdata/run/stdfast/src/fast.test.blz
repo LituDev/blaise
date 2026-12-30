@@ -1,0 +1,85 @@
+use std.compress.gzip
+use std.crypto.md5
+use std.crypto.sha512
+use std.encoding.base64
+use std.encoding.hex
+use std.hash.crc32
+use std.slices
+
+test "known answers" {
+  let xs = bytes(5000)
+  let five = digits(md5.checksum(xs)) else fail
+  expect five == "75a29fe72fa851086f846a753378ffd4"
+  let long = digits(sha512.sum512(xs)) else fail
+  expect long == "a44776344900e7809f0929b56b52d1071d0fee27d47a89e49a2b5760acbcc57c731893c4d6d194bcd97f330e696cfd942fcf2c505ae23b9469e9533948c629e1"
+  expect crc32.checksum(xs) == 4133916031
+}
+
+test "in parts as in one" {
+  let xs = bytes(1500)
+  for n in 0..xs.len {
+    expect crc32.update(xs[n..], before: crc32.checksum(xs[0..n])) == crc32.checksum(xs)
+    var m = md5.new()
+    md5.write(m, xs: xs[0..n])
+    md5.write(m, xs: xs[n..])
+    expect md5.sum(m) == md5.checksum(xs)
+    var s = sha512.new()
+    sha512.write(s, xs: xs[0..n])
+    sha512.write(s, xs: xs[n..])
+    expect sha512.sum(s) == sha512.sum512(xs)
+  }
+}
+
+test "there and back, at every length" {
+  for n in 0..600 {
+    let xs = bytes(n)
+    var out: Bytes = []
+    var back: Bytes = []
+    hex.encode(xs, out) else fail
+    hex.decode(out, out: back) else fail
+    expect back == xs
+    out = []
+    back = []
+    base64.encode(xs, out) else fail
+    base64.decode(out, out: back) else fail
+    expect back == xs
+    out = []
+    back = []
+    gzip.compress(xs, out) else fail
+    gzip.decompress(out, most: 5000, out: back) else fail
+    expect back == xs
+  }
+}
+
+test "every byte that is no digit is refused, wherever it is" {
+  let xs = bytes(150)
+  var sixes: Bytes = []
+  var many: Bytes = []
+  hex.encode(xs, out: sixes) else fail
+  base64.encode(xs, out: many) else fail
+  for c in 0..256 {
+    let at = c * 7 % 200
+    if at >= sixes.len || at >= many.len { fail }
+    let was = sixes[at]
+    sixes[at] = c
+    var back: Bytes = []
+    var ok = true
+    hex.decode(sixes, out: back) else |e| { ok = e == NoMemory }
+    expect ok == ((c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102))
+    sixes[at] = was
+    let before = many[at]
+    many[at] = c
+    ok = true
+    base64.decode(many, out: back) else |e| { ok = e == NoMemory }
+    expect ok == ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 43 || c == 47)
+    many[at] = before
+  }
+}
+
+test "sorted" {
+  var xs: List[I64] = []
+  for i in 0..5000 { xs.push(i * 7919 % 5003) else fail }
+  slices.sort(xs)
+  expect slices.is_sorted(xs)
+  expect xs.len == 5000
+}

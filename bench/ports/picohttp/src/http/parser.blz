@@ -1,0 +1,275 @@
+use std.math.bits
+
+const HT: U8 = 0x09
+const LF: U8 = 0x0A
+const CR: U8 = 0x0D
+const SP: U8 = 0x20
+const COLON: U8 = 0x3A
+const DEL: U8 = 0x7F
+
+// The original's token_char_map as two bit masks: bit c of TOKEN_LOW for
+// the bytes under 64, bit c - 64 of TOKEN_HIGH for those from 64 to 127.
+const TOKEN_LOW: U64 = 0x03FF6CFA00000000
+const TOKEN_HIGH: U64 = 0x57FFFFFFC7FFFFFE
+
+// Eight bytes in a U64: a 1, a space and the top bit in each, and all bits.
+const ONES: U64 = 0x0101010101010101
+const SPACES: U64 = 0x2020202020202020
+const TOPS: U64 = 0x8080808080808080
+const ALL: U64 = 0xFFFFFFFFFFFFFFFF
+
+fn parse_request(buf: Bytes[max 65535], last_len: Int in 0..=65535, headers: set List[Header, max 64]) -> Request or HttpError {
+  headers = []
+  if last_len != 0 { complete(buf, last_len)? }
+  var at: Int in 0..=65535 = 0
+  if buf.len == 0 { fail Partial }
+  // Some clients add an empty line after the body of a POST.
+  if buf[0] == CR {
+    if buf.len == 1 { fail Partial }
+    if buf[1] != LF { fail Invalid }
+    at = 2
+  } else if buf[0] == LF {
+    at = 1
+  }
+  let method = token(buf, at, next: SP)?
+  after_spaces(buf, at)?
+  let path = target(buf, at)?
+  after_spaces(buf, at)?
+  if method.len == 0 || path.len == 0 { fail Invalid }
+  let minor = version(buf, at)?
+  newline(buf, at)?
+  header_block(buf, at, headers)?
+  return Request { method, path, minor, size: at }
+}
+
+fn parse_response(buf: Bytes[max 65535], last_len: Int in 0..=65535, headers: set List[Header, max 64]) -> Response or HttpError {
+  headers = []
+  if last_len != 0 { complete(buf, last_len)? }
+  var at: Int in 0..=65535 = 0
+  let minor = version(buf, at)?
+  if buf[at] != SP { fail Invalid }
+  after_spaces(buf, at)?
+  // Three digits and one more byte, as the original asks.
+  if buf.len - at < 4 { fail Partial }
+  if buf[at] < 0x31 || buf[at] > 0x35 { fail Invalid }
+  let hundreds = buf[at] - 0x30
+  let tens = digit(buf[at + 1], low: 0x30, high: 0x39)?
+  let ones = digit(buf[at + 2], low: 0x30, high: 0x39)?
+  at = at + 3
+  let line = to_eol(buf, at)?
+  // The message comes with the spaces before it; anything else straight
+  // after the status is garbage.
+  let end = line.at + line.len
+  var from: Int in 0..=65535 = line.at
+  if line.len != 0 && buf[from] != SP { fail Invalid }
+  while from < end && buf[from] == SP {
+    from = from + 1
+  }
+  header_block(buf, at, headers)?
+  let message = Span { at: from, len: end - from }
+  return Response { minor, status: hundreds * 100 + tens * 10 + ones, message, size: at }
+}
+
+fn parse_headers(buf: Bytes[max 65535], last_len: Int in 0..=65535, headers: set List[Header, max 64]) -> Int in 0..=65535 or HttpError {
+  headers = []
+  if last_len != 0 { complete(buf, last_len)? }
+  var at: Int in 0..=65535 = 0
+  header_block(buf, at, headers)?
+  return at
+}
+
+/// Looks for the blank line from three bytes before `last_len`: a cheap
+/// answer to input that arrives a byte at a time.
+fn complete(buf: Bytes[max 65535], last_len: Int in 0..=65535) -> or HttpError {
+  let seen = min(last_len, buf.len)
+  var p: Int in 0..=65535 = 0
+  if seen >= 3 { p = seen - 3 }
+  var one = false
+  while p < buf.len {
+    let c = buf[p]
+    p = p + 1
+    if c == CR {
+      if p == buf.len { fail Partial }
+      if buf[p] != LF { fail Invalid }
+      p = p + 1
+    }
+    if c == CR || c == LF {
+      if one { return }
+      one = true
+    } else {
+      one = false
+    }
+  }
+  fail Partial
+}
+
+/// The original's token_char_map: the characters of a method or a header
+/// name.
+fn is_token(c: U8) -> Bool {
+  if c >= 128 { return false }
+  if c < 64 { return ((TOKEN_LOW >> c) & 1) == 1 }
+  let bit: U8 = c - 64
+  return ((TOKEN_HIGH >> bit) & 1) == 1
+}
+
+/// A control character other than a tab: what ends a header value.
+fn is_ctl(c: U8) -> Bool {
+  return (c < SP && c != HT) || c == DEL
+}
+
+/// Reads token characters up to `next`, and leaves `at` on it.
+fn token(buf: Bytes[max 65535], at: inout Int in 0..=65535, next: U8) -> Span or HttpError
+  ensures at < buf.len
+  ensures result.at + result.len <= buf.len
+{
+  let start = at
+  var p: Int in 0..=65535 = at
+  while p < buf.len && buf[p] != next {
+    if !is_token(buf[p]) { fail Invalid }
+    p = p + 1
+  }
+  if p >= buf.len { fail Partial }
+  at = p
+  return Span { at: start, len: p - start }
+}
+
+/// Reads a request target up to the space after it, and leaves `at` on
+/// that space.
+fn target(buf: Bytes[max 65535], at: inout Int in 0..=65535) -> Span or HttpError
+  ensures at < buf.len
+  ensures result.at + result.len <= buf.len
+{
+  let start = at
+  var p: Int in 0..=65535 = at
+  while p < buf.len && buf[p] != SP {
+    if buf[p] < SP || buf[p] == DEL { fail Invalid }
+    p = p + 1
+  }
+  if p >= buf.len { fail Partial }
+  at = p
+  return Span { at: start, len: p - start }
+}
+
+/// Steps over the byte at `at` and the spaces after it.
+fn after_spaces(buf: Bytes[max 65535], at: inout Int in 0..=65535) -> or HttpError
+  requires at < buf.len
+  ensures at < buf.len
+{
+  var p: Int in 0..=65535 = at + 1
+  while p < buf.len && buf[p] == SP {
+    p = p + 1
+  }
+  if p >= buf.len { fail Partial }
+  at = p
+}
+
+/// Reads "HTTP/1." and one digit. It wants one byte more than it reads,
+/// so that the caller may look at the byte after.
+fn version(buf: Bytes[max 65535], at: inout Int in 0..=65535) -> Int in 0..=9 or HttpError
+  requires at <= buf.len
+  ensures at < buf.len
+{
+  if buf.len - at < 9 { fail Partial }
+  if buf[at] != 0x48 || buf[at + 1] != 0x54 || buf[at + 2] != 0x54 || buf[at + 3] != 0x50 { fail Invalid }
+  if buf[at + 4] != 0x2F || buf[at + 5] != 0x31 || buf[at + 6] != 0x2E { fail Invalid }
+  let minor = digit(buf[at + 7], low: 0x30, high: 0x39)?
+  at = at + 8
+  return minor
+}
+
+/// The value of an ASCII digit between `low` and `high`.
+fn digit(c: U8, low: Int in 0x30..=0x39, high: Int in 0x30..=0x39) -> Int in 0..=9 or HttpError {
+  if c < low || c > high { fail Invalid }
+  return c - 0x30
+}
+
+/// Steps over a line ending at `at`: CR LF, or LF alone.
+fn newline(buf: Bytes[max 65535], at: inout Int in 0..=65535) -> or HttpError
+  requires at < buf.len
+  ensures at <= buf.len
+{
+  if buf[at] == CR {
+    if at + 1 == buf.len { fail Partial }
+    if buf[at + 1] != LF { fail Invalid }
+    at = at + 2
+  } else if buf[at] == LF {
+    at = at + 1
+  } else {
+    fail Invalid
+  }
+}
+
+/// Reads to the end of the line and steps over the line ending. The span
+/// is the line without that ending.
+fn to_eol(buf: Bytes[max 65535], at: inout Int in 0..=65535) -> Span or HttpError
+  requires at <= buf.len
+  ensures at <= buf.len
+  ensures result.at + result.len <= buf.len
+{
+  let start = at
+  var p: Int in 0..=65535 = at
+  while p < buf.len {
+    // Eight bytes at once. The lowest bit left marks the first byte that is
+    // not printable ASCII; it may still be fine, and the next lines decide.
+    if buf.len - p >= 8 {
+      let x: Wrap[U64] = read_le(buf, at: p)
+      let high = (x + ONES) | x
+      let low = (x - SPACES) & (x ^ ALL)
+      let odd = (high | low) & TOPS
+      if odd == 0 {
+        p = p + 8
+        continue
+      }
+      p = p + bits.trailing_zeros(odd) / 8
+    }
+    if is_ctl(buf[p]) { break }
+    p = p + 1
+  }
+  if p >= buf.len { fail Partial }
+  if buf[p] == CR {
+    if p + 1 == buf.len { fail Partial }
+    if buf[p + 1] != LF { fail Invalid }
+    at = p + 2
+    return Span { at: start, len: p - start }
+  }
+  if buf[p] != LF { fail Invalid }
+  at = p + 1
+  return Span { at: start, len: p - start }
+}
+
+/// Reads header lines up to the blank line, and steps over it.
+fn header_block(buf: Bytes[max 65535], at: inout Int in 0..=65535, headers: inout List[Header, max 64]) -> or HttpError
+  requires at <= buf.len
+  ensures at <= buf.len
+{
+  while at < buf.len {
+    let c = buf[at]
+    if c == CR || c == LF {
+      newline(buf, at)?
+      return
+    }
+    if headers.len == headers.cap { fail Invalid }
+    var name = Span { at: 0, len: 0 }
+    // A line that starts with a space continues the header before it.
+    if headers.len == 0 || (c != SP && c != HT) {
+      name = token(buf, at, next: COLON)?
+      if name.len == 0 { fail Invalid }
+      at = at + 1
+      while at < buf.len && (buf[at] == SP || buf[at] == HT) {
+        at = at + 1
+      }
+      if at >= buf.len { fail Partial }
+    }
+    let line = to_eol(buf, at)?
+    let first = line.at
+    var end: Int in 0..=65535 = first + line.len
+    while end > first && (buf[end - 1] == SP || buf[end - 1] == HT) {
+      end = end - 1
+    }
+    headers.push(Header { name, value: Span { at: first, len: end - first } }) else fail Invalid
+  }
+  fail Partial
+}
+
+// The tests below are the cases of the original's test.c, with what the
+// original returns for each: bench/picohttp/tests.py writes them.

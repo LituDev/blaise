@@ -1,0 +1,83 @@
+use std.bytes
+
+/// Adds the kinds of the tokens of `src` to `out`, a letter each.
+fn kinds(src: View[U8], out: inout Text[max 64]) -> or JsonError {
+  var r = start()
+  while true {
+    let t = next(r, src)?
+    let c: Text[max 1] = match t.kind {
+      Object    -> "{"
+      ObjectEnd -> "}"
+      List      -> "["
+      ListEnd   -> "]"
+      Key       -> "k"
+      Str       -> "s"
+      Number    -> "n"
+      Yes       -> "t"
+      No        -> "f"
+      Null      -> "0"
+      End       -> "."
+    }
+    out.append(c) else fail NoMemory
+    if t.kind == End { return }
+  }
+}
+
+fn gives(src: View[U8], want: Text[max 64]) -> Bool {
+  var out: Text[max 64] = ""
+  kinds(src, out) else |e| return e == NoMemory && want.len == 64
+  return out == want
+}
+
+/// Whether `src` is found malformed after the tokens `want`.
+fn stops(src: View[U8], want: Text[max 64]) -> Bool {
+  var out: Text[max 64] = ""
+  kinds(src, out) else |e| return e == Malformed && out == want
+  return false
+}
+
+fn unquoted(src: View[U8], want: View[U8]) -> Bool {
+  var r = start()
+  let t = next(r, src) else |e| return e == NoMemory
+  var out: Bytes = []
+  text(src, t, out) else |e| return want.len == 0 && e == Malformed
+  return bytes.equal(out, b: want)
+}
+
+test "values" {
+  expect gives("1", want: "n.")
+  expect gives(" [ ] ", want: "[].")
+  expect gives("{\"a\": [1, -2.5e+3, \"x\", true, false, null], \"b\": {}}", want: "{k[nnstf0]k{}}.")
+}
+
+test "what is not JSON" {
+  expect stops("", want: "")
+  expect stops("[1,]", want: "[n")
+  expect stops("{\"a\" 1}", want: "{")
+  expect stops("{\"a\": 1,}", want: "{kn")
+  expect stops("[1}", want: "[n")
+  expect stops("01", want: "")
+  expect stops("1 2", want: "n")
+  expect stops("\"a\nb\"", want: "")
+  expect stops("\"\\x\"", want: "")
+  expect stops("tru", want: "")
+}
+
+test "escapes" {
+  expect unquoted("\"a\\n\\u00e9\\\"\"", want: "a\n\u{E9}\"")
+  expect unquoted("\"\\ud83d\\ude00\"", want: "\u{1F600}")
+  expect unquoted("\"\\ud83d\"", want: "")
+  var out: Bytes = []
+  quote("a\"\n\u{E9}\\", out) else fail
+  expect bytes.equal(out, b: "\"a\\\"\\u000a\u{E9}\\\\\"")
+}
+
+test "skip" {
+  let src: Text[max 32] = "[[1, {\"a\": [2]}], 3]"
+  var r = start()
+  let _a = next(r, src) else fail
+  let b = next(r, src) else fail
+  skip(r, src, t: b) else fail
+  let c = next(r, src) else fail
+  expect c.kind == Number && c.at == 18
+}

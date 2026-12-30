@@ -1,0 +1,6 @@
+src/main.blz:13:3: V004 precondition of need not proven (expected a < b)
+src/main.blz:20:3: V004 precondition of need not proven (expected a < b)
+src/main.blz:33:3: V004 precondition of need not proven (expected a < b)
+src/main.blz:41:3: V004 precondition of need not proven (expected a < b)
+src/main.blz:60:3: V004 precondition of need not proven (expected a < b)
+src/main.blz:70:3: V004 precondition of need not proven (expected a < b)

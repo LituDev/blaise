@@ -1,0 +1,34 @@
+error RecvError { Short, BadVersion, UnknownSession, TooManySessions, BufferFull }
+
+table sessions: Session[max 64] {
+  ssrc:     U32
+  next_seq: Wrap[U16]
+  lost:     Count
+}
+
+table packets: Packet[max 2048] {
+  session:    SessionId
+  seq:        U16
+  arrived_us: U64
+  payload:    Bytes[max 1400]
+}
+
+/// Registers a stream. The first expected sequence number is `first_seq`.
+fn open(ssrc: U32, first_seq: U16) -> SessionId or RecvError
+  writes sessions
+
+/// Parses one datagram and stores it for its session.
+fn accept(buf: Bytes[max 1412], now_us: U64) -> PacketId or RecvError
+  writes packets, sessions
+
+/// Drops packets older than `max_age_us`. Returns how many were dropped.
+fn expire(now_us: U64, max_age_us: U64) -> Int in 0..=2048
+  writes packets
+
+example "a packet for a known session is stored" {
+  let sid = open(7, first_seq: 100) else fail
+  let pid = accept([0x80, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 7, 0xAA], now_us: 5) else fail
+  let p = packets.get(pid) else fail
+  expect p.session == sid
+  expect p.payload.len == 1
+}

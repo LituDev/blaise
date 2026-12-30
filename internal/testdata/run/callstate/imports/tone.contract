@@ -1,0 +1,42 @@
+import cpp "tone.h" {
+  type Event = struct "tone_event" {
+    kind: Int in 0..=99
+    x:    F32
+  }
+
+  /// The rest of the list, from each place on; false ends it.
+  callback Rest(xs: View[I32]) -> Bool = "int (*)(const int*, int)"
+    xs.ptr = "$1"
+    xs.len = "$2"
+    during call
+
+  callback Seen(e: Event, name: Text[max 16]) = "tone_seen"
+    e = "*$2"
+    name = "$2->name"
+    during library from docs
+
+  /// Two samples a frame.
+  callback Fill(out: inout View[F32]) = "tone_fill"
+    out.ptr = "$2"
+    out.len = "$3 * 2"
+    on thread
+
+  fn each(xs: View[I32], f: Rest)
+    = "tone_each($xs.ptr, static_cast<int>($xs.len), $f)"
+    no library callbacks
+    nothrow
+
+  fn on_event(f: Seen)
+    = "(void)(tone_handler = $f)"
+    no library callbacks
+    nothrow
+
+  fn poll(n: Int in 0..=99)
+    = "tone_poll($n)"
+    nothrow
+
+  fn play(f: Fill, times: Int in 0..=99) -> F32
+    = "tone_play($f, $times)"
+    no library callbacks
+    nothrow
+}

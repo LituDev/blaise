@@ -1,0 +1,2 @@
+src/e.blz:4:29: C022 g was moved; an owned handle has one owner and cannot be copied
+src/e.blz:10:29: C022 g was moved; an owned handle has one owner and cannot be copied

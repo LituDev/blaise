@@ -1,0 +1,28 @@
+// m: every go says what its task runs on.
+
+fn starts(c: Chan[U8, max 1]) -> or TaskError {
+  let a = go idle(c)?
+  a.join(within: 10)?
+  let b = go light(c) else |e| fail e
+  b.join(within: 10)?
+  let d = go heavy(c)?
+  d.join(within: 10)?
+  let e = go heavy c
+  e.join(within: 10)?
+  let f = go light c
+  f.join(within: 10)?
+  let g = go heavy light(c)?
+  g.join(within: 10)?
+}
+
+fn idle(c: Chan[U8, max 1]) {
+  c.close()
+}
+
+fn light(c: Chan[U8, max 1]) {
+  c.close()
+}
+
+fn heavy(c: Chan[U8, max 1]) {
+  c.close()
+}

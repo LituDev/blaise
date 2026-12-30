@@ -1,0 +1,7 @@
+test "a task runs jobs whose frames together are larger than its stack" {
+  let c: Chan[U64, max 1] = chan() else fail
+  let t = go heavy run(c) else fail
+  let got = c.recv(within: 20000) else fail
+  expect got == 78
+  t.join(within: 2000) else fail
+}

@@ -1,0 +1,4 @@
+// Checked before m, which uses it.
+
+fn shut(c: Chan[U8, max 1])
+fn peek(c: Chan[U8, max 1]) -> Bool

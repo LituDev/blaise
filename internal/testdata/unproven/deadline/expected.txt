@@ -1,0 +1,3 @@
+src/e.blz:5:25: V002 index 9 is not proven below ar.len (expected 0 <= 9 < ar.len)
+src/e.blz:11:36: C035 at is read here and changed by moves(at) * 500 later in the same expression (expected a let on the line before that holds at)
+src/e.blz:17:13: V002 index 3 is not proven below bs.len (expected 0 <= 3 < bs.len)

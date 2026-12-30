@@ -1,0 +1,7 @@
+name = "large"
+kind = "lib"
+stack_max = 4194304
+heap_max = 4194304
+task_max = 4
+chan_max = 2
+[dependencies]

@@ -1,0 +1,4 @@
+name       = "parallel"
+kind       = "bin"
+stack_max  = 65536
+chan_max   = 4

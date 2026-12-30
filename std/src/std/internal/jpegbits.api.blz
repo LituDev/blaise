@@ -1,0 +1,36 @@
+// The bits of a JPEG scan, the highest of a byte first, and its Huffman codes.
+
+type Bits {
+  /// Where the next byte is that is not in `held`.
+  at:   Int in 0..=2147483647
+  held: Wrap[U64]
+  have: Int in 0..=64
+}
+
+/// `fast` has the length of a code times 256 and its symbol for each nine bits
+/// that begin with it, 0 for a longer one. For those `last` is the last code of
+/// each length, -1 for none, and `place` what to add for its symbol's place.
+type Codes {
+  fast:    Array[U16, 512]
+  last:    Array[Int in -1..=65535, 17]
+  place:   Array[Int in -65535..=255, 17]
+  symbols: Array[U8, 256]
+}
+
+error BitError { Malformed }
+
+fn no_codes() -> Codes
+
+/// How many codes there are of 1 to 16 bits, and then their symbols.
+fn build(counts: View[U8], symbols: View[U8]) -> Codes or BitError
+  requires counts.len == 16 && symbols.len <= 256
+
+fn start(at: Int in 0..=2147483647) -> Bits
+
+fn symbol(xs: View[U8], b: inout Bits, c: Codes) -> U8 or BitError
+
+/// The next n bits as a number.
+fn take(xs: View[U8], b: inout Bits, n: Int in 0..=16) -> U16 or BitError
+
+/// The next n bits as JPEG writes a number that may be below 0.
+fn signed(xs: View[U8], b: inout Bits, n: Int in 0..=16) -> Int in -65535..=65535 or BitError

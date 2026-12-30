@@ -1,0 +1,20 @@
+test "a request ends after its blank line" {
+  let req: Bytes[max 4096] = [71, 69, 84, 32, 47, 13, 10, 13, 10, 71]
+  expect request_end(req, from: 0) == some(9)
+  expect request_end(req, from: 9) == none
+}
+
+test "the answer goes in whole or not at all" {
+  var out: Bytes[max 16384] = []
+  put_reply(out) else fail
+  expect out.len == REPLY.len
+  expect out[0] == 72
+}
+
+test "dropping the front keeps the rest in order" {
+  var out: Bytes[max 4096] = [1, 2, 3, 4]
+  drop_front(out, count: 3)
+  expect out.len == 1 && out[0] == 4
+  drop_front(out, count: 9)
+  expect out.len == 0
+}

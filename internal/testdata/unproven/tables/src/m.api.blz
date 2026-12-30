@@ -1,0 +1,33 @@
+type Counters {
+  hits: U32
+}
+
+table items: Item[max 16] {
+  n:   U32
+  tag: Bytes[max 8]
+}
+
+state counters: Counters = Counters { hits: 0 }
+
+fn stale_at(id: ItemId) -> U32
+  reads items
+
+fn no_clause(n: U32) -> ItemId or Full
+
+fn view_then_remove(id: ItemId) -> U32
+  writes items
+
+fn read_only(id: ItemId)
+  writes items
+
+fn moved_twice() -> U32
+
+fn grow_while_looping() -> or Full
+  writes items
+
+fn forever(n: U32) -> U32
+
+fn bump()
+
+fn view_fallback(a: ItemId, b: ItemId) -> U32
+  reads items

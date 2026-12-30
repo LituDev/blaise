@@ -1,0 +1,81 @@
+use seq
+
+type Tag {
+  name: Text[max 8]
+  n:    U32
+}
+
+fn number(t: Tag) -> U32 {
+  return t.n
+}
+
+fn wide(x: U8) -> U32 {
+  return x
+}
+
+fn total(a: Wrap[U32], b: U32) -> Wrap[U32] {
+  return a + b
+}
+
+fn hump(x: U8) -> U8 {
+  return if x < 9 { x * 3 } else { 1 }
+}
+
+fn high(x: U8) -> Bool {
+  return x > 20
+}
+
+fn second(xs: View[U8]) -> U8 {
+  return if xs.len > 1 { xs[1] } else { 0 }
+}
+
+test "a type only this test has" {
+  let ts: List[Tag, max 3] = [Tag { name: "a", n: 7 }, Tag { name: "b", n: 8 }]
+  var ns: List[U32] = []
+  seq.map(ts, out: ns, f: number) else fail
+  expect ns.len == 2
+  if ns.len == 2 { expect ns[0] == 7 && ns[1] == 8 }
+  let last = seq.hand(Tag { name: "c", n: 9 })
+  expect last.name == "c"
+}
+
+test "each set of types has a copy of its own" {
+  let bs: Array[U8, 5] = [3, 10, 20, 30, 40]
+  var ws: List[U32] = []
+  seq.map(bs, out: ws, f: wide) else fail
+  let from: Wrap[U32] = 0xFFFFFFFF
+  expect bits(seq.fold(ws, start: from, f: total)) == 102
+  expect (seq.find(bs, wanted: high) else 0) == 30
+  expect (seq.find("abc", wanted: high) else 0) == 97
+}
+
+test "changed in place, set, and passed on" {
+  var a: Text[max 4] = "a"
+  var b: Text[max 4] = "b"
+  seq.swap(a, b)
+  expect a == "b" && b == "a"
+  var three: Array[Bool, 3]
+  seq.fill(true, out: three)
+  expect three[2]
+}
+
+test "errors and depth" {
+  let five: U8? = some(5)
+  let got = seq.must(five) else fail
+  expect got == 5
+  let xs: Array[U8, 6] = [1, 5, 19, 21, 22, 30]
+  let xs_end = seq.descend(xs, right: high) else fail
+  expect xs_end == 30
+  let few: Array[U8, 3] = [1, 2, 3]
+  let few_end = seq.descend(few, right: high) else fail
+  expect few_end == 1
+}
+
+test "a function in a contract, and one that takes a view" {
+  let top = seq.peak(hump, n: 20)
+  expect top == 24
+  let rows: Array[Array[U8, 2], 2] = [[1, 2], [3, 4]]
+  var out: List[U8] = []
+  seq.ends(rows, out, last: second) else fail
+  if out.len == 2 { expect out[1] == 4 }
+}

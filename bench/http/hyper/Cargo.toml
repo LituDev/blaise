@@ -1,0 +1,15 @@
+[package]
+name = "hello-hyper"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Only hyper and tokio: the small adapter hyper-util would give is in main.rs.
+[dependencies]
+hyper = { version = "1", features = ["http1", "server"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"

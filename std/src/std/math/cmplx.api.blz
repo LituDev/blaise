@@ -1,0 +1,37 @@
+// Complex numbers.
+
+type Complex {
+  re: F64
+  im: F64
+}
+
+fn add(a: Complex, b: Complex) -> Complex
+
+fn sub(a: Complex, b: Complex) -> Complex
+
+fn mul(a: Complex, b: Complex) -> Complex
+
+fn div(a: Complex, b: Complex) -> Complex
+
+fn conj(a: Complex) -> Complex
+
+/// The distance from 0, and the angle from the positive axis.
+fn abs_of(a: Complex) -> F64
+
+fn phase(a: Complex) -> F64
+
+/// The number at such a distance and angle.
+fn rect(r: F64, angle: F64) -> Complex
+
+fn exp(a: Complex) -> Complex
+
+fn log(a: Complex) -> Complex
+
+fn sqrt(a: Complex) -> Complex
+
+fn pow(a: Complex, b: Complex) -> Complex
+
+example "i times i" {
+  let i = Complex { re: 0.0, im: 1.0 }
+  expect mul(i, b: i).re == -1.0
+}

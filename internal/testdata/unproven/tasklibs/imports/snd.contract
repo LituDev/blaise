@@ -1,0 +1,10 @@
+import cpp "lib.h" {
+  type Buf = owned "void*" release "lib_free"
+
+  callback Audio(n: I32) = "void (*)(int)"
+    on thread
+
+  fn play(f: Audio)
+    = "lib_play($f)"
+    nothrow
+}

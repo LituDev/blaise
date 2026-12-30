@@ -1,0 +1,39 @@
+imports/bad.contract:8:8: C024 a field of a C struct is an integer, Bool, a float, a C struct record or an array of whole C integers or floats, not Text[max 4]
+imports/bad.contract:30:6: C024 a foreign function must say nothrow, or throws and the variant exceptions become
+imports/bad.contract:35:12: C024 a foreign function is either nothrow or throws a variant
+imports/bad.contract:39:7: C024 $y is not a parameter of unknown_param
+imports/bad.contract:43:7: C024 $xs is a collection; write $xs.ptr, $xs.len or $xs.cap
+imports/bad.contract:47:7: C024 $x.ptr: only a collection, text or set parameter has .ptr
+imports/bad.contract:52:5: C024 bad.E needs one variant without a code, for codes it does not list
+imports/bad.contract:57:5: C024 bad.F has more than one variant without a code; name the variant: -> F.V
+imports/bad.contract:62:24: C024 wrong_error fails with bad.F, not E
+imports/bad.contract:67:5: C024 result null tests an owned handle or a text result
+imports/bad.contract:72:5: C024 the result's range Int in 0..=9 does not fit the capacity 4 of out
+imports/bad.contract:75:24: C024 a foreign function returns an integer, Bool, a float, text, a C struct record, an array of whole C integers or floats, or an owned handle, not Bytes[max 4]
+imports/bad.contract:81:24: C024 missing_error needs an error type: add `or E` to the result
+imports/bad.contract:85:7: C024 $n is a set parameter; write $n.ptr for the pointer C writes to
+imports/bad.contract:88:15: C024 only a list, Bytes, an integer, Bool or a C struct record can be a set parameter of a foreign function
+imports/bad.contract:96:20: C024 a callback parameter is passed with the default convention, or is an inout View
+imports/bad.contract:102:17: C024 a callback is passed with the default convention
+imports/bad.contract:106:6: C024 no_nul passes text with .cstr, which cannot hold a zero byte: add `nul -> E.V`
+imports/bad.contract:112:5: C024 nul is for text passed with $t.cstr; nul_unused passes none
+imports/bad.contract:116:7: C024 $x.cstr: only a text parameter has .cstr
+imports/bad.contract:121:7: C024 $p.len: a C struct record is $p or $p.ptr
+imports/bad.contract:124:22: C024 bad.Plain is not a C struct; declare it `= struct "C type" { ... }` in the contract
+imports/bad.contract:136:5: C024 traps is for process libraries (import process); C++ code is trusted
+imports/bad.contract:139:20: C024 a growable list crosses into a library only as inout, for a C++ one to write its elements; else pass a View, or a List with a max
+imports/bad.contract:144:7: C024 $xs.cap: a growable list has no cap; what may be read or written ends at $xs.len
+imports/bad.contract:147:28: C024 a library could put values in View[Int in 0..=9] that are no Int in 0..=9; it changes in place only what may have any bits, as U8 and F32
+imports/bad.contract:151:29: C024 a library could put values in Array[Int in 0..=9, 4] that are no Int in 0..=9; it changes in place only what may have any bits, as U8 and F32
+src/misuse.api.blz:4:6: C024 Holder holds an owned handle in a record field; an owned handle can only be a local, a parameter or a result
+src/misuse.api.blz:9:3: C016 a variant has a code only in a contract
+src/misuse.blz:4:3: C024 an owned handle needs a value when it is declared
+src/misuse.blz:5:12: C024 an owned handle cannot be an element; it can only be a local, a parameter or a result
+src/misuse.blz:8:12: C022 a was moved; an owned handle has one owner and cannot be copied
+src/misuse.blz:13:17: C024 an owned handle has one owner and cannot be copied
+src/misuse.blz:16:15: C024 bad.Each is a callback type: pass a function by name where a foreign function takes one
+src/misuse.blz:18:26: C024 a callback is a function named by itself, such as `on_item`
+src/misuse.blz:19:26: C024 wrong_shape does not have the signature of callback bad.Each
+src/misuse.blz:20:26: C024 fails can fail; an error cannot cross C, so a callback has no `or E`
+src/misuse.blz:21:26: C024 needs has preconditions, which C cannot be held to; check the arguments in its body
+src/misuse.blz:22:26: C024 reenters calls foreign function bad.each; a callback cannot call foreign code, unless C calls it `during call` or `during library`

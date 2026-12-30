@@ -1,0 +1,13 @@
+import cpp "stdlib.h" {
+  type Buf = owned "void*" release "free"
+
+  type Buf = owned "char*" release "free"
+
+  fn one() -> I32
+    = "1"
+    nothrow from annotation
+
+  fn one() -> I32
+    = "2"
+    nothrow from annotation
+}

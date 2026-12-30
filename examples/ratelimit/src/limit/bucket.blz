@@ -1,0 +1,33 @@
+const REFILL_PER_MS: Int in 1..=10 = 10
+const REFILL_CAP_MS: Int in 0..=1000 = 1000
+
+fn admit(key: U32, cost: Int in 1..=100, now_us: U64) -> Bool or LimitError {
+  let id = match clients.find(.key == key) {
+    some(found) -> found
+    none        -> {
+      clients.insert(Client { key, tokens: MAX_TOKENS, updated_us: now_us })
+        else fail TooManyClients
+    }
+  }
+  let c = clients.edit_at(id)
+
+  if now_us < c.updated_us { fail ClockBackwards }
+  let elapsed_ms = (now_us - c.updated_us) / 1000
+  let window = if elapsed_ms > REFILL_CAP_MS { REFILL_CAP_MS } else { elapsed_ms }
+  let total = c.tokens + window * REFILL_PER_MS
+  let level = if total > MAX_TOKENS { MAX_TOKENS } else { total }
+
+  c.updated_us = now_us
+  if level < cost {
+    c.tokens = level
+    return false
+  }
+  c.tokens = level - cost
+  return true
+}
+
+fn forget_idle(now_us: U64, idle_us: U64) -> Int in 0..=256 {
+  if idle_us > now_us { return 0 } // nobody has been away that long yet
+  let cutoff = now_us - idle_us
+  return clients.remove_where(.updated_us < cutoff)
+}

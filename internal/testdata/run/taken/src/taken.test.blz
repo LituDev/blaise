@@ -1,0 +1,79 @@
+// What take gives of a channel may be a value that is never copied: a growable list, or
+// a handle of a foreign library, which is released once.
+use pool
+
+fn grown(n: U8) -> Bytes or Full {
+  var xs: Bytes = []
+  for i in 0..100 { xs.push((n + i) % 256) else fail Full }
+  return xs
+}
+
+fn eats(xs: sink Bytes) -> U64 { return xs.len }
+
+fn keeps(b: sink pool.Buf) -> I32 { return pool.read(b) }
+
+fn waits(c: Chan[Bytes, max 2], out: Chan[U64, max 2]) {
+  while !c.closed() {
+    if c.take() is some(xs) {
+      out.send(xs.len, within: 5000) else { out.close() }
+      out.send(xs.len + 1, within: 5000) else { out.close() }
+    }
+    let _ = c.recv(within: 5000) else |e| {
+      if e == Closed { out.close() }
+      return
+    }
+  }
+}
+
+test "lists" {
+  let c: Chan[Bytes, max 2] = chan() else fail
+  let xs = grown(5) else fail
+  c.send(xs, within: 0) else fail
+  if c.take() is some(b) { expect b.len == 100 } else { fail }
+  let ys = grown(6) else fail
+  c.send(ys, within: 0) else fail
+  let b = c.take() else fail
+  expect eats(b) == 100
+  let zs = grown(7) else fail
+  c.send(zs, within: 0) else fail
+  let n = match c.take() {
+    some(d) -> d.len
+    none    -> 0
+  }
+  expect n == 100
+  let us = grown(8) else fail
+  c.send(us, within: 0) else fail
+  let o = c.take()
+  if o is some(d) { expect d.len == 100 } else { fail }
+  if o is some(d) { expect d.len == 100 } else { fail }
+  while c.take() is some(_) { fail }
+}
+
+test "handles" {
+  let c: Chan[pool.Buf, max 2] = chan() else fail
+  c.send(pool.make(5), within: 0) else fail
+  c.send(pool.make(6), within: 0) else fail
+  expect pool.live() == 2
+  if c.take() is some(b) { expect pool.read(b) == 5 }
+  expect pool.live() == 1
+  let six = c.take() else fail
+  expect keeps(six) == 6
+  expect pool.live() == 0
+  c.send(pool.make(7), within: 0) else fail
+  let b = c.take() else fail
+  expect pool.read(b) == 7
+  expect pool.live() == 1
+}
+
+test "held in a task that waits" {
+  let c: Chan[Bytes, max 2] = chan() else fail
+  let out: Chan[U64, max 2] = chan() else fail
+  let xs = grown(5) else fail
+  c.send(xs, within: 0) else fail
+  let w = go light waits(c, out) else fail
+  let n = out.recv(within: 5000) else fail
+  let m = out.recv(within: 5000) else fail
+  expect n == 100 && m == 101
+  c.close()
+  w.join(within: 5000) else fail
+}

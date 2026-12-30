@@ -1,0 +1,5 @@
+fn add(n: Int in 0..=9) -> Int in 0..=10
+
+fn total() -> Int in 0..=10
+
+fn clear()

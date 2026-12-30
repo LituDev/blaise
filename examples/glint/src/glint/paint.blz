@@ -1,0 +1,142 @@
+use glint.scene
+use glint.vec
+use std.math32
+
+/// How often light is followed from one thing to the next.
+const BOUNCES: U32 = 32
+
+const WHITE: vec.Vec = vec.Vec { x: 1.0, y: 1.0, z: 1.0 }
+const BLACK: vec.Vec = vec.Vec { x: 0.0, y: 0.0, z: 0.0 }
+
+fn camera() -> Camera {
+  let at = vec.Vec { x: 13.0, y: 2.0, z: 3.0 }
+  let back = vec.unit(at)
+  let side = vec.unit(vec.cross(vec.Vec { x: 0.0, y: 1.0, z: 0.0 }, b: back))
+  let up = vec.cross(back, b: side)
+  // Sharp at 10, and 20 degrees high: 2 * 10 * tan(10 degrees).
+  let step: F32 = 3.5265396 / 720.0
+  let middle = vec.sub(at, b: vec.scale(back, by: 10.0))
+  let left = vec.along(middle, d: side, t: -640.0 * step)
+  return Camera {
+    at,
+    corner: vec.along(left, d: up, t: 360.0 * step),
+    right: vec.scale(side, by: step),
+    down: vec.scale(up, by: 0.0 - step),
+    side: vec.scale(side, by: 0.04),
+    up: vec.scale(up, by: 0.04),
+  }
+}
+
+fn row(s: scene.Scene, c: Camera, y: Int in 0..=719, samples: Int in 1..=4096) -> Row {
+  var r = Row { y, pixels: [], rays: 0 }
+  var d = vec.dice(y + 1)
+  for x in 0..WIDTH {
+    var sum = BLACK
+    for _i in 0..samples {
+      let start = ray(c, x, y, d)
+      sum = vec.add(sum, b: light(s, start, d, rays: r.rays))
+    }
+    let mean = vec.scale(sum, by: 1.0 / to_f32(samples))
+    let dot: Array[U8, 4] = [shade(mean.x), shade(mean.y), shade(mean.z), 255]
+    if r.pixels.len <= 5116 { r.pixels.append(dot) else return r }
+  }
+  return r
+}
+
+/// A ray through a place in the point at x and y, from a place in the lens.
+fn ray(c: Camera, x: Int in 0..=1279, y: Int in 0..=719, d: inout vec.Dice) -> scene.Ray {
+  let across = vec.along(c.corner, d: c.right, t: to_f32(x) + vec.roll(d))
+  let to = vec.along(across, d: c.down, t: to_f32(y) + vec.roll(d))
+  let lens = vec.any_way(d)
+  let from = vec.along(vec.along(c.at, d: c.side, t: lens.x), d: c.up, t: lens.y)
+  let way = vec.unit(vec.sub(to, b: from))
+  return scene.Ray { from, way }
+}
+
+fn light(s: scene.Scene, start: scene.Ray, d: inout vec.Dice, rays: inout Count) -> vec.Vec {
+  var r = start
+  var left = WHITE
+  for _i in 0..BOUNCES {
+    rays = rays + 1
+    let hit = scene.first_hit(s, r) else return vec.mul(left, b: sky(r.way))
+    let at = vec.along(r.from, d: r.way, t: hit.far)
+    var normal = vec.Vec { x: 0.0, y: 1.0, z: 0.0 }
+    var colour = tile(at)
+    var matter: scene.Matter = Metal(0.25)
+    if s.balls.get(hit.ball) is some(b) {
+      normal = vec.scale(vec.sub(at, b: b.at), by: 1.0 / b.size)
+      colour = b.colour
+      matter = b.matter
+    } else if vec.roll(d) < 0.85 {
+      matter = Matte
+    }
+    left = vec.mul(left, b: colour)
+    if matter is Lamp(bright) { return vec.scale(left, by: bright) }
+    r = scene.Ray { from: at, way: onward(matter, way: r.way, normal, d) }
+    // The more light is lost, the likelier it is that the rest is not followed.
+    let most = max(left.x, max(left.y, left.z))
+    if most < 0.1 {
+      if vec.roll(d) >= most * 10.0 { return BLACK }
+      left = vec.scale(left, by: 0.1 / most)
+    }
+  }
+  return BLACK
+}
+
+/// Where light goes on from a surface.
+fn onward(m: scene.Matter, way: vec.Vec, normal: vec.Vec, d: inout vec.Dice) -> vec.Vec {
+  return match m {
+    Matte        -> scattered(normal, d)
+    Lamp(_much)  -> normal
+    Metal(rough) -> rough_mirror(way, normal, rough, d)
+    Glass(bend)  -> through(way, normal, bend, d)
+  }
+}
+
+fn scattered(normal: vec.Vec, d: inout vec.Dice) -> vec.Vec {
+  let way = vec.add(normal, b: vec.any_way(d))
+  let size = vec.dot(way, b: way)
+  if size < 0.000001 { return normal }
+  return vec.scale(way, by: 1.0 / math32.sqrt(size))
+}
+
+fn rough_mirror(way: vec.Vec, normal: vec.Vec, rough: F32, d: inout vec.Dice) -> vec.Vec {
+  let straight = vec.mirrored(way, n: normal)
+  let out = vec.unit(vec.along(straight, d: vec.any_way(d), t: rough))
+  if vec.dot(out, b: normal) <= 0.0 { return straight }
+  return out
+}
+
+/// Into glass or out of it, or back from its surface.
+fn through(way: vec.Vec, normal: vec.Vec, bend: F32, d: inout vec.Dice) -> vec.Vec {
+  let outside = vec.dot(way, b: normal) < 0.0
+  let n = if outside { normal } else { vec.scale(normal, by: -1.0) }
+  let ratio = if outside { 1.0 / bend } else { bend }
+  let cosine = min(0.0 - vec.dot(way, b: n), 1.0)
+  let left = 1.0 - ratio * ratio * (1.0 - cosine * cosine)
+  // Schlick's estimate of how much a surface mirrors at this angle.
+  let straight = (1.0 - ratio) / (1.0 + ratio)
+  let least = straight * straight
+  let off = 1.0 - cosine
+  let mirrors = least + (1.0 - least) * off * off * off * off * off
+  if left < 0.0 || vec.roll(d) < mirrors { return vec.mirrored(way, n) }
+  return vec.unit(vec.along(vec.scale(way, by: ratio), d: n, t: ratio * cosine - math32.sqrt(left)))
+}
+
+fn sky(way: vec.Vec) -> vec.Vec {
+  let t = 0.5 * (way.y + 1.0)
+  return vec.along(vec.Vec { x: 1.0, y: 0.93, z: 0.86 }, d: vec.Vec { x: -0.62, y: -0.36, z: 0.08 }, t)
+}
+
+/// The floor is of dark and light tiles, which far away are one colour.
+fn tile(at: vec.Vec) -> vec.Vec {
+  let half = (floor(at.x * 0.5) + floor(at.z * 0.5)) * 0.5
+  let side: F32 = if half == floor(half) { 0.5 } else { -0.5 }
+  let near = 1.0 - min((at.x * at.x + at.z * at.z) / 6000.0, 1.0)
+  return vec.along(vec.Vec { x: 0.39, y: 0.4, z: 0.41 }, d: vec.Vec { x: 0.46, y: 0.4, z: 0.29 }, t: side * near)
+}
+
+/// A brightness as a picture has it.
+fn shade(x: F32) -> U8 {
+  return to_int(clamp(math32.sqrt(x) * 255.0, lo: 0.0, hi: 255.0)) else 0
+}

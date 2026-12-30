@@ -1,0 +1,194 @@
+// Reading tokens.
+
+use std.math
+
+const TENS: Array[F64, 23] = [
+  1.0,
+  10.0,
+  100.0,
+  1000.0,
+  10000.0,
+  100000.0,
+  1000000.0,
+  10000000.0,
+  100000000.0,
+  1000000000.0,
+  10000000000.0,
+  100000000000.0,
+  1000000000000.0,
+  10000000000000.0,
+  100000000000000.0,
+  1000000000000000.0,
+  10000000000000000.0,
+  100000000000000000.0,
+  1000000000000000000.0,
+  10000000000000000000.0,
+  100000000000000000000.0,
+  1000000000000000000000.0,
+  10000000000000000000000.0,
+]
+
+fn digit(c: U8) -> Bool { return c >= 48 && c <= 57 }
+
+fn letter(c: U8) -> Bool { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+
+/// The byte at `at`, or 0 past the end.
+fn peek(text: Bytes[max 65535], at: Int in 0..=65540) -> U8 {
+  return if at < text.len { text[at] } else { 0 }
+}
+
+/// Reads one token and steps past it.
+fn next(text: Bytes[max 65535], at: inout Int in 0..=65535, names: List[Text[max 16], max 16]) -> Token {
+  while at < text.len && (text[at] == 32 || (text[at] >= 9 && text[at] <= 10) || text[at] == 13) { at = at + 1 }
+  if at >= text.len || text[at] == 0 { return End }
+  let c = text[at]
+  if digit(c) || c == 46 { return number(text, at) }
+  if letter(c) { return word(text, at, names) }
+  at = at + 1
+  let twice = at < text.len && text[at] == c
+  let equal = at < text.len && text[at] == 61
+  if (equal && (c == 33 || c == 60 || c == 61 || c == 62)) || (twice && (c == 38 || c == 124)) {
+    at = at + 1
+    return match c {
+      33 -> Infix(NotEqual)
+      60 -> Infix(LessEq)
+      61 -> Infix(Equal)
+      62 -> Infix(MoreEq)
+      38 -> Infix(And)
+      _  -> Infix(Or)
+    }
+  }
+  return match c {
+    43 -> Infix(Add)
+    45 -> Infix(Sub)
+    42 -> Infix(Mul)
+    47 -> Infix(Div)
+    94 -> Infix(Pow)
+    37 -> Infix(Mod)
+    33 -> Infix(Not)
+    60 -> Infix(Less)
+    62 -> Infix(More)
+    40 -> Open
+    41 -> Close
+    44 -> Sep
+    _  -> Bad
+  }
+}
+
+fn word(text: Bytes[max 65535], at: inout Int in 0..=65535, names: List[Text[max 16], max 16]) -> Token {
+  let from = at
+  var key: Wrap[U64] = 0
+  while at < text.len && (letter(text[at]) || digit(text[at]) || text[at] == 95) {
+    key = (key << 8) | text[at]
+    at = at + 1
+  }
+  var i: Int in 0..=16 = 0
+  for n in names {
+    if i < 16 && same(text, from, to: at, name: n) { return Var(i) }
+    if i < 16 { i = i + 1 }
+  }
+  if at - from > 5 { return Bad }
+  return match bits(key) {
+    0x616273     -> Fun1(Abs) // abs
+    0x61636F73   -> Fun1(Acos) // acos
+    0x6173696E   -> Fun1(Asin) // asin
+    0x6174616E   -> Fun1(Atan) // atan
+    0x6174616E32 -> Fun2(Atan2) // atan2
+    0x6365696C   -> Fun1(Ceil) // ceil
+    0x636F73     -> Fun1(Cos) // cos
+    0x636F7368   -> Fun1(Cosh) // cosh
+    0x657870     -> Fun1(Exp) // exp
+    0x666163     -> Fun1(Fac) // fac
+    0x666C6F6F72 -> Fun1(Floor) // floor
+    0x6C6E       -> Fun1(Ln) // ln
+    0x6C6F673130 -> Fun1(Log10) // log10
+    0x6E6372     -> Fun2(Ncr) // ncr
+    0x6E7072     -> Fun2(Npr) // npr
+    0x706F77     -> Fun2(Pow) // pow
+    0x73696E     -> Fun1(Sin) // sin
+    0x73696E68   -> Fun1(Sinh) // sinh
+    0x73717274   -> Fun1(Sqrt) // sqrt
+    0x74616E     -> Fun1(Tan) // tan
+    0x74616E68   -> Fun1(Tanh) // tanh
+    0x6C6F67     -> Fun1(Log10) // log
+    0x7069       -> Named(3.141592653589793) // pi
+    0x65         -> Named(2.718281828459045) // e
+    _            -> Bad
+  }
+}
+
+fn same(text: Bytes[max 65535], from: Int in 0..=65535, to: Int in 0..=65535, name: Text[max 16]) -> Bool {
+  if to > text.len || from > to || to - from != name.len { return false }
+  for i in 0..name.len {
+    if text[from + i] != name[i] { return false }
+  }
+  return true
+}
+
+fn number(text: Bytes[max 65535], at: inout Int in 0..=65535) -> Token {
+  if text.len - at >= 3 && text[at] == 48 && (text[at + 1] | 32) == 120 && hex(text[at + 2]) < 16 {
+    return Num(hexadecimal(text, at))
+  }
+  var value: F64 = 0.0
+  let from = at
+  while at < text.len && digit(text[at]) {
+    value = value * 10.0 + to_f64(text[at]) - 48.0
+    at = at + 1
+  }
+  var digits: Int in -65535..=65535 = at - from
+  var power: Int in -200000000..=200000000 = 0
+  if at < text.len && text[at] == 46 {
+    at = at + 1
+    let point = at
+    while at < text.len && digit(text[at]) {
+      value = value * 10.0 + to_f64(text[at]) - 48.0
+      at = at + 1
+    }
+    digits = at - from - 1
+    power = point - at
+  }
+  if digits == 0 {
+    at = from
+    return Bad
+  }
+  power = clamp(power + exponent(text, at), lo: -200000000, hi: 200000000)
+  if power == 0 || value == 0.0 { return Num(value) }
+  if power < 0 && power >= -22 { return Num(value / TENS[-power]) }
+  return Num(value * math.pow(10.0, y: to_f64(power)))
+}
+
+/// Reads e, a sign and digits, or nothing when no digit follows the e.
+fn exponent(text: Bytes[max 65535], at: inout Int in 0..=65535) -> Int in -100000009..=100000009 {
+  if (peek(text, at) | 32) != 101 { return 0 }
+  let sign = peek(text, at: at + 1)
+  let from = if sign == 43 || sign == 45 { at + 2 } else { at + 1 }
+  if !digit(peek(text, at: from)) || from > 65535 { return 0 }
+  at = from
+  var e: Int in 0..=1000000009 = 0
+  while at < text.len && digit(text[at]) {
+    if e < 100000000 { e = e * 10 + clamp(text[at], lo: 48, hi: 57) - 48 }
+    at = at + 1
+  }
+  e = min(e, 100000009)
+  return if sign == 45 { -min(e, 100000009) } else { min(e, 100000009) }
+}
+
+/// The value of a hexadecimal digit, or 16.
+fn hex(c: U8) -> Int in 0..=16 {
+  if c >= 48 && c <= 57 { return c - 48 }
+  if c >= 97 && c <= 102 { return c - 87 }
+  if c >= 65 && c <= 70 { return c - 55 }
+  return 16
+}
+
+fn hexadecimal(text: Bytes[max 65535], at: inout Int in 0..=65535) -> F64
+  requires at + 2 <= text.len
+{
+  at = at + 2
+  var value: F64 = 0.0
+  while at < text.len && hex(text[at]) < 16 {
+    value = value * 16.0 + to_f64(hex(text[at]))
+    at = at + 1
+  }
+  return value
+}

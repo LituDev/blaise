@@ -1,0 +1,298 @@
+use std.image.color
+use std.internal.dct
+
+/// The divisors of JPEG's own example, for brightness and for colours, in the
+/// order of the file.
+const QUANTS: Array[U8, 128] = [
+  16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40,
+  26, 24, 22, 22, 24, 49, 35, 37, 29, 40, 58, 51, 61, 60, 57, 51,
+  56, 55, 64, 72, 92, 78, 64, 68, 87, 69, 55, 56, 80, 109, 81, 87,
+  95, 98, 103, 104, 103, 62, 77, 113, 121, 112, 100, 120, 92, 101, 103, 99,
+  17, 18, 18, 24, 21, 24, 47, 26, 26, 47, 99, 66, 56, 66, 99, 99,
+  99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+  99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+  99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+]
+
+/// Its codes: how many there are of 1 to 16 bits, and then their symbols.
+const DC_BRIGHT: Array[U8, 28] = [
+  0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+]
+
+const AC_BRIGHT: Array[U8, 178] = [
+  0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 125,
+  1, 2, 3, 0, 4, 17, 5, 18, 33, 49, 65, 6, 19, 81, 97, 7,
+  34, 113, 20, 50, 129, 145, 161, 8, 35, 66, 177, 193, 21, 82, 209, 240,
+  36, 51, 98, 114, 130, 9, 10, 22, 23, 24, 25, 26, 37, 38, 39, 40,
+  41, 42, 52, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72, 73,
+  74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104, 105,
+  106, 115, 116, 117, 118, 119, 120, 121, 122, 131, 132, 133, 134, 135, 136, 137,
+  138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166, 167,
+  168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196, 197,
+  198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 225, 226,
+  227, 228, 229, 230, 231, 232, 233, 234, 241, 242, 243, 244, 245, 246, 247, 248,
+  249, 250,
+]
+
+const DC_COLOUR: Array[U8, 28] = [
+  0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+]
+
+const AC_COLOUR: Array[U8, 178] = [
+  0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 119,
+  0, 1, 2, 3, 17, 4, 5, 33, 49, 6, 18, 65, 81, 7, 97, 113,
+  19, 34, 50, 129, 8, 20, 66, 145, 161, 177, 193, 9, 35, 51, 82, 240,
+  21, 98, 114, 209, 10, 22, 36, 52, 225, 37, 241, 23, 24, 25, 26, 38,
+  39, 40, 41, 42, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72,
+  73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104,
+  105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 130, 131, 132, 133, 134, 135,
+  136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165,
+  166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195,
+  196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218,
+  226, 227, 228, 229, 230, 231, 232, 233, 234, 242, 243, 244, 245, 246, 247, 248,
+  249, 250,
+]
+
+/// The code of each symbol, with how many bits it has times 65536.
+type Codes {
+  of: Array[U32, 256]
+}
+
+/// The codes and divisors of a kind of part, and the last of its first numbers.
+type Kind {
+  dc:    Codes
+  ac:    Codes
+  quant: Array[U16, 64]
+}
+
+type Kinds {
+  bright: Kind
+  colour: Kind
+}
+
+type Source {
+  width:  Int in 1..=65535
+  height: Int in 1..=65535
+  grey:   Bool
+}
+
+/// A pixel of the picture, or past its end, where the last ones go on.
+type Corner {
+  x: Int in 0..=65550
+  y: Int in 0..=65550
+}
+
+/// Bits not yet written, less than eight.
+type Bits {
+  held: Int in 0..=127
+  have: Int in 0..=7
+  /// The first number of the block before, for brightness and the two colours.
+  last: Array[Int in -2047..=2047, 3]
+}
+
+fn write(pixels: View[U8], width: Int in 1..=65535, height: Int in 1..=65535, quality: Int in 1..=100, out: inout Bytes) -> or NoMemory {
+  let grey = all_grey(pixels)
+  let k = Kinds {
+    bright: Kind { dc: codes(DC_BRIGHT), ac: codes(AC_BRIGHT), quant: quants(QUANTS[0..64], quality) },
+    colour: Kind { dc: codes(DC_COLOUR), ac: codes(AC_COLOUR), quant: quants(QUANTS[64..128], quality) },
+  }
+  let s = Source { width, height, grey }
+  heads(out, k, s)?
+  var w = Bits { held: 0, have: 0, last: filled(0) }
+  let unit: Int in 8..=16 = if grey { 8 } else { 16 }
+  for y in 0..(height + unit - 1) / unit {
+    for x in 0..(width + unit - 1) / unit {
+      let from = Corner { x: x * unit, y: y * unit }
+      if grey {
+        block(out, w, kind: k.bright, part: 0, samples: brightness(pixels, s, from))?
+      } else {
+        colour_unit(out, w, k, pixels, s, from)?
+      }
+    }
+  }
+  // The last byte is filled with ones.
+  put(out, w, code: 127, n: 7)?
+  out.push(255)?
+  out.push(0xD9)?
+}
+
+fn all_grey(pixels: View[U8]) -> Bool {
+  for i in 0..pixels.len / 4 {
+    if pixels[i * 4] != pixels[i * 4 + 1] || pixels[i * 4] != pixels[i * 4 + 2] { return false }
+  }
+  return true
+}
+
+/// The divisors for a quality: half of them at 75, and all 1 at 100.
+fn quants(xs: View[U8], quality: Int in 1..=100) -> Array[U16, 64]
+  requires xs.len == 64
+{
+  let percent = if quality < 50 { 5000 / quality } else { 200 - quality * 2 }
+  var out: Array[U16, 64] = filled(1)
+  for i in 0..64 { out[i] = clamp((xs[i] * percent + 50) / 100, lo: 1, hi: 255) }
+  return out
+}
+
+fn codes(xs: View[U8]) -> Codes
+  requires xs.len >= 16
+{
+  var c = Codes { of: filled(0) }
+  var code: Int in 0..=65535 = 0
+  var at: Int in 0..=2147483647 = 16
+  for n in 1..17 {
+    for _i in 0..xs[n - 1] {
+      if at < xs.len { c.of[xs[at]] = n * 65536 + code }
+      code = min(code + 1, 65535)
+      at = min(at + 1, 2147483647)
+    }
+    code = min(code * 2, 65535)
+  }
+  return c
+}
+
+fn put_two(out: inout Bytes, n: U16) -> or NoMemory {
+  out.push(n >> 8)?
+  out.push(n & 255)?
+}
+
+/// All that comes before the bits.
+fn heads(out: inout Bytes, k: Kinds, s: Source) -> or NoMemory {
+  let start: Array[U8, 20] = [255, 0xD8, 255, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]
+  out.append(start)?
+  let parts: Int in 1..=3 = if s.grey { 1 } else { 3 }
+  let kinds: Int in 1..=2 = if s.grey { 1 } else { 2 }
+  segment(out, kind: 0xDB, len: kinds * 65)?
+  for i in 0..kinds {
+    out.push(i)?
+    for q in if i == 0 { k.bright.quant } else { k.colour.quant } { out.push(q & 255)? }
+  }
+  segment(out, kind: 0xC0, len: 6 + parts * 3)?
+  out.push(8)?
+  put_two(out, n: s.height)?
+  put_two(out, n: s.width)?
+  out.push(parts)?
+  for i in 0..parts {
+    out.push(i + 1)?
+    out.push(if i == 0 && !s.grey { 0x22 } else { 0x11 })?
+    out.push(min(i, 1))?
+  }
+  table_of(out, id: 0x00, codes: DC_BRIGHT)?
+  table_of(out, id: 0x10, codes: AC_BRIGHT)?
+  if !s.grey {
+    table_of(out, id: 0x01, codes: DC_COLOUR)?
+    table_of(out, id: 0x11, codes: AC_COLOUR)?
+  }
+  segment(out, kind: 0xDA, len: 4 + parts * 2)?
+  out.push(parts)?
+  for i in 0..parts {
+    out.push(i + 1)?
+    out.push(if i == 0 { 0 } else { 0x11 })?
+  }
+  out.push(0)?
+  out.push(63)?
+  out.push(0)?
+}
+
+/// The start of a segment, whose length counts its own two bytes.
+fn segment(out: inout Bytes, kind: U8, len: Int in 0..=65533) -> or NoMemory {
+  out.push(255)?
+  out.push(kind)?
+  put_two(out, n: len + 2)?
+}
+
+fn table_of(out: inout Bytes, id: U8, codes: View[U8]) -> or NoMemory {
+  segment(out, kind: 0xC4, len: min(codes.len + 1, 65533))?
+  out.push(id)?
+  out.append(codes)?
+}
+
+/// The colour at a place; past the end the last ones go on.
+fn at(pixels: View[U8], s: Source, x: Int in 0..=65566, y: Int in 0..=65566) -> color.Rgb {
+  let i = (min(y, s.height - 1) * s.width + min(x, s.width - 1)) * 4
+  if i + 4 > pixels.len { return color.Rgb { r: 0, g: 0, b: 0 } }
+  return color.Rgb { r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] }
+}
+
+fn brightness(pixels: View[U8], s: Source, from: Corner) -> Array[Int in -128..=127, 64] {
+  var out: Array[Int in -128..=127, 64] = filled(0)
+  for i in 0..64 {
+    let c = at(pixels, s, x: from.x + i % 8, y: from.y + i / 8)
+    out[i] = color.to_ycc(c).y - 128
+  }
+  return out
+}
+
+/// Four blocks of brightness and one of each colour.
+fn colour_unit(out: inout Bytes, w: inout Bits, k: Kinds, pixels: View[U8], s: Source, from: Corner) -> or NoMemory {
+  for i in 0..4 {
+    let corner = Corner { x: min(from.x + i % 2 * 8, 65550), y: min(from.y + i / 2 * 8, 65550) }
+    block(out, w, kind: k.bright, part: 0, samples: brightness(pixels, s, from: corner))?
+  }
+  var blue: Array[Int in -128..=127, 64] = filled(0)
+  var red: Array[Int in -128..=127, 64] = filled(0)
+  for i in 0..64 {
+    var cb: Int in 0..=1020 = 2
+    var cr: Int in 0..=1020 = 2
+    for n in 0..4 {
+      let c = color.to_ycc(at(pixels, s, x: from.x + i % 8 * 2 + n % 2, y: from.y + i / 8 * 2 + n / 2))
+      cb = min(cb + c.cb, 1020)
+      cr = min(cr + c.cr, 1020)
+    }
+    blue[i] = cb / 4 - 128
+    red[i] = cr / 4 - 128
+  }
+  block(out, w, kind: k.colour, part: 1, samples: blue)?
+  block(out, w, kind: k.colour, part: 2, samples: red)?
+}
+
+fn block(out: inout Bytes, w: inout Bits, kind: Kind, part: Int in 0..=2, samples: Array[Int in -128..=127, 64]) -> or NoMemory {
+  let c = dct.forward(samples, quant: kind.quant)
+  number(out, w, codes: kind.dc, skip: 0, n: c[0] - w.last[part])?
+  w.last[part] = c[0]
+  var zeros: Int in 0..=63 = 0
+  for i in 1..64 {
+    if c[i] == 0 {
+      zeros = min(zeros + 1, 63)
+      continue
+    }
+    for _k in 0..zeros / 16 { symbol(out, w, codes: kind.ac, s: 0xF0)? }
+    // The codes have room for ten bits.
+    number(out, w, codes: kind.ac, skip: zeros % 16, n: clamp(c[i], lo: -1023, hi: 1023))?
+    zeros = 0
+  }
+  if zeros > 0 { symbol(out, w, codes: kind.ac, s: 0)? }
+}
+
+/// A number behind how many zeros came before it and how many bits it has.
+fn number(out: inout Bytes, w: inout Bits, codes: Codes, skip: Int in 0..=15, n: Int in -4094..=4094) -> or NoMemory {
+  let size = abs(n)
+  var bits_of: Int in 0..=12 = 0
+  while bits_of < 12 && (1 << bits_of) <= size { bits_of = bits_of + 1 }
+  symbol(out, w, codes, s: skip * 16 + bits_of)?
+  if bits_of == 0 { return }
+  // One below 0 is written with all its bits turned.
+  let code = if n < 0 { (1 << bits_of) - 1 - size } else { size }
+  put(out, w, code: clamp(code, lo: 0, hi: 65535), n: bits_of)?
+}
+
+fn symbol(out: inout Bytes, w: inout Bits, codes: Codes, s: U8) -> or NoMemory {
+  let c = codes.of[s]
+  put(out, w, code: c & 65535, n: min(c >> 16, 16))?
+}
+
+/// Writes the lowest n bits.
+fn put(out: inout Bytes, w: inout Bits, code: U16, n: Int in 0..=16) -> or NoMemory {
+  let all = w.held * (1 << n) + (code & ((1 << n) - 1))
+  var have: Int in 0..=23 = w.have + n
+  while have >= 8 {
+    have = have - 8
+    let b = (all >> have) & 255
+    out.push(b)?
+    // 0xFF would begin a marker.
+    if b == 255 { out.push(0)? }
+  }
+  w.held = all & 127
+  w.have = min(have, 7)
+}

@@ -1,0 +1,81 @@
+const STD: Text[max 32] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+const HEX: Text[max 32] = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+
+/// Up to eight characters, five bits each.
+type Group {
+  hold: U64
+  have: Int in 0..=7
+  pad:  Int in 0..=8
+}
+
+fn encode(xs: View[U8], alphabet: Alphabet, out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let n = min(xs.len - at, 5)
+    var five: Array[U8, 8] = filled(0)
+    for i in 0..n {
+      if at + i < xs.len { five[i + 3] = xs[at + i] }
+    }
+    let all: U64 = read_be(five, at: 0)
+    // n bytes fill so many characters, the last with zeros after them.
+    let full = (n * 8 + 4) / 5
+    for i in 0..8 {
+      let d = (all >> (35 - i * 5)) & 31
+      out.push(if i >= full { 0x3D } else if alphabet == Std { STD[d] } else { HEX[d] })?
+    }
+    at = at + n
+  }
+}
+
+fn decode(xs: View[U8], alphabet: Alphabet, out: inout Bytes) -> or Base32Error {
+  var g = Group { hold: 0, have: 0, pad: 0 }
+  for c in xs {
+    if c != 10 && c != 13 { take(g, c, alphabet, out)? }
+  }
+  if g.have != 0 { fail Malformed }
+}
+
+/// Puts a character into the group, and the bytes of a full one into `out`.
+fn take(g: inout Group, c: U8, alphabet: Alphabet, out: inout Bytes) -> or Base32Error {
+  // Nothing comes after a group that was padded.
+  if g.have == 0 && g.pad > 0 { fail Malformed }
+  let d = digit(c, alphabet)
+  if c == 0x3D {
+    g.pad = min(g.pad + 1, 8)
+  } else if d > 31 || g.pad > 0 {
+    fail Malformed
+  }
+  g.hold = ((g.hold & 0x7FFFFFFFF) << 5) | (d & 31)
+  if g.have == 7 {
+    five(g.hold, pad: g.pad, out)?
+    g.have = 0
+  } else {
+    g.have = g.have + 1
+  }
+}
+
+/// Adds the bytes of eight characters, `pad` of them padding.
+fn five(hold: U64, pad: Int in 0..=8, out: inout Bytes) -> or Base32Error {
+  let n: Int in 1..=5 = match pad {
+    0 -> 5
+    1 -> 4
+    3 -> 3
+    4 -> 2
+    6 -> 1
+    _ -> fail Malformed
+  }
+  for i in 0..n { out.push((hold >> (32 - i * 8)) & 255) else fail NoMemory }
+}
+
+/// The value of a character, 0 for =, or 32.
+fn digit(c: U8, alphabet: Alphabet) -> Int in 0..=32 {
+  if c == 0x3D { return 0 }
+  if alphabet == Std {
+    if c >= 0x41 && c <= 0x5A { return c - 0x41 }
+    if c >= 0x32 && c <= 0x37 { return c - 0x32 + 26 }
+    return 32
+  }
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  if c >= 0x41 && c <= 0x56 { return c - 0x41 + 10 }
+  return 32
+}

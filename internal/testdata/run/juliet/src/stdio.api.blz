@@ -1,0 +1,54 @@
+/// A small stand-in for the C stdio calls that Juliet's unchecked-error cases
+/// make. Each call that can fail in C fails here as a result or an optional.
+type Console {
+  pending:  Text[max 100]
+  has_line: Bool
+  lines:    Int in 0..=4
+}
+
+error IoError { Eof, NoSpace, NotFound, Exists, Range, NoDigits }
+
+table files: File[max 4] {
+  name: Text[max 24]
+  data: Text[max 100]
+}
+
+state console: Console = Console { pending: "", has_line: false, lines: 0 }
+
+/// Put one line on standard input, for a test.
+fn feed(line: Text[max 100])
+  writes console
+
+/// Create an empty file; none when the table is full.
+fn create(name: Text[max 24]) -> FileId?
+  writes files
+
+/// fgets: the pending line, or Eof.
+fn fgets() -> Text[max 100] or IoError
+  writes console
+
+/// fputs: fails with NoSpace once four lines are out.
+fn fputs(s: Text[max 100]) -> or IoError
+  writes console
+
+/// fopen for reading: none when there is no such file.
+fn fopen(name: Text[max 24]) -> FileId?
+  reads files
+
+fn fread(file: FileId) -> Text[max 100] or IoError
+  reads files
+
+fn fwrite(file: FileId, s: Text[max 100]) -> or IoError
+  writes files
+
+fn remove(name: Text[max 24]) -> or IoError
+  writes files
+
+fn rename(name: Text[max 24], to: Text[max 24]) -> or IoError
+  writes files
+
+/// sscanf("%d"): NoDigits when the text does not start with a number.
+fn sscanf_int(s: Text[max 14]) -> I32 or IoError
+
+/// strtol in base 10: Range when the number does not fit.
+fn strtol(s: Text[max 32]) -> I32 or IoError

@@ -1,0 +1,66 @@
+// Stage 4 corpus: true contracts from realistic code. The checker must prove
+// every one of them (TestCheckClean); internal/testdata/unproven/contracts holds false ones.
+
+fn index_of(xs: Bytes[max 64], v: U8) -> Int in 0..=64 {
+  var i: Int in 0..=64 = 0
+  while i < xs.len {
+    if xs[i] == v { return i }
+    i = i + 1
+  }
+  return xs.len
+}
+
+fn skip_spaces(buf: Bytes[max 512], at: Int in 0..=512) -> Int in 0..=512 {
+  var i = at
+  while i < buf.len && buf[i] == 32 {
+    i = i + 1
+  }
+  return i
+}
+
+fn count_zeros(xs: Bytes[max 256]) -> Int in 0..=256 {
+  var n: Int in 0..=256 = 0
+  var i: Int in 0..=256 = 0
+  while i < xs.len {
+    if xs[i] == 0 { n = n + 1 }
+    i = i + 1
+  }
+  return n
+}
+
+fn count_in(xs: Bytes[max 256], v: U8) -> Int in 0..=256 {
+  var n: Int in 0..=256 = 0
+  for x in xs {
+    if x == v { n = n + 1 }
+  }
+  return n
+}
+
+fn total(xs: Bytes[max 16]) -> Int in 0..=4080 {
+  var s: Int in 0..=4080 = 0
+  for x in xs {
+    s = s + x
+  }
+  return s
+}
+
+fn first_gap(xs: List[U32, max 32]) -> Int in 0..=32 {
+  for i in 0..xs.len {
+    if xs[i] == 0 { return i }
+  }
+  return xs.len
+}
+
+// After a loop with no break the counter is the bound, so a list the loop
+// pushed onto has that length and fits the array.
+fn copy_pushed() -> U8 {
+  var data: Bytes[max 64] = []
+  for _i in 0..49 {
+    data.push(65) else return 0
+  }
+  var dest: Array[U8, 50] = filled(0)
+  for i in 0..data.len {
+    dest[i] = data[i]
+  }
+  return dest[data.len]
+}

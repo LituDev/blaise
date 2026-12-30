@@ -1,0 +1,37 @@
+// The F32 functions of C's math.h that std.math32 gives.
+import cpp "math.h" {
+  fn sqrt(x: F32) -> F32
+    = "::sqrtf($x)"
+    nothrow
+    never blocks from docs
+
+  fn sin(x: F32) -> F32
+    = "::sinf($x)"
+    nothrow
+    never blocks from docs
+
+  fn cos(x: F32) -> F32
+    = "::cosf($x)"
+    nothrow
+    never blocks from docs
+
+  fn exp(x: F32) -> F32
+    = "::expf($x)"
+    nothrow
+    never blocks from docs
+
+  fn pow(x: F32, y: F32) -> F32
+    = "::powf($x, $y)"
+    nothrow
+    never blocks from docs
+
+  fn atan2(y: F32, x: F32) -> F32
+    = "::atan2f($y, $x)"
+    nothrow
+    never blocks from docs
+
+  fn whole(x: F32) -> I32
+    = "bz::whole($x)"
+    nothrow
+    never blocks from docs
+}

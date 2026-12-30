@@ -1,0 +1,8 @@
+/// Juliet: CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_fgets_01.c
+fn cwe680_malloc_fgets_01_good(line: Text[max 14]) -> U32?
+
+/// Juliet: CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_fixed_01.c
+fn cwe680_malloc_fixed_01_good() -> U32?
+
+/// Juliet: CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_rand_01.c
+fn cwe680_malloc_rand_01_good(seed: U32) -> U32?

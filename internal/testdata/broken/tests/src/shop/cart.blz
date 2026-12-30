@@ -1,0 +1,7 @@
+fn total(n: U8) -> U8 {
+  return n / 2
+}
+
+test "a test in the code" {
+  expect total(2) == 1
+}

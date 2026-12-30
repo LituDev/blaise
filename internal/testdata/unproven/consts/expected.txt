@@ -1,0 +1,6 @@
+src/main.blz:3:17: C016 the constant gives no value for field weight
+src/main.blz:4:43: C010 value 50 is outside Int in 100..=900 (expected Int in 100..=900)
+src/main.blz:5:17: C016 a constant of type main.Face must be a main.Face literal
+src/main.blz:6:48: C001 main.Face has no field extra
+src/main.blz:7:17: C016 a record constant must be a record literal of main.Face
+src/main.blz:8:32: C016 a constant collection is an Array, whose length never changes, not List[Int in 0..=9, max 4]

@@ -1,0 +1,46 @@
+// Lines for a log that programs read: a JSON object each.
+//
+//   var line: Bytes[max 16384] = []
+//   slog.start(line, clock, level: Info, what: "served")?
+//   slog.text(line, key: "path", value: path)?
+//   slog.int(line, key: "status", value: 200)?
+//   slog.write(out, line)?
+//
+// {"time":"2026-12-28T10:00:00.000Z","level":"INFO","msg":"served","path":"/","status":200}
+//
+// Bytes that are not UTF-8 are written as U+FFFD.
+
+use std.log
+
+/// NotNumber: a NaN or an infinity, which JSON has no word for. TooLong: the
+/// line has no room for it; it is then not whole.
+error SlogError { NotNumber, TooLong, NoMemory }
+
+/// Starts a line, in place of what `line` held.
+fn start(line: inout Bytes[max 16384], clock: Clock, level: log.Level, what: View[U8]) -> or SlogError
+
+fn text(line: inout Bytes[max 16384], key: View[U8], value: View[U8]) -> or SlogError
+
+fn int(line: inout Bytes[max 16384], key: View[U8], value: I64) -> or SlogError
+
+fn float(line: inout Bytes[max 16384], key: View[U8], value: F64) -> or SlogError
+
+fn boolean(line: inout Bytes[max 16384], key: View[U8], value: Bool) -> or SlogError
+
+/// What is added until `end_group` is in an object of its own.
+fn group(line: inout Bytes[max 16384], key: View[U8]) -> or SlogError
+
+fn end_group(line: inout Bytes[max 16384]) -> or SlogError
+
+/// Ends the line and writes it whole, whatever other tasks write.
+fn write(out: Out, line: inout Bytes[max 16384]) -> or SlogError
+
+example "a line" {
+  var line: Bytes[max 16384] = []
+  start(line, clock: Clock.fixed(0), level: Warn, what: "a \"b\"") else fail
+  group(line, key: "g") else fail
+  int(line, key: "n", value: -1) else fail
+  end_group(line) else fail
+  boolean(line, key: "ok", value: true) else fail
+  expect line == "{\"time\":\"1970-01-01T00:00:00.000Z\",\"level\":\"WARN\",\"msg\":\"a \\\"b\\\"\",\"g\":{\"n\":-1},\"ok\":true"
+}

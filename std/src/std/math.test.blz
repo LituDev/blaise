@@ -1,0 +1,19 @@
+test "ceil and whole" {
+  expect ceil(2.5) == 3.0
+  expect ceil(-2.5) == -2.0
+  expect whole(2.5) == 2
+  expect whole(-2.5) == -3
+  let zero: F64 = 0.0
+  expect whole(-1.0 / zero) == -9223372036854775808
+  expect whole(zero / zero) == 0
+}
+
+test "a remainder of 0 has the sign of what is divided" {
+  let least: F64 = from_bits(1)
+  let given: Array[U64, 3] = [0x0567144694966833, 0x04EC40A4DAAA0FF2, 0x07498EFDFE28B746]
+  for b in given {
+    let x: F64 = from_bits(b)
+    expect !signbit(remainder(x, y: least))
+    expect signbit(remainder(-x, y: least))
+  }
+}

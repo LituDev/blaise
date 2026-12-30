@@ -1,0 +1,39 @@
+fn sum(xs: View[U8]) -> U32 {
+  var n: U32 = 0
+  for x in xs { n = min(n + x, 4294967295) }
+  return n
+}
+
+fn total(xs: View[Item]) -> U32 {
+  var n: U32 = 0
+  for x in xs { n = min(n + x.n, 4294967295) }
+  return n
+}
+
+fn find(whole: View[U8], part: View[U8]) -> Int in 0..=2147483647? {
+  var at: Int in 0..=2147483647 = 0
+  while at + part.len <= whole.len {
+    if same(whole[at..at + part.len], b: part) { return some(at) }
+    if at == 2147483647 { return none }
+    at = at + 1
+  }
+  return none
+}
+
+fn first(xs: View[U8]) -> U8 {
+  return xs[0]
+}
+
+fn take(xs: inout View[U8], i: Int in 0..=100) -> U8 {
+  let x = xs.get(i) else 0
+  if i < xs.len { xs[i] = 0 }
+  return x
+}
+
+fn add_all(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  out.append(xs)?
+}
+
+fn same(a: View[U8], b: View[U8]) -> Bool {
+  return a == b
+}

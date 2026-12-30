@@ -1,0 +1,52 @@
+fn encode(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let n = min(xs.len - at, 4)
+    var four: Array[U8, 4] = filled(0)
+    for i in 0..n {
+      if at + i < xs.len { four[i] = xs[at + i] }
+    }
+    let v: U32 = read_be(four, at: 0)
+    if v == 0 && n == 4 {
+      out.push(0x7A)?
+    } else {
+      let five: Array[U8, 5] = [
+        33 + v / 52200625 % 85, 33 + v / 614125 % 85, 33 + v / 7225 % 85, 33 + v / 85 % 85, 33 + v % 85,
+      ]
+      out.append(five[0..n + 1])?
+    }
+    at = at + n
+  }
+}
+
+fn decode(xs: View[U8], out: inout Bytes) -> or Ascii85Error {
+  var v: Wrap[U32] = 0
+  var have: Int in 0..=4 = 0
+  for c in xs {
+    if c == 0x7A && have == 0 {
+      let zero: Array[U8, 4] = filled(0)
+      out.append(zero) else fail NoMemory
+    } else if c > 32 {
+      if c < 33 || c > 0x75 { fail Malformed }
+      v = v * 85 + (c - 33)
+      if have == 4 {
+        put(v, count: 4, out)?
+        have = 0
+        v = 0
+      } else {
+        have = have + 1
+      }
+    }
+  }
+  if have == 0 { return }
+  if have == 1 { fail Malformed }
+  // What is missing was the highest digit, so that the bytes come out right.
+  for _i in have..5 { v = v * 85 + 84 }
+  put(v, count: have - 1, out)?
+}
+
+fn put(v: Wrap[U32], count: Int in 0..=4, out: inout Bytes) -> or Ascii85Error {
+  var four: Array[U8, 4] = filled(0)
+  write_be(four, at: 0, value: bits(v))
+  out.append(four[0..count]) else fail NoMemory
+}

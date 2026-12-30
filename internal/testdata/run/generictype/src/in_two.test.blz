@@ -1,0 +1,3 @@
+test "the Item of two" {
+  expect two_swapped() == 70000
+}

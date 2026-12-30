@@ -1,0 +1,42 @@
+fn keep(xs: List[U32]) -> List[U32] {
+  return xs
+}
+
+fn fixed(xs: Bytes) -> Bytes[max 8] {
+  let a: Bytes[max 8] = xs
+  return a
+}
+
+fn starts() -> Bytes or GrowError {
+  var xs: Bytes = [1, 2]
+  let _n = xs.cap
+  let _c = copy(xs)
+  xs.push(1)
+  return xs
+}
+
+fn after(xs: sink Bytes) -> Int in 0..=2147483647 {
+  let _mine = xs
+  return xs.len
+}
+
+fn room(xs: inout List[U8, max 4]) -> or GrowError {
+  xs.push(1) else fail NoMemory
+}
+
+fn space(xs: inout Bytes, ys: inout List[U8, max 4], n: I32) -> U8 or GrowError {
+  ys.reserve(2) else fail NoMemory
+  xs.reserve(n) else fail NoMemory
+  xs.reserve(8)
+  for x in xs { xs.reserve(x) else fail NoMemory }
+  for x in xs { xs.push(x) else fail NoMemory }
+  for x in xs { xs[0] = x }
+  return 0
+}
+
+fn full(xs: inout Bytes) -> Int in 0..=2147483647
+  ensures result == 2147483647
+{
+  xs.push(1) else return xs.len
+  return 2147483647
+}

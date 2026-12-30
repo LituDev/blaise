@@ -1,0 +1,24 @@
+// An else that only reads a state, a table or the clock leaves the failure
+// without a trace (spec 8): first, looks and clock are refused. To write in a
+// state, or to print, is a trace: notes and drops are not.
+
+type Log {
+  xs: List[U8, max 4]
+}
+
+error Bad {
+  Broke
+}
+
+fn first(n: U8) -> U8
+  reads log
+
+fn looks(n: U8) -> U8
+  reads rows
+
+fn clock(n: U8, clock: Clock) -> U8
+
+fn notes(n: U8) -> U8
+  writes log
+
+fn drops(n: U8, out: Out) -> U8

@@ -1,0 +1,115 @@
+use std.bytes
+use std.slices
+
+/// The exponent and four more bits of 1/1024, as an F64 has them.
+const FIRST: U64 = 16_208
+
+fn none_yet() -> Groups {
+  return Groups { slots: filled(0), found: [] }
+}
+
+fn count(all: inout Groups, name: View[U8]) -> or GroupsError {
+  let at = place(all, name)?
+  if at < all.found.len { all.found[at].count = all.found[at].count + 1 }
+}
+
+fn measure(all: inout Groups, name: View[U8], x: F64) -> or GroupsError {
+  let at = place(all, name)?
+  if at >= all.found.len { fail TooMany }
+  add(all.found[at], x)
+}
+
+fn merge(all: inout Groups, one: Group) -> or GroupsError {
+  let at = place(all, name: one.name)?
+  if at >= all.found.len { fail TooMany }
+  put_together(all.found[at], one)
+}
+
+fn below(g: Group, part: F64) -> F64 {
+  let want = part * to_f64(g.count)
+  var seen: F64 = 0.0
+  for i in 0..512 {
+    seen = seen + to_f64(g.marks[i])
+    if seen > want {
+      let middle: F64 = from_bits(((FIRST + i) << 48) | 0x8000_0000_0000)
+      return clamp(middle, lo: g.least, hi: g.most)
+    }
+  }
+  return g.most
+}
+
+fn by_size(all: Groups) -> List[U16, max 1000] {
+  var order: List[U16, max 1000] = []
+  for i in 0..all.found.len {
+    if order.len < 1000 { order.push(i) else return order }
+  }
+  slices.sort_func(order, before: fn(a, b) -> larger(all, a, b))
+  return order
+}
+
+fn larger(all: Groups, a: U16, b: U16) -> Bool {
+  if a >= all.found.len || b >= all.found.len { return false }
+  if all.found[a].count != all.found[b].count { return all.found[a].count > all.found[b].count }
+  return bytes.compare(all.found[a].name, b: all.found[b].name) < 0
+}
+
+fn add(g: inout Group, x: F64) {
+  g.count = g.count + 1
+  g.sum = g.sum + x
+  g.least = min(g.least, x)
+  g.most = max(g.most, x)
+  let at = range_of(x)
+  if g.marks[at] < 4294967295 { g.marks[at] = g.marks[at] + 1 }
+}
+
+/// Which of the 512 ranges a number is in.
+fn range_of(x: F64) -> Int in 0..=511 {
+  if !(x > 0.0) { return 0 }
+  let top = bits(x) >> 48
+  if top < FIRST { return 0 }
+  return min(top - FIRST, 511)
+}
+
+fn put_together(g: inout Group, one: Group) {
+  if one.count <= 4294967295 { g.count = g.count + one.count }
+  g.sum = g.sum + one.sum
+  g.least = min(g.least, one.least)
+  g.most = max(g.most, one.most)
+  for i in 0..512 { g.marks[i] = min(g.marks[i] + one.marks[i], 4294967295) }
+}
+
+/// Where the group of that name is, which is made when it is not there.
+fn place(all: inout Groups, name: View[U8]) -> Int in 0..=65535 or GroupsError {
+  let short = min(name.len, 64)
+  var slot = hash(name[0..short])
+  while true {
+    let n = all.slots[slot]
+    if n == 0 { break }
+    if n <= all.found.len {
+      if bytes.equal(all.found[n - 1].name, b: name[0..short]) { return n - 1 }
+    }
+    slot = (slot + 1) & 4095
+  }
+  var g = Group { name: [], count: 0, sum: 0.0, least: 1000000000000000000.0, most: -1000000000000000000.0, marks: filled(0) }
+  g.name.append(name[0..short]) else fail TooMany
+  all.found.push(g) else fail TooMany
+  all.slots[slot] = all.found.len
+  return all.found.len - 1
+}
+
+/// FNV-1a, eight bytes at a time while there are as many.
+fn hash(xs: View[U8]) -> Int in 0..=4095 {
+  var h: Wrap[U64] = 14695981039346656037
+  var at: Int in 0..=2147483647 = 0
+  while at + 8 <= xs.len && at < 64 {
+    let w: U64 = read_le(xs, at: at)
+    h = (h ^ w) * 0x9E37_79B9_7F4A_7C15
+    h = h ^ (bits(h) >> 32)
+    at = at + 8
+  }
+  while at < xs.len && at < 80 {
+    h = (h ^ xs[at]) * 0x9E37_79B9_7F4A_7C15
+    at = at + 1
+  }
+  return bits(h) >> 52
+}

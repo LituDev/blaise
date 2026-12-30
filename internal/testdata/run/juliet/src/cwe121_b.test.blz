@@ -1,0 +1,43 @@
+test "cwe121_cwe805_char_declare_snprintf_01 good" {
+  expect cwe121_cwe805_char_declare_snprintf_01_good() == 99
+}
+
+test "cwe121_cwe806_char_declare_loop_01 good" {
+  expect cwe121_cwe806_char_declare_loop_01_good() == 65
+}
+
+test "cwe121_cwe806_char_declare_memcpy_01 good" {
+  expect cwe121_cwe806_char_declare_memcpy_01_good() == 49
+}
+
+test "cwe121_cwe806_char_declare_ncat_01 good" {
+  expect cwe121_cwe806_char_declare_ncat_01_good() == 49
+}
+
+test "cwe121_cwe806_char_declare_ncpy_01 good" {
+  expect cwe121_cwe806_char_declare_ncpy_01_good() == 49
+}
+
+test "cwe121_cwe806_char_declare_snprintf_01 good" {
+  expect cwe121_cwe806_char_declare_snprintf_01_good() == 49
+}
+
+test "cwe121_char_type_overrun_memcpy_01 good" {
+  expect cwe121_char_type_overrun_memcpy_01_good() == 7
+}
+
+test "cwe121_dest_char_declare_cat_01 good" {
+  expect cwe121_dest_char_declare_cat_01_good() == 99
+}
+
+test "cwe121_src_char_declare_cat_01 good" {
+  expect cwe121_src_char_declare_cat_01_good() == 49
+}
+
+test "cwe121_dest_char_declare_cpy_01 good" {
+  expect cwe121_dest_char_declare_cpy_01_good() == 99
+}
+
+test "cwe121_src_char_declare_cpy_01 good" {
+  expect cwe121_src_char_declare_cpy_01_good() == 49
+}

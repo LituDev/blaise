@@ -1,0 +1,32 @@
+test "cwe194_fgets_malloc_01 good" {
+  expect cwe194_fgets_malloc_01_good("10") == 10
+  expect cwe194_fgets_malloc_01_good("-1") == 0
+  expect cwe194_fgets_malloc_01_good("100") == 0
+  expect cwe194_fgets_malloc_01_good("99") == 99
+}
+
+test "cwe194_fscanf_memcpy_01 good" {
+  expect cwe194_fscanf_memcpy_01_good(10) == 10
+  expect cwe194_fscanf_memcpy_01_good(-1) == 0
+  expect cwe194_fscanf_memcpy_01_good(100) == 0
+  expect cwe194_fscanf_memcpy_01_good(99) == 99
+}
+
+test "cwe194_negative_memcpy_01 good" {
+  expect cwe194_negative_memcpy_01_good() == 0
+}
+
+test "cwe194_rand_malloc_01 good" {
+  expect cwe194_rand_malloc_01_good(1) == 0
+  expect cwe194_rand_malloc_01_good(2) == 0
+  expect cwe194_rand_malloc_01_good(3) == 0
+  expect cwe194_rand_malloc_01_good(7) == 0
+  expect cwe194_rand_malloc_01_good(12) == 0
+}
+
+test "cwe194_connect_socket_memcpy_01 good" {
+  expect cwe194_connect_socket_memcpy_01_good([49, 48]) == 10
+  expect cwe194_connect_socket_memcpy_01_good([45, 49]) == 0
+  expect cwe194_connect_socket_memcpy_01_good([49, 48, 48]) == 0
+  expect cwe194_connect_socket_memcpy_01_good([57, 57]) == 99
+}

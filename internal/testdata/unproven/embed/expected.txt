@@ -1,0 +1,6 @@
+src/m.blz:3:19: C010 embed: the path is relative to the project, and may not lead out of it
+src/m.blz:3:45: C010 embed: the path is relative to the project, and may not lead out of it
+src/m.blz:4:22: C010 embed reads the file when the program is compiled, so its path has to be written here (expected embed("pages/index.html"))
+src/m.blz:4:40: C010 embed: there is no file none in the project
+src/m.blz:4:60: C010 embed: dir is not a file
+src/m.blz:4:84: V002 index 3 is not proven below embed("a").len (expected 0 <= 3 < embed("a").len)

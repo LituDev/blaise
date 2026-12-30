@@ -1,0 +1,23 @@
+// Lempel, Ziv and Welch's compression, as GIF (Lsb) and PDF (Msb) have it. TIFF
+// changes the size of its codes one early, and is not read by this.
+
+/// Which bit of a byte comes first.
+enum Order { Lsb, Msb }
+
+error LzwError { Malformed, TooLong, NoMemory }
+
+/// Adds `xs` packed to `out`; each of its bytes takes `width` bits, and
+/// Malformed is for one that does not fit.
+fn compress(xs: View[U8], order: Order, width: Int in 2..=8, out: inout Bytes) -> or LzwError
+
+/// Adds what `xs` stands for to `out`, `most` bytes at the most, up to the code
+/// that ends it.
+fn decompress(xs: View[U8], order: Order, width: Int in 2..=8, most: Int in 0..=2147483647, out: inout Bytes) -> or LzwError
+
+example "there and back" {
+  var packed: Bytes = []
+  compress("banana banana banana", order: Lsb, width: 8, out: packed) else fail
+  var text: Bytes = []
+  decompress(packed, order: Lsb, width: 8, most: 100, out: text) else fail
+  expect text.len == 20 && text[19] == 0x61 && packed.len < 20
+}

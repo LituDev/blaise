@@ -1,0 +1,35 @@
+test "an image comes back as it was" {
+  let desc = Desc { width: 5, height: 2, channels: 4, colorspace: 0 }
+  var px: Bytes = []
+  for i in 0..10 {
+    let p: Array[U8, 4] = [i * 20, 7, 255 - i, 255 - (i / 5)]
+    px.append(p) else fail
+  }
+  var file: Bytes = []
+  encode(px, desc, out: file) else fail
+  var back: Bytes = []
+  let got = decode(file, out: back) else fail
+  expect got == desc
+  expect back == px
+}
+
+test "a run is one byte" {
+  let desc = Desc { width: 62, height: 1, channels: 3, colorspace: 1 }
+  var px: Bytes = []
+  for _i in 0..186 { px.push(0) else fail }
+  var file: Bytes = []
+  encode(px, desc, out: file) else fail
+  expect file.len == 23
+  if file.len > 14 { expect file[14] == 0xFD }
+}
+
+test "a wrong magic is refused" {
+  var file: Bytes = []
+  for _i in 0..30 { file.push(3) else fail }
+  var back: Bytes = []
+  let _ = decode(file, out: back) else |e| {
+    expect e == BadHeader
+    return
+  }
+  fail
+}

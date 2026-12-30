@@ -1,0 +1,7 @@
+name       = "ink"
+kind       = "bin"
+stack_max  = 262144
+light_max  = 20000
+chan_max   = 4
+commit     = "on_use"
+[dependencies]

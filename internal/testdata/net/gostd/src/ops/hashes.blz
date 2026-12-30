@@ -1,0 +1,82 @@
+use std.crypto.hkdf
+use std.crypto.hmac
+use std.crypto.md5
+use std.crypto.pbkdf2
+use std.crypto.sha1
+use std.crypto.sha256
+use std.crypto.sha3
+use std.crypto.sha512
+use std.hash.adler32
+use std.hash.crc32
+use std.hash.crc64
+use std.hash.fnv
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "sha1" {
+    out.append(sha1.checksum(a)) else fail Refused
+  } else if op == "md5" {
+    out.append(md5.checksum(a)) else fail Refused
+  } else if op == "sha256" {
+    out.append(sha256.sum256(a)) else fail Refused
+  } else if op == "sha512" {
+    out.append(sha512.sum512(a)) else fail Refused
+  } else if op == "sha384" {
+    out.append(sha512.sum384(a)) else fail Refused
+  } else if op == "sha3" {
+    out.append(sha3.sum256(a)) else fail Refused
+    out.append(sha3.sum512(a)) else fail Refused
+  } else if op == "shake" {
+    var long: Array[U8, 400] = filled(0)
+    sha3.shake128(a, out: long)
+    out.append(long) else fail Refused
+    sha3.shake256(a, out: long)
+    out.append(long) else fail Refused
+  } else if op == "hmac" {
+    out.append(hmac.sha1(b, xs: a)) else fail Refused
+    out.append(hmac.sha256(b, xs: a)) else fail Refused
+    out.append(hmac.sha512(b, xs: a)) else fail Refused
+  } else if op == "keys" {
+    keys(a, b, out) else fail Refused
+  } else if op == "sums" {
+    sums(a, out) else fail Refused
+  } else if op == "cut" {
+    in_two(a, b, out) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn keys(a: View[U8], b: View[U8], out: inout Bytes) -> or NoMemory {
+  var k: Array[U8, 100] = filled(0)
+  pbkdf2.sha256(a, salt: b, turns: 3, key: k)?
+  out.append(k)?
+  hkdf.expand(hkdf.extract(a, salt: b), info: "for tests", key: k)?
+  out.append(k)?
+}
+
+fn sums(a: View[U8], out: inout Bytes) -> or NoMemory {
+  var all: Array[U8, 40] = filled(0)
+  write_be(all, at: 0, value: crc64.checksum(a, polynomial: Iso))
+  write_be(all, at: 8, value: crc64.checksum(a, polynomial: Ecma))
+  write_be(all, at: 16, value: fnv.sum64a(a))
+  write_be(all, at: 24, value: fnv.sum32a(a))
+  write_be(all, at: 28, value: crc32.checksum(a))
+  write_be(all, at: 32, value: adler32.checksum(a))
+  out.append(all[0..36])?
+}
+
+/// The hashes of `a` and then `b`, given in two pieces.
+fn in_two(a: View[U8], b: View[U8], out: inout Bytes) -> or NoMemory {
+  var s = sha1.new()
+  sha1.write(s, xs: a)
+  sha1.write(s, xs: b)
+  out.append(sha1.sum(s))?
+  var m = md5.new()
+  md5.write(m, xs: a)
+  md5.write(m, xs: b)
+  out.append(md5.sum(m))?
+  var l = sha512.new()
+  sha512.write(l, xs: a)
+  sha512.write(l, xs: b)
+  out.append(sha512.sum(l))?
+}

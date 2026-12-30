@@ -1,0 +1,26 @@
+type Box[T] {
+  x: T
+}
+
+type Pair[A, B] {
+  first:  A
+  second: B
+}
+
+/// Contains itself, whatever T is.
+type Node[T] {
+  value: T
+  next:  Node[T]?
+}
+
+/// Contains itself through what Box is made with.
+type Held {
+  inner: Box[Held]
+}
+
+/// Each holds a larger one.
+type Larger[T] {
+  x: List[Larger[Pair[T, T]], max 2]
+}
+
+fn unbox[T](b: Box[T]) -> T

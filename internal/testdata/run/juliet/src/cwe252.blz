@@ -1,0 +1,45 @@
+use stdio
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fgets_01.c
+fn cwe252_char_fgets_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  let _ = stdio.fgets() else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fputs_01.c
+fn cwe252_char_fputs_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  stdio.fputs("string") else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fread_01.c
+fn cwe252_char_fread_01_good() -> Text[max 128] {
+  let file = stdio.create("file.txt") else return "no file"
+  // FIX: the failure is looked at, and reported by name
+  let _ = stdio.fread(file) else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fwrite_01.c
+fn cwe252_char_fwrite_01_good() -> Text[max 128] {
+  let file = stdio.create("file.txt") else return "no file"
+  // FIX: the failure is looked at, and reported by name
+  stdio.fwrite(file, s: "string") else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_remove_01.c
+fn cwe252_char_remove_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  stdio.remove("removemebad.txt") else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_rename_01.c
+fn cwe252_char_rename_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  stdio.rename("oldbadfilename.txt", to: "newbadfilename.txt") else |e| return describe(e)
+  return "done"
+}

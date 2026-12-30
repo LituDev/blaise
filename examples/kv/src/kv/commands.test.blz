@@ -1,0 +1,59 @@
+use kv.resp
+use kv.store
+use std.bytes
+
+/// Whether a line of words gets this answer.
+fn says(line: View[U8], now: U64, answer: View[U8]) -> Bool
+  writes store.entries, store.blocks, store.index
+{
+  var out: Bytes[max 262144] = []
+  var args: List[resp.Span, max 1024] = []
+  let _ = resp.command(line, at: 0, args) else |e| {
+    resp.failure(out, text: describe(e))
+    0
+  }
+  let _ = run(line, args, now, out)
+  return bytes.equal(out, b: answer)
+}
+
+test "a value is set, read and deleted" {
+  store.start(1, b: 2)
+  expect says("GET a\n", now: 5, answer: "$-1\r\n")
+  expect says("SET a hello\n", now: 5, answer: "+OK\r\n")
+  expect says("get a\n", now: 5, answer: "$5\r\nhello\r\n")
+  expect says("MGET a b\n", now: 5, answer: "*2\r\n$5\r\nhello\r\n$-1\r\n")
+  expect says("SET a other NX\n", now: 5, answer: "$-1\r\n")
+  expect says("SET b other XX\n", now: 5, answer: "$-1\r\n")
+  expect says("EXISTS a b a\n", now: 5, answer: ":2\r\n")
+  expect says("DEL a b\n", now: 5, answer: ":1\r\n")
+  expect says("DBSIZE\n", now: 5, answer: ":0\r\n")
+}
+
+test "numbers count" {
+  store.start(1, b: 2)
+  expect says("INCR n\n", now: 5, answer: ":1\r\n")
+  expect says("INCRBY n 41\n", now: 5, answer: ":42\r\n")
+  expect says("DECRBY n 50\n", now: 5, answer: ":-8\r\n")
+  expect says("SET n x\n", now: 5, answer: "+OK\r\n")
+  expect says("INCR n\n", now: 5, answer: "-ERR value is not an integer or out of range\r\n")
+  expect says("SET n 9223372036854775807\n", now: 5, answer: "+OK\r\n")
+  expect says("INCR n\n", now: 5, answer: "-ERR value is not an integer or out of range\r\n")
+}
+
+test "keys run out" {
+  store.start(1, b: 2)
+  expect says("SET a 1 PX 100\n", now: 5, answer: "+OK\r\n")
+  expect says("PTTL a\n", now: 6, answer: ":99\r\n")
+  expect says("TTL a\n", now: 6, answer: ":1\r\n")
+  expect says("GET a\n", now: 105, answer: "$-1\r\n")
+  expect says("SET b 1 EX 1\n", now: 5, answer: "+OK\r\n")
+  for _i in 0..8 { store.sweep(5000, most: 65536) }
+  expect says("DBSIZE\n", now: 0, answer: ":0\r\n")
+}
+
+test "what is wrong is said" {
+  store.start(1, b: 2)
+  expect says("GET\n", now: 5, answer: "-ERR wrong number of arguments\r\n")
+  expect says("NOPE\n", now: 5, answer: "-ERR unknown command\r\n")
+  expect says("SET a 1 ZZ\n", now: 5, answer: "-ERR syntax error\r\n")
+}

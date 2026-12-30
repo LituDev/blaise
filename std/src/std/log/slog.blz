@@ -1,0 +1,69 @@
+use std.encoding.json
+use std.log
+use std.strconv
+use std.strings
+use std.time
+
+fn start(line: inout Bytes[max 16384], clock: Clock, level: log.Level, what: View[U8]) -> or SlogError {
+  line.truncate(0)
+  line.push(0x7B) else fail TooLong
+  text(line, key: "time", value: time.iso(time.date(time.now(clock))))?
+  text(line, key: "level", value: match level {
+    Debug -> "DEBUG"
+    Info  -> "INFO"
+    Warn  -> "WARN"
+    Error -> "ERROR"
+  })?
+  text(line, key: "msg", value: what)?
+}
+
+fn text(line: inout Bytes[max 16384], key: View[U8], value: View[U8]) -> or SlogError {
+  name(line, key)?
+  quote(line, xs: value)?
+}
+
+fn int(line: inout Bytes[max 16384], key: View[U8], value: I64) -> or SlogError {
+  name(line, key)?
+  line.append(describe(value)) else fail TooLong
+}
+
+fn float(line: inout Bytes[max 16384], key: View[U8], value: F64) -> or SlogError {
+  // An infinity less itself is a NaN, which is not even itself.
+  if value - value != 0.0 { fail NotNumber }
+  name(line, key)?
+  line.append(strconv.format_float(value)) else fail TooLong
+}
+
+fn boolean(line: inout Bytes[max 16384], key: View[U8], value: Bool) -> or SlogError {
+  name(line, key)?
+  line.append(if value { "true" } else { "false" }) else fail TooLong
+}
+
+fn group(line: inout Bytes[max 16384], key: View[U8]) -> or SlogError {
+  name(line, key)?
+  line.push(0x7B) else fail TooLong
+}
+
+fn end_group(line: inout Bytes[max 16384]) -> or SlogError {
+  line.push(0x7D) else fail TooLong
+}
+
+fn write(out: Out, line: inout Bytes[max 16384]) -> or SlogError {
+  line.append("}\n") else fail TooLong
+  out.write(utf8(line) else "a line that is not UTF-8\n")
+  line.truncate(0)
+}
+
+fn name(line: inout Bytes[max 16384], key: View[U8]) -> or SlogError {
+  if line.len > 0 && line[line.len - 1] != 0x7B { line.push(0x2C) else fail TooLong }
+  quote(line, xs: key)?
+  line.push(0x3A) else fail TooLong
+}
+
+fn quote(line: inout Bytes[max 16384], xs: View[U8]) -> or SlogError {
+  var whole: Bytes = []
+  strings.to_valid(xs, with: "\u{FFFD}", out: whole) else fail NoMemory
+  var quoted: Bytes = []
+  json.quote(whole, out: quoted) else fail NoMemory
+  line.append(quoted) else fail TooLong
+}

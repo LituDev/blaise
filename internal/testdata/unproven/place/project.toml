@@ -1,0 +1,4 @@
+name       = "place"
+kind       = "lib"
+stack_max  = 1048576
+heap_max   = 1048576

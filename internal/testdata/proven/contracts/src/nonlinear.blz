@@ -1,0 +1,26 @@
+// Stage 4 corpus: true contracts from realistic code. The checker must prove
+// every one of them (TestCheckClean); internal/testdata/unproven/contracts holds false ones.
+
+fn area(w: Int in 0..=1000, h: Int in 0..=1000) -> Int in 0..=1000000 {
+  return w * h
+}
+
+fn at_least_width(w: Int in 0..=1000, h: Int in 1..=1000) -> Int in 0..=1000000 {
+  return w * h
+}
+
+fn slot(i: U32, n: Int in 1..=64) -> Int in 0..=63 {
+  return i % n
+}
+
+fn low_byte(x: U32) -> U8 {
+  return narrow(x & 0xFF) else 0
+}
+
+fn pages(bytes: Int in 0..=65536) -> Int in 0..=16 {
+  return (bytes + 4095) / 4096
+}
+
+fn row_offset(row: Int in 0..=99, stride: Int in 1..=64, buf: Bytes[max 6400]) -> U8 {
+  return buf[row * stride]
+}

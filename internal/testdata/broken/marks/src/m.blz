@@ -1,0 +1,6 @@
+fn one() -> U8 {
+  let a: U8 = 1 @ 2
+  let b = "not closed
+  one() = 3
+  return a
+}

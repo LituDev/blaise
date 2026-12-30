@@ -1,0 +1,58 @@
+// The folder that is looked at: what is in it, by name, and which one is chosen.
+
+type Item {
+  name:   Text[max 256]
+  folder: Bool
+  size:   U64
+}
+
+/// Up to 4096 of them; `more` when there are others.
+type Folder {
+  path:   Text[max 4096]
+  items:  List[Item, max 4096]
+  more:   Bool
+  chosen: Int in 0..=4095
+  hidden: Bool
+}
+
+error FolderError { NoFolder, Denied, TooLong, Failed }
+
+state folder: Folder = Folder { path: "", items: [], more: false, chosen: 0, hidden: false }
+
+/// Looks at another folder. When that fails, nothing changes.
+fn enter(fs: Fs, path: View[U8]) -> or FolderError
+  writes folder
+
+/// Goes to the folder this one is in, with this one chosen.
+fn leave(fs: Fs) -> or FolderError
+  writes folder
+
+/// Shows or hides the names that start with a dot.
+fn toggle_hidden(fs: Fs) -> or FolderError
+  writes folder
+
+/// Moves the choice, and stops at the ends.
+fn move_by(n: Int in -5000..=5000)
+  writes folder
+
+/// Chooses the next one that starts with this letter.
+fn jump(letter: U8)
+  writes folder
+
+fn path() -> Text[max 4096]
+  reads folder
+
+/// How many names there are, and which is chosen.
+fn len() -> Int in 0..=4096
+  reads folder
+
+fn chosen() -> Int in 0..=4095
+  reads folder
+
+/// One of them; none past the last.
+fn item(at: Int in 0..=8191) -> Item?
+  reads folder
+
+/// The path of the chosen one; none in an empty folder.
+fn chosen_path() -> Text[max 4096]?
+  reads folder

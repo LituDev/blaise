@@ -1,0 +1,27 @@
+// PNG pictures, to and from the pixels that std.image has.
+
+use std.image
+
+/// Changed: a checksum is wrong. TooLong: more pixels than were asked for.
+error PngError { Malformed, Changed, TooLong, NoMemory }
+
+/// How big the picture is, from its first 33 bytes.
+fn size(xs: View[U8]) -> image.Size or PngError
+
+/// Adds the pixels to `out`, for a picture of `most` pixels at the most. All
+/// forms of PNG are read; of 16 bits for a colour the upper eight are kept.
+fn decode(xs: View[U8], most: Int in 0..=268435455, out: inout Bytes) -> image.Size or PngError
+
+/// Adds a picture to `out`: one with no see-through pixel takes three bytes for
+/// each before it is packed. Malformed when `pixels` is not width * height * 4
+/// bytes.
+fn encode(pixels: View[U8], size: image.Size, out: inout Bytes) -> or PngError
+
+example "one red pixel" {
+  let red: Array[U8, 4] = [255, 0, 0, 255]
+  var file: Bytes = []
+  encode(red, size: image.Size { width: 1, height: 1 }, out: file) else fail
+  var pixels: Bytes = []
+  let s = decode(file, most: 1, out: pixels) else fail
+  expect s.width == 1 && pixels.len == 4 && pixels[0] == 255 && pixels[3] == 255
+}

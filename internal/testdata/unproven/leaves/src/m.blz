@@ -1,0 +1,24 @@
+error Bad {
+  Wrong
+}
+
+fn much(n: U8) -> U8 {
+  if n > 1 {
+    return n
+  }
+}
+
+fn little() {
+  return 1
+}
+
+fn plain() {
+  fail Wrong
+}
+
+fn once(n: U8) -> U8 {
+  if n > 1 {
+    break
+  }
+  return n
+}

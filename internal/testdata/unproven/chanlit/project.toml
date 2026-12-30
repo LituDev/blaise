@@ -1,0 +1,4 @@
+name       = "chanlit"
+kind       = "lib"
+stack_max  = 262144
+chan_max   = 1

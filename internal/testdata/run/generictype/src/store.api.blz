@@ -1,0 +1,8 @@
+use pair
+
+/// A pair kept in a state, a table and a constant.
+fn note(n: U8) -> pair.Pair[U8, Bool] or Full
+  writes last, jobs
+
+fn seen() -> U8
+  reads jobs

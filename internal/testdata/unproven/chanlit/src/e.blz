@@ -1,0 +1,26 @@
+/// A literal that makes a channel, which fails when the table of channels is full: two
+/// calls of it need not agree.
+fn lit(ys: Array[U8, 1]) -> U8 {
+  return twice(ys, f: fn(a) {
+    let c: Chan[U8, max 1] = chan() else |e| {
+      return code(e)
+    }
+    c.close()
+    return a
+  })
+}
+
+fn twice(ys: Array[U8, 1], f: fn(U32) -> U32) -> U8 {
+  if f(0) == f(0) {
+    return 0
+  }
+  return ys[3]
+}
+
+fn code(e: TaskError) -> U32 {
+  return if e == Full {
+    1
+  } else {
+    2
+  }
+}

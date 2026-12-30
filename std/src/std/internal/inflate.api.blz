@@ -1,0 +1,8 @@
+// Reading what gzip, zlib, zip and PNG compress (RFC 1950 to 1952). A few
+// bytes can stand for gigabytes: `most` is the length to stop at.
+
+error InflateError { Malformed, TooLong, NoMemory }
+
+/// Adds what the deflate stream at `at` stands for to `out`, and moves past
+/// it. After a failure `out` holds what came before it.
+fn raw(xs: View[U8], at: inout Int in 0..=2147483647, most: Int in 0..=2147483647, out: inout Bytes) -> or InflateError

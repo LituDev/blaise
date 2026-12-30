@@ -1,0 +1,31 @@
+// Other ways to write a colour than red, green and blue.
+
+type Rgb {
+  r: U8
+  g: U8
+  b: U8
+}
+
+/// How bright, how blue and how red, as JPEG has them.
+type Ycc {
+  y:  U8
+  cb: U8
+  cr: U8
+}
+
+fn to_ycc(c: Rgb) -> Ycc
+
+fn from_ycc(c: Ycc) -> Rgb
+
+/// From cyan, magenta, yellow and black ink.
+fn from_cmyk(c: U8, m: U8, y: U8, k: U8) -> Rgb
+
+/// How bright it is.
+fn grey(c: Rgb) -> U8
+
+example "red" {
+  let c = to_ycc(Rgb { r: 255, g: 0, b: 0 })
+  expect c.y == 76 && c.cb == 85 && c.cr == 255
+  expect from_ycc(c).r == 254
+  expect grey(Rgb { r: 255, g: 255, b: 255 }) == 255
+}

@@ -1,0 +1,10 @@
+fn length() -> Count {
+  let name: Text[max 9] = "a"
+  let out = embed("../embed/a").len + embed("/etc/hosts").len
+  return out + embed(name).len + embed("none").len + embed("dir").len + embed("a")[3]
+}
+
+fn kept() -> Count {
+  let p = embed("a")
+  return p.len
+}

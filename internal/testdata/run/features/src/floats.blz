@@ -1,0 +1,10 @@
+use std.math
+use std.math32
+
+fn length(x: F64, y: F64) -> F64 {
+  return math.sqrt(x * x + y * y)
+}
+
+fn length32(x: F32, y: F32) -> F32 {
+  return math32.sqrt(x * x + y * y)
+}

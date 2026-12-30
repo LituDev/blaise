@@ -1,0 +1,54 @@
+fn lost(n: U8) -> U8 {
+  plain(n) else |e| tell(e)
+  return seen.n
+}
+
+fn value(n: U8) -> U8 {
+  plain(n) else |e| code(e)
+  return 1
+}
+
+fn arms(n: U8) -> U8 {
+  match n {
+    0 -> code(Odd)
+    1 -> tell_none(Even)
+    _ -> tell_none(Odd)
+  }
+  return 1
+}
+
+fn told(n: U8) -> U8 or Bad {
+  plain(n) else |e| note(e)
+  match n {
+    0 -> plain(n) else |e| note(e)
+    1 -> if seen.n == 1 { seen.n = 7 }
+    2 -> tell(Even)?
+    _ -> note(Even)
+  }
+  return seen.n
+}
+
+fn plain(n: U8) -> or Bad {
+  if n % 2 == 1 { fail Odd }
+}
+
+fn tell(e: Bad) -> or Bad
+  writes seen
+{
+  if e == Odd { fail Even }
+  seen.n = 4
+}
+
+fn tell_none(e: Bad) -> or Bad {
+  if e == Odd { fail Even }
+}
+
+fn note(e: Bad)
+  writes seen
+{
+  seen.n = code(e)
+}
+
+fn code(e: Bad) -> U8 {
+  return if e == Odd { 1 } else { 2 }
+}

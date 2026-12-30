@@ -1,0 +1,3 @@
+name       = "nestedopt"
+kind       = "lib"
+stack_max  = 65536

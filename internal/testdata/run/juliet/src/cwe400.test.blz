@@ -1,0 +1,9 @@
+test "cwe400_fgets_for_loop_01 good" {
+  expect cwe400_fgets_for_loop_01_good("7") == 7
+  expect cwe400_fgets_for_loop_01_good("2000000000") == 0
+}
+
+test "cwe400_rand_fwrite_01 good" {
+  expect cwe400_rand_fwrite_01_good(1) == 0
+  expect cwe400_rand_fwrite_01_good(2) == 0
+}

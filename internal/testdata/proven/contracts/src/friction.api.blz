@@ -1,0 +1,53 @@
+/// Writes elements only, so a caller keeps knowing the length.
+fn halve(xs: inout Bytes[max 64])
+
+fn last_after_halve(xs: inout Bytes[max 64]) -> U8
+  requires xs.len == 64
+
+fn push_one(xs: inout Bytes[max 64]) -> or Full
+  ensures xs.len >= 1
+
+/// A unit result forwarded with return; the callee's ensures holds after.
+fn forward(xs: inout Bytes[max 64]) -> or Full
+  ensures xs.len >= 1
+
+/// A list append, forwarded; its length facts prove the ensures.
+fn append_part(xs: inout Bytes[max 64], ys: Bytes[max 32]) -> or Full
+  ensures xs.len == old(xs.len) + ys.len
+
+/// A slice of the list itself, inside its length.
+fn repeat_head(xs: inout Bytes[max 64]) -> or Full
+  requires xs.len >= 2
+
+fn lookup(i: Int in 0..=255) -> U16
+
+/// The index of the first byte that differs: under 8 when they differ.
+fn first_diff(a: Bytes[max 64], b: Bytes[max 64]) -> Int in 0..=7?
+  requires a.len >= 8 && b.len >= 8
+
+fn top_bit(x: U32) -> Int in 0..=32
+
+fn mix(x: U32) -> U32
+
+/// Exact where it fits: 3 + 4 does not wrap in a U8.
+fn small(x: U8) -> U8
+  requires x == 3
+  ensures result == 7
+
+/// An LZ77 match: the length grows by the count, and the distance is in
+/// range because it was tested.
+fn match_copy(out: inout Bytes[max 256], back: Int in 0..=65535, count: Int in 4..=18) -> or Full
+  ensures out.len == old(out.len) + count
+
+/// A forwarded optional or result keeps what was known of it.
+fn some_byte(xs: List[U8, max 4]) -> U8?
+  requires xs.len > 0
+  ensures result != none
+
+fn some_pop(xs: inout List[U8, max 4]) -> U8?
+  requires xs.len > 0
+  ensures result != none
+
+fn second(xs: List[U8, max 4]) -> U8?
+  requires xs.len >= 2
+  ensures result != none

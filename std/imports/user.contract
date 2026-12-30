@@ -1,0 +1,46 @@
+// std.os.user: who runs the program, and the other users of the machine.
+//
+// A user is a number. Windows has none, so there every one is who runs it.
+import cpp "stdint.h" {
+  error UserError { Unknown = -1, TooLong = -2, HasNul }
+
+  /// Who runs the program.
+  fn current(sys: System) -> Int in 0..=4294967295 or UserError
+    = "bz::user::id()"
+    result negative -> UserError
+    nothrow
+
+  /// Their group.
+  fn group(sys: System) -> Int in 0..=4294967295 or UserError
+    = "bz::user::group()"
+    result negative -> UserError
+    nothrow
+
+  /// The user of that name.
+  fn lookup(sys: System, name: Text[max 256]) -> Int in 0..=4294967295 or UserError
+    = "bz::user::find($name.cstr)"
+    result negative -> UserError
+    nul -> UserError.HasNul
+    nothrow
+
+  /// What they sign in as.
+  fn name(sys: System, id: U32, into: set Bytes[max 256]) -> Int in 0..=256 or UserError
+    = "bz::user::name($id, $into.ptr, $into.cap)"
+    result negative -> UserError
+    sets into.len = result
+    nothrow
+
+  /// What they are called; empty when that was never said.
+  fn full_name(sys: System, id: U32, into: set Bytes[max 1024]) -> Int in 0..=1024 or UserError
+    = "bz::user::full_name($id, $into.ptr, $into.cap)"
+    result negative -> UserError
+    sets into.len = result
+    nothrow
+
+  /// Their home directory.
+  fn home(sys: System, id: U32, into: set Bytes[max 4096]) -> Int in 0..=4096 or UserError
+    = "bz::user::home($id, $into.ptr, $into.cap)"
+    result negative -> UserError
+    sets into.len = result
+    nothrow
+}

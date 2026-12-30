@@ -1,0 +1,3 @@
+name       = "statenames"
+kind       = "lib"
+stack_max  = 262144

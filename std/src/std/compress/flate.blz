@@ -1,0 +1,14 @@
+use std.internal.deflate
+use std.internal.inflate
+
+fn compress(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  deflate.raw(xs, out)?
+}
+
+fn decompress(xs: View[U8], at: inout Int in 0..=2147483647, most: Int in 0..=2147483647, out: inout Bytes) -> or FlateError {
+  inflate.raw(xs, at, most, out) else |e| fail match e {
+    Malformed -> Malformed
+    TooLong   -> TooLong
+    NoMemory  -> NoMemory
+  }
+}

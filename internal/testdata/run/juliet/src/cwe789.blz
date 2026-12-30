@@ -1,0 +1,52 @@
+use input
+
+fn alloc_chars(size: Int in 0..=100) -> Bytes[max 100] {
+  var chars: Bytes[max 100] = []
+  for _i in 0..size {
+    chars.push(65) else break
+  }
+  return chars
+}
+
+// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_fgets_01.c
+fn cwe789_malloc_char_fgets_01_good(line: Text[max 14]) -> Int in 0..=100 {
+  let data = input.atoi(line)
+  // FIX: the size has an upper limit
+  if data > 5 && data < 100 {
+    let my_string = alloc_chars(data)
+    return my_string.len
+  }
+  return 0
+}
+
+// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_fscanf_01.c
+fn cwe789_malloc_char_fscanf_01_good(data: I32) -> Int in 0..=100 {
+  // FIX: the size has an upper limit
+  if data > 5 && data < 100 {
+    let my_string = alloc_chars(data)
+    return my_string.len
+  }
+  return 0
+}
+
+// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_rand_01.c
+fn cwe789_malloc_char_rand_01_good(seed: U32) -> Int in 0..=100 {
+  let data = input.rand_i32(seed)
+  // FIX: the size has an upper limit
+  if data > 5 && data < 100 {
+    let my_string = alloc_chars(data)
+    return my_string.len
+  }
+  return 0
+}
+
+// Juliet: CWE789_Uncontrolled_Mem_Alloc__malloc_char_connect_socket_01.c
+fn cwe789_malloc_char_connect_socket_01_good(packet: Bytes[max 14]) -> Int in 0..=100 {
+  let data = input.atoi_bytes(packet)
+  // FIX: the size has an upper limit
+  if data > 5 && data < 100 {
+    let my_string = alloc_chars(data)
+    return my_string.len
+  }
+  return 0
+}

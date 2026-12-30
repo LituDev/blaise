@@ -1,0 +1,22 @@
+use std.crypto.hmac
+
+fn extract(secret: View[U8], salt: View[U8]) -> Array[U8, 32] {
+  return hmac.sha256(salt, xs: secret)
+}
+
+fn expand(prk: View[U8], info: View[U8], key: inout View[U8]) -> or NoMemory {
+  var text: Bytes = []
+  var at: Int in 0..=8160 = 0
+  for n in 1..=255 {
+    if at >= key.len { return }
+    text.append(info)?
+    text.push(n)?
+    let t = hmac.sha256(prk, xs: text)
+    for j in 0..32 {
+      if at + j < key.len { key[at + j] = t[j] }
+    }
+    text.truncate(0)
+    text.append(t)?
+    at = min(at + 32, 8160)
+  }
+}

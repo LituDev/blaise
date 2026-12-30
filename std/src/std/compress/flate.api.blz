@@ -1,0 +1,12 @@
+// DEFLATE (RFC 1951), the compression of gzip, zlib, zip and PNG: about as small
+// as zlib's default level.
+
+error FlateError { Malformed, TooLong, NoMemory }
+
+/// Adds `xs` compressed to `out`.
+fn compress(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Adds what the stream at `at` stands for to `out`, and moves `at` past it. A
+/// few bytes can stand for gigabytes: `most` is the length to stop at, with
+/// TooLong.
+fn decompress(xs: View[U8], at: inout Int in 0..=2147483647, most: Int in 0..=2147483647, out: inout Bytes) -> or FlateError

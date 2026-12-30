@@ -1,0 +1,12 @@
+// A time limit only applies to a process library.
+
+import cpp "cstdlib" {
+  error E {
+    Slow
+  }
+
+  fn limited(a: I32) -> I32 or E
+    = "$a"
+    timeout 10 ms -> E.Slow
+    nothrow
+}

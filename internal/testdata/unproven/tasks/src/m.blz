@@ -1,0 +1,134 @@
+type Tally {
+  n: U32
+}
+
+state tally: Tally = Tally { n: 0 }
+
+state shared: Tally = Tally { n: 0 }
+
+fn run(out: Out, net: Net) -> or TaskError {
+  let c: Chan[U8, max 1] = chan()?
+  forgets(c)?
+  restarts(c)?
+  twice()?
+  looped()?
+  wrong(net, out)?
+  selects(c)
+  labels(c)
+  out.write_line("ran")
+}
+
+fn idle(c: Chan[U8, max 1]) {
+  c.close()
+}
+
+fn counts()
+  writes tally
+{
+  tally.n = 1
+}
+
+fn bumps()
+  writes shared
+{
+  shared.n = 1
+}
+
+fn peeks() -> U32
+  reads shared
+{
+  return shared.n
+}
+
+fn gives() -> U8 {
+  return 1
+}
+
+fn edits(x: inout U8) {
+  x = 2
+}
+
+fn dials(net: Net, out: Out) {
+  let c = net.connect("127.0.0.1", port: 80, within: 0) else |e| {
+    out.write_line(describe(e))
+    return
+  }
+  net.drop(c)
+}
+
+fn keeps(t: Task) -> or TaskError {
+  t.join(within: 10)?
+}
+
+fn forgets(c: Chan[U8, max 1]) -> or TaskError {
+  let t = go heavy idle(c)?
+  if c.closed() {
+    t.join(within: 10)?
+  }
+}
+
+fn restarts(c: Chan[U8, max 1]) -> or TaskError {
+  var t = go heavy idle(c)?
+  t = go heavy idle(c)?
+  t.join(within: 10)?
+}
+
+fn twice() -> or TaskError {
+  let a = go heavy counts()?
+  a.join(within: 10)?
+  let b = go heavy counts()?
+  b.join(within: 10)?
+}
+
+fn looped() -> or TaskError {
+  for _i in 0..2 {
+    let t = go heavy bumps()?
+    t.join(within: 10)?
+  }
+}
+
+fn wrong(net: Net, out: Out) -> or TaskError {
+  let a = go heavy gives()?
+  a.join(within: 10)?
+  var _x: U8 = 1
+  let b = go heavy edits(x)?
+  b.join(within: 10)?
+  let d = go heavy dials(net, out)?
+  d.join(within: 10)?
+}
+
+fn selects(c: Chan[U8, max 1]) {
+  select within: 10 {
+    c -> |_v| {
+      c.close()
+    }
+    timeout -> {
+      c.close()
+    }
+  }
+  select within: 10 {
+    c -> |_v| {
+      c.close()
+    }
+    c closed -> {
+      c.close()
+    }
+  }
+}
+
+fn labels(c: Chan[U8, max 1]) {
+  c.close()
+  let _x = gives(within: 3)
+}
+
+fn looks(_fs: FsRead) {}
+
+fn writes_files(_fs: Fs) {}
+
+fn files_in_tasks(fs: Fs, only: FsRead) -> or TaskError {
+  let a = go heavy looks(fs)?
+  a.join(within: 10)?
+  let b = go heavy writes_files(fs)?
+  b.join(within: 10)?
+  writes_files(only)
+}

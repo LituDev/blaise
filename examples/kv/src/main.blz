@@ -1,0 +1,194 @@
+use kv.commands
+use kv.resp
+use kv.store
+use std.hash.maphash
+
+// A store of keys and values that Redis clients can use. All its memory is known
+// before it starts.
+//
+// One light task has the store, and nobody else touches it. Each client is another: it
+// reads until it has whole commands, hands them over as they came, and sends back what
+// they are answered. So commands run one after another, whoever they come from.
+//
+// PORT is the port (6379 when it is not set; 0 lets the system choose). The
+// port is printed once the server listens.
+
+/// Whole commands of one client.
+type Batch {
+  bytes: Bytes[max 131072]
+  to:    Chan[Answer, max 1]
+}
+
+/// What the first `used` bytes of a batch were answered. The rest would have been too
+/// much for one turn, and is to be asked again.
+type Answer {
+  bytes: Bytes[max 262144]
+  used:  Int in 0..=131072
+  /// The client said that it is done.
+  last: Bool
+}
+
+error KvError { Socket(NetError), Tasks(TaskError) }
+
+/// Why a client goes.
+error Gone { Left, Slow, Broken(NetError), Busy(ChanError), NoRoom }
+
+fn main(sys: System) -> Exit {
+  let batches: Chan[Batch, max 1] = chan() else |e| return failed(sys, why: Tasks(e))
+  let keeper = go light keep(sys.clock, batches, seed: maphash.make_seed(sys)) else |e| return failed(sys, why: Tasks(e))
+  var why: KvError? = none
+  serve(sys, batches) else |e| { why = some(e) }
+  batches.close()
+  keeper.join(within: 1000) else |e| return failed(sys, why: Tasks(e))
+  if why is some(e) { return failed(sys, why: e) }
+  return Exit.Success
+}
+
+fn failed(sys: System, why: KvError) -> Exit {
+  sys.stderr.write_line(describe(why))
+  return Exit.Failure
+}
+
+fn serve(sys: System, batches: Chan[Batch, max 1]) -> or KvError {
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    if e == Invalid { sys.stderr.write_line("PORT is not a port number") }
+    6379
+  }
+  let listener = sys.net.listen(port) else |e| fail Socket(e)
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(bound))
+  var clients: Tasks[max 512] = tasks()
+  let why = welcome(sys.net, listener, batches, clients)
+  batches.close()
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Has the store: runs what clients ask, and deletes what has run out.
+fn keep(clock: Clock, batches: Chan[Batch, max 1], seed: maphash.Seed)
+  writes store.entries, store.blocks, store.index
+{
+  store.start(seed.a, b: seed.b)
+  var swept: U64 = 0
+  while true {
+    let now = clock.millis()
+    if now != swept {
+      store.sweep(now, most: 64)
+      swept = now
+    }
+    select within: 100 {
+      batches        -> |b| b.to.send(answer(b.bytes, now), within: 0) else { b.to.close() }
+      batches closed -> return
+      timeout        -> {}
+    }
+  }
+}
+
+/// Gives why it ended.
+fn welcome(net: Net, listener: Listener, batches: Chan[Batch, max 1], clients: inout Tasks[max 512]) -> NetError {
+  while true {
+    let conn = net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light client(net, conn, batches) in clients else { net.drop(conn) }
+  }
+}
+
+/// Runs commands. A turn answers about 128 KiB, so that every client has one.
+fn answer(xs: Bytes[max 131072], now: U64) -> Answer
+  writes store.entries, store.blocks, store.index
+{
+  var a = Answer { bytes: [], used: 0, last: false }
+  var args: List[resp.Span, max 1024] = []
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len && a.bytes.len <= 131072 && !a.last {
+    at = resp.command(xs, at, args) else |e| {
+      // Not reached: the client's task has read them.
+      resp.failure(a.bytes, text: describe(e))
+      a.last = true
+      return a
+    }
+    a.last = !commands.run(xs, args, now, out: a.bytes)
+    a.used = min(at, 131072)
+  }
+  return a
+}
+
+fn client(net: Net, conn: Conn, batches: Chan[Batch, max 1]) {
+  let to: Chan[Answer, max 1] = chan() else {
+    net.drop(conn)
+    return
+  }
+  // Whatever ends it, the client sees its connection closed.
+  talk(net, conn, batches, to) else { net.drop(conn) }
+  to.close()
+  net.drop(conn)
+}
+
+fn talk(net: Net, conn: Conn, batches: Chan[Batch, max 1], to: Chan[Answer, max 1]) -> or Gone {
+  var input: Bytes[max 131072] = []
+  while true {
+    let _ = net.read(conn, into: input, within: 3600000) else |e| {
+      if e == Wait { continue }
+      fail if e == Closed { Left } else { Broken(e) }
+    }
+    var fault = false
+    var ready = whole(input, fault)
+    while ready > 0 {
+      var b = Batch { bytes: [], to }
+      b.bytes.append(input[0..ready]) else fail NoRoom
+      batches.send(b, within: 60000) else |e| fail Busy(e)
+      let a = to.recv(within: 60000) else |e| fail Busy(e)
+      send(net, conn, xs: a.bytes)?
+      if a.last { return }
+      rest(input, used: a.used)
+      ready = whole(input, fault)
+    }
+    if fault || input.len == 131072 {
+      var out: Bytes[max 262144] = []
+      resp.failure(out, text: "ERR Protocol error")
+      send(net, conn, xs: out)?
+      return
+    }
+  }
+}
+
+/// How much of `xs` is whole commands. `fault`: what follows them is none.
+/// The store reads the commands again. A client reads them first all the same: one that
+/// sends a large command in small pieces then costs its own task time, and not the others.
+fn whole(xs: Bytes[max 131072], fault: inout Bool) -> Int in 0..=131072
+  ensures result <= xs.len
+{
+  var args: List[resp.Span, max 1024] = []
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let next = resp.command(xs, at, args) else |e| {
+      fault = e == Malformed
+      return min(at, xs.len)
+    }
+    at = next
+  }
+  return min(at, xs.len)
+}
+
+/// Takes the first `used` bytes away.
+fn rest(xs: inout Bytes[max 131072], used: Int in 0..=131072) {
+  if used >= xs.len {
+    xs = []
+    return
+  }
+  let kept: Bytes[max 131072] = copy(xs[used..])
+  xs = kept
+}
+
+fn send(net: Net, conn: Conn, xs: View[U8]) -> or Gone {
+  var at: Count = 0
+  while at < xs.len {
+    let n = net.write(conn, bytes: xs[at..], within: 60000) else |e| {
+      fail if e == Wait { Slow } else { Broken(e) }
+    }
+    at = min(at + n, 2147483647)
+  }
+}

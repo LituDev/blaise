@@ -1,0 +1,65 @@
+use std.crypto.rand
+
+type Sip {
+  a: Wrap[U64]
+  b: Wrap[U64]
+  c: Wrap[U64]
+  d: Wrap[U64]
+}
+
+fn make_seed(sys: System) -> Seed {
+  var raw: Array[U8, 32] = filled(0)
+  rand.fill(sys, out: raw)
+  let a: U64 = read_le(raw, at: 0)
+  let b: U64 = read_le(raw, at: 8)
+  return Seed { a, b }
+}
+
+fn sum64(seed: Seed, xs: View[U8]) -> U64 {
+  let k: Wrap[U64] = seed.a
+  let l: Wrap[U64] = seed.b
+  var s = Sip { a: k ^ 0x736F6D6570736575, b: l ^ 0x646F72616E646F6D, c: k ^ 0x6C7967656E657261, d: l ^ 0x7465646279746573 }
+  var at: Int in 0..=18446744073709551615 = 0
+  while at + 8 <= xs.len {
+    let m: U64 = read_le(xs, at)
+    mix(s, m)
+    at = at + 8
+  }
+  // What is left is below the length, whose lowest byte is on top.
+  var last: Wrap[U64] = xs.len & 255
+  last = last << 56
+  for i in 0..7 {
+    if at + i < xs.len {
+      let b: Wrap[U64] = xs[at + i]
+      last = last | (b << (i * 8))
+    }
+  }
+  mix(s, m: bits(last))
+  s.c = s.c ^ 255
+  for _i in 0..4 { round(s) }
+  return bits(s.a ^ s.b ^ s.c ^ s.d)
+}
+
+fn mix(s: inout Sip, m: U64) {
+  s.d = s.d ^ m
+  round(s)
+  round(s)
+  s.a = s.a ^ m
+}
+
+fn round(s: inout Sip) {
+  s.a = s.a + s.b
+  s.b = turn(s.b, n: 13) ^ s.a
+  s.a = turn(s.a, n: 32)
+  s.c = s.c + s.d
+  s.d = turn(s.d, n: 16) ^ s.c
+  s.a = s.a + s.d
+  s.d = turn(s.d, n: 21) ^ s.a
+  s.c = s.c + s.b
+  s.b = turn(s.b, n: 17) ^ s.c
+  s.c = turn(s.c, n: 32)
+}
+
+fn turn(x: Wrap[U64], n: Int in 1..=63) -> Wrap[U64] {
+  return (x << n) | (x >> (64 - n))
+}

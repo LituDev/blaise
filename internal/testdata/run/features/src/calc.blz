@@ -1,0 +1,42 @@
+fn area(s: Shape) -> Int in 0..=4294836225 {
+  return match s {
+    Dot        -> 0
+    Square(w)  -> w * w
+    Rect(w, h) -> w * h
+  }
+}
+
+fn sum_even(xs: Bytes[max 16]) -> Int in 0..=4080 or CalcError {
+  if xs.len == 0 { fail Empty }
+  var total: Int in 0..=4080 = 0
+  for i in 0..xs.len {
+    let b = xs[i]
+    if b % 2 == 1 { fail Odd(b) }
+    total = min(total + b, 4080)
+  }
+  return total
+}
+
+fn double_all(xs: inout List[U16, max 8]) -> or OutOfRange {
+  var i: Int in 0..=8 = 0
+  while i < xs.len {
+    xs[i] = narrow(xs[i] * 2)?
+    i += 1
+  }
+}
+
+fn grade(score: Int in 0..=100) -> U8 {
+  return match score {
+    90..=100 -> 4
+    75..90   -> 3
+    50..75   -> 2
+    _        -> 1
+  }
+}
+
+fn first_big(xs: List[U16, max 8]) -> U16? {
+  for x in xs {
+    if x > 1000 { return some(x) }
+  }
+  return none
+}

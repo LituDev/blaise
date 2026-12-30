@@ -1,0 +1,35 @@
+fn byte_at(at: Int in 0..=1024) -> U8 or KeepError {
+  if at >= store.bytes.len { fail Outside }
+  return store.bytes[at]
+}
+
+fn sum(at: Int in 0..=1024, len: Int in 0..=1024) -> U32 or KeepError {
+  if len == 0 { fail Outside }
+  if at + len > store.bytes.len { fail Outside }
+  let f = first(store.bytes, at, len)
+  var total: U32 = f
+  for i in at..at + len {
+    total = total + store.bytes[i]
+  }
+  return total
+}
+
+fn word(at: Int in 0..=1024) -> U16 or KeepError {
+  if store.bytes.len - at < 2 { fail Outside }
+  return read_be(store.bytes, at)
+}
+
+fn note(b: U8) -> or KeepError {
+  if store.count >= 1024 { fail Outside }
+  store.bytes.push(b) else fail Outside
+  store.count = store.count + 1
+  if store.bytes.len > 0 {
+    let last = store.bytes[store.bytes.len - 1]
+    store.bytes.truncate(store.bytes.len - 1)
+    store.bytes.push(last) else fail Outside
+  }
+}
+
+fn first(buf: Bytes[max 1024], at: Int in 0..=1024, len: Int in 0..=1024) -> U8 {
+  return buf[at]
+}

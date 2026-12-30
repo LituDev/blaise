@@ -1,0 +1,59 @@
+use lib
+use std.os
+use std.time
+
+state gate: Chan[U32, max 1] = chan()
+
+fn deep(c: Chan[U32, max 1]) {
+  c.close()
+  middle()
+}
+
+fn middle() {
+  if lib.waits(3) > 1000 { inner() }
+}
+
+fn inner() {
+  let _ = lib.twice(4)
+}
+
+fn holds(c: Chan[U32, max 1]) {
+  let _s = lib.slow() else {
+    c.close()
+    return
+  }
+}
+
+fn called(c: Chan[U32, max 1])
+  reads gate
+{
+  lib.each(on_each)
+  c.close()
+}
+
+fn on_each(n: U32)
+  reads gate
+{
+  gate.send(n, within: 10) else { gate.close() }
+}
+
+fn looks(c: Chan[U32, max 1], fs: FsRead) {
+  let _f = os.open(fs, path: "x") else {
+    c.close()
+    return
+  }
+}
+
+fn fine(c: Chan[U32, max 1], clock: Clock) {
+  time.sleep(clock, ms: 1)
+  let _q = lib.quick() else {
+    c.close()
+    return
+  }
+  c.send(lib.twice(4), within: 10) else { c.close() }
+}
+
+fn main(sys: System) -> Exit {
+  sys.stdout.write_line("nothing")
+  return Exit.Success
+}

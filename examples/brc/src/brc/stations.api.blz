@@ -1,0 +1,57 @@
+// Weather stations and what was measured at each: a table of its own, made for
+// adding hundreds of millions of lines "Hamburg;-12.3" to it.
+
+/// How many different names there may be.
+const NAMES: U32 = 10_000
+
+/// All that is known of a station, in tenths of a degree.
+type Station {
+  name:  Bytes[max 100]
+  least: Int in -999..=999
+  most:  Int in -999..=999
+  sum:   I64
+  count: Count
+}
+
+/// A place in the hash table: the first sixteen bytes of a name, zeros after its
+/// end, and what was measured there. `place` is where the whole name is in
+/// `names`, plus one, and 0 where there is no station.
+type Row {
+  first:  U64
+  second: U64
+  sum:    I64
+  count:  Count
+  least:  Int in -999..=999
+  most:   Int in -999..=999
+  place:  U16
+  len:    U8
+}
+
+/// The stations found so far. `rows` has them by the hash of their names, and
+/// `places` says in which row each of `names` is.
+type Stations {
+  rows:   Array[Row, 32768]
+  names:  List[Bytes[max 100], max 10000]
+  places: List[Int in 0..=32767, max 10000]
+}
+
+/// Malformed: a line that is not a name of 1 to 100 bytes, a semicolon and a
+/// number between -99.9 and 99.9 with one digit after the point.
+error StationsError { Malformed, TooMany }
+
+fn none_yet() -> Stations
+
+/// Adds the lines of `xs` that start before `upto`, and says where the first
+/// one after that starts. The last line needs 128 bytes behind its start.
+fn add_lines(all: inout Stations, xs: View[U8], upto: Int in 0..=2147483647) -> Int in 0..=2147483647 or StationsError
+  requires upto + 128 <= xs.len
+
+/// Adds what is known of one station to what is known already.
+fn merge(all: inout Stations, one: Station) -> or StationsError
+
+/// What is known of the station that was found as number `at`.
+fn station(all: Stations, at: Int in 0..=65535) -> Station
+  requires at < all.names.len
+
+/// The numbers of the stations in the order of their names.
+fn sorted(all: Stations) -> List[U16, max 10000]

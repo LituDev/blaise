@@ -1,0 +1,21 @@
+use glint.vec
+
+test "the tree finds what trying every ball finds" {
+  let s = sample(3) else fail
+  expect s.balls.len > 400
+  var d = vec.dice(9)
+  for _i in 0..3000 {
+    let from = vec.Vec { x: 12.0 * vec.roll(d) - 6.0, y: 3.0 * vec.roll(d) + 0.01, z: 12.0 * vec.roll(d) - 6.0 }
+    let r = Ray { from: copy(from), way: vec.any_way(d) }
+    var best = Hit { far: FAR, ball: FLOOR }
+    let floor = (0.0 - r.from.y) / r.way.y
+    if floor > 0.001 { best.far = floor }
+    let all = Box { low: copy(from), high: from, first: 0, count: 512, axis: East }
+    try_balls(s, b: all, r, best)
+    if first_hit(s, r) is some(h) {
+      expect abs(h.far - best.far) < 0.001
+    } else {
+      expect best.far >= FAR
+    }
+  }
+}

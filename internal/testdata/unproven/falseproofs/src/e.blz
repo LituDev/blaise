@@ -1,0 +1,338 @@
+type Seen {
+  buf: Bytes[max 64]
+}
+
+state seen: Seen = Seen { buf: [] }
+
+/// Each function here was accepted, and stopped at an index out of bounds:
+/// the checker had proven something false.
+///
+/// The counter of a loop was an I64, so past its end every fact was false.
+fn counted(xs: Array[U8, 4]) -> U8 {
+  var last: U8 = 0
+  for c in 9223372036854775808..9223372036854775810 {
+    if c > 5 {
+      last = xs[9]
+    }
+  }
+  return last
+}
+
+/// And a loop up to b was proof that b is not the largest I64.
+fn upto(b: I64, xs: Array[U8, 4]) -> U8 {
+  var n: U8 = 0
+  for _i in 9223372036854775800..=b {
+    n = 1
+  }
+  if b == 9223372036854775807 {
+    return xs[7]
+  }
+  return n
+}
+
+/// A trial run of a loop took the capacity of a slice as proven, whatever it was,
+/// so its facts were false and every guess about n was kept.
+fn sliced(xs: Array[U8, 40], ys: Array[U8, 4]) -> U8 {
+  var n: U32 = 0
+  for _i in 0..10 {
+    let y = xs[0..3]
+    if y[0] > 0 {
+      n = (n + 1) & 63
+    }
+  }
+  return ys[n]
+}
+
+/// And a - b as an I64, as that is the first range asked for.
+fn chosen(a: U64, b: U64, ys: Array[U8, 1]) -> U8 {
+  var n: U32 = 0
+  if a >= b {
+    for _i in 0..2 {
+      let z = a - b
+      if z > 9223372036854775808 {
+        n = 5
+      }
+    }
+  }
+  return ys[n]
+}
+
+/// net.read into a state was no change of it for a loop.
+fn received(net: Net, c: Conn, xs: Array[U8, 1]) -> U8 or NetError {
+  seen.buf = []
+  var last: U8 = 0
+  for _i in 0..4 {
+    last = xs[seen.buf.len]
+    let _n = net.read(c, into: seen.buf, within: 1000)?
+  }
+  return last
+}
+
+/// The condition of a while changed n, and the head of the loop did not forget it.
+fn tested(ys: Array[U8, 2]) -> U8 {
+  var n: U32 = 0
+  var last: U8 = 0
+  while next(n) {
+    last = ys[n]
+  }
+  return last
+}
+
+/// After the loop n was what it is at the head, not after the last test.
+fn after(ys: Array[U8, 1]) -> U8 {
+  var n: U32 = 0
+  while stops(n) {
+    n = 0
+  }
+  return ys[n]
+}
+
+/// A function whose name starts with write_ was taken for one of the language's,
+/// which leave a list as long as it was.
+fn named(ys: Array[U8, 1]) -> U8 {
+  var xs: Bytes[max 8] = []
+  passes(xs)
+  return ys[xs.len]
+}
+
+/// What the right side of && does was done even when it did not run.
+fn half(c: Bool, xs: Array[U8, 4]) -> U8 {
+  var n: Int in 5..=9
+  if c && gives(n) {
+    return 1
+  }
+  if n < 5 {
+    return xs[9]
+  }
+  return 0
+}
+
+/// So t counted as joined.
+fn joined(c: Bool) -> U8 or TaskError {
+  let t = go heavy work(1)?
+  if c && joins(t) {
+    return 1
+  }
+  return 0
+}
+
+/// A deadline decides what the function passed gives, so twice is not 0 for sure.
+fn timed(ys: Array[U8, 1]) -> U8 {
+  return ys[twice(fn(a) -> heavy slow(a) within: 5 else |e| code(e))]
+}
+
+/// A list in an element of another has no name for the solver, and what needs its
+/// length went without a proof.
+fn cut(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  g[0].truncate(j)
+  return 0
+}
+
+fn back(j: U8) -> U8 or Full {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  g[0].append_back(j, count: 1)?
+  return 0
+}
+
+fn word(j: U8, v: U16) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  write_be(g[0], at: j, value: v)
+  return 0
+}
+
+/// A write into a list in an element asked for no proof of its index.
+fn nested(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  g[0][j] = 1
+  return 0
+}
+
+fn deeper(j: U8) -> U8 {
+  var g: Array[Array[Bytes[max 4], 2], 4] = filled(filled([]))
+  g[0][1][j] = 1
+  return 0
+}
+
+/// The preconditions of a call were left out when an argument has no term for what
+/// they name: the elements of a literal, the length of a list in an element.
+fn literal() -> U8 {
+  return big([1, 2])
+}
+
+fn inner() -> U8 {
+  var g: Array[Bytes[max 4], 2] = filled([])
+  return first_of(g[0])
+}
+
+/// The second arm was believed to run always, so after it n was not 1.
+fn arms(n: U8, xs: Array[U8, 4]) -> U8 {
+  var x: U8 = 0
+  match n {
+    1 -> {
+      x = 1
+    }
+    _ -> {
+      x = 2
+    }
+  }
+  if n == 1 {
+    return xs[9]
+  }
+  return x
+}
+
+fn value(n: U8, xs: Array[U8, 4]) -> U8 {
+  let x: U8 = match n {
+    1     -> 1
+    2..=9 -> 2
+    _     -> 3
+  }
+  if n == 5 {
+    return xs[9]
+  }
+  return x
+}
+
+/// What is written through a row was not forgotten at the head of a loop.
+fn rows(ys: Array[U8, 1]) -> U8 or Full {
+  let id = items.insert(Item { n: 0 })?
+  let row = items.edit(id) else fail Full
+  row.n = 0
+  var last: U8 = 0
+  for _i in 0..3 {
+    last = ys[row.n]
+    row.n = (row.n + 1) & 7
+  }
+  return last
+}
+
+/// What a loop moves before a break is gone after it, and it was still there.
+fn broken(c: Bool) -> U64 or NoMemory {
+  var rows: List[Point] = []
+  rows.push(Point { a: 1, b: 2, c: 3 })?
+  var t: U64 = 0
+  for _i in 0..3 {
+    if c {
+      let mine = rows
+      t = mine.len
+      break
+    }
+  }
+  return t ^ rows[0].a
+}
+
+/// And before a continue it is gone for the next turn.
+fn again(c: Bool) -> U64 or NoMemory {
+  var rows: List[Point] = []
+  rows.push(Point { a: 1, b: 2, c: 3 })?
+  var t: U64 = 0
+  for _i in 0..3 {
+    t = rows[0].a
+    if c {
+      let mine = rows
+      t = mine.len
+      continue
+    }
+  }
+  return t
+}
+
+/// A growable list may not change while a loop walks it, and moved it does.
+fn walked() -> U64 or NoMemory {
+  var rows: List[Point] = []
+  rows.push(Point { a: 1, b: 2, c: 3 })?
+  for r in rows {
+    var mine = rows
+    if mine.len > 0 {
+      mine[0].a = 7
+    }
+    return r.a
+  }
+  return 0
+}
+
+/// A field of a record in an element was taken for the field of the element with
+/// its name.
+fn namesake(xs: Array[U8, 4]) -> U8 {
+  var g: Array[Outer, 2] = filled(Outer { a: 9, of: Point { a: 9, b: 9, c: 9 } })
+  g[0].a = 9
+  g[0].of.a = 1
+  return xs[g[0].a]
+}
+
+fn next(n: inout U32) -> Bool
+  ensures n == old(n) + 1 || n == old(n)
+{
+  if n < 100 {
+    n += 1
+    return true
+  }
+  return false
+}
+
+fn stops(n: inout U32) -> Bool
+  ensures result == false
+{
+  n = 50
+  return false
+}
+
+fn passes(xs: inout Bytes[max 8]) {
+  write_more(xs)
+}
+
+fn write_more(xs: inout Bytes[max 8]) {
+  xs = [1, 2]
+}
+
+fn gives(n: set Int in 5..=9) -> Bool {
+  n = 6
+  return true
+}
+
+fn joins(t: sink Task) -> Bool {
+  t.join(within: 5) else |e| {
+    return code(e) == 1
+  }
+  return true
+}
+
+fn code(e: TaskError) -> U32 {
+  return if e == Full {
+    1
+  } else {
+    2
+  }
+}
+
+fn work(_n: U32) {
+}
+
+fn twice(f: fn(U32) -> U32) -> U32
+  ensures result == 0
+{
+  let a = f(1)
+  let b = f(1)
+  if a == b {
+    return 0
+  }
+  return 1
+}
+
+fn slow(n: U32) -> U32 {
+  return n
+}
+
+fn big(xs: Array[U8, 2]) -> U8
+  requires xs[0] > 200
+{
+  return xs[0] - 200
+}
+
+fn first_of(xs: inout Bytes[max 4]) -> U8
+  requires xs.len > 0
+{
+  xs[0] = 1
+  return xs[0]
+}

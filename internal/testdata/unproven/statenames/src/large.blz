@@ -1,0 +1,19 @@
+use small
+
+fn low(b: Bool) -> Int in 0..=5 {
+  if b { small.touch() }
+  far()
+  return s.n
+}
+
+fn high(b: Bool) -> Int in 0..=100 {
+  if b { small.touch() }
+  far()
+  return s.n
+}
+
+fn far()
+  writes s
+{
+  s.n = 90
+}

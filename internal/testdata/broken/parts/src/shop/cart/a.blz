@@ -1,0 +1,9 @@
+table items: Item[max 4] {
+  n: Int
+}
+
+fn clear() {}
+
+fn total() -> Int in 0..=10 {
+  return 0
+}

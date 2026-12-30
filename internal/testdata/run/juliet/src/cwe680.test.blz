@@ -1,0 +1,17 @@
+test "cwe680_malloc_fgets_01 good" {
+  expect cwe680_malloc_fgets_01_good("20") == some(80)
+  expect cwe680_malloc_fgets_01_good("1073741825") == none
+  expect cwe680_malloc_fgets_01_good("-1") == none
+}
+
+test "cwe680_malloc_fixed_01 good" {
+  expect cwe680_malloc_fixed_01_good() == none
+}
+
+test "cwe680_malloc_rand_01 good" {
+  expect cwe680_malloc_rand_01_good(1) == none
+  expect cwe680_malloc_rand_01_good(2) == none
+  expect cwe680_malloc_rand_01_good(3) == none
+  expect cwe680_malloc_rand_01_good(7) == none
+  expect cwe680_malloc_rand_01_good(12) == some(1429173588)
+}

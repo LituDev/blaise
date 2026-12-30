@@ -1,0 +1,430 @@
+const WEIGHTS: Array[U32, 5] = [2, 7, 1, 8, 2]
+
+type Row {
+  name: Text[max 40]
+  n:    U32
+}
+
+type Small {
+  of: Array[U32, 4]
+}
+
+enum Job {
+  Add(U32)
+  Two(U16, U16)
+  Stop
+}
+
+error Bad { Shut, Odd(U32), Room }
+
+table items: Item[max 8] {
+  n:    U32
+  seen: Bool
+}
+
+state small: Small = Small { of: [3, 1, 4, 1] }
+
+fn nested(d: Desk) {
+  var sum: U32 = 1
+  for i in 0..6 {
+    let job = if i % 3 == 0 { Add(i) } else if i % 3 == 1 { Two(i, 7) } else { Stop }
+    sum = one(d, job, start: sum)
+  }
+  answer(d, r: sum)
+}
+
+fn nested_run(d: Desk) { nested(d) }
+
+fn places(d: Desk) {
+  let p = Pair { a: next(d) else |e| code(e), b: next(d) else |e| code(e) }
+  let q = mix(next(d) else |e| code(e), b: next(d) else |e| code(e))
+  var hits: U32 = 0
+  if p.a < p.b && (next(d) else |e| code(e)) > 0 || (next(d) else |e| code(e)) == 77 { hits = hits + 1 }
+  let more = if q % 2 == 0 { next(d) else |e| code(e) } else { mix(p.a, b: next(d) else |e| code(e)) }
+  let last = match (next(d) else |e| code(e)) {
+    0..=10 -> mix(more, b: next(d) else |e| code(e))
+    _      -> more
+  }
+  var turns: U32 = 0
+  while turns < 3 && (next(d) else |e| code(e)) != 1000 { turns = turns + 1 }
+  answer(d, r: mix(mix(p.a, b: p.b), b: mix(mix(q, b: hits), b: mix(last, b: turns))))
+}
+
+fn owner(d: Desk) {
+  var n: U32 = 0
+  for how in 0..4 {
+    let r = leaves(d, how) else |e| code(e)
+    n = mix(n, b: r)
+  }
+  answer(d, r: n)
+}
+
+fn mover(d: Desk, lists: Chan[Bytes, max 1]) {
+  answer(d, r: mover_of(d, lists) else |e| code(e))
+}
+
+fn tables(d: Desk) {
+  answer(d, r: tables_of(d) else |e| code(e))
+}
+
+fn inline_lists(d: Desk) {
+  answer(d, r: inline_lists_of(d) else |e| code(e))
+}
+
+fn big(d: Desk) {
+  answer(d, r: big_of(d) else |e| code(e))
+}
+
+fn chooser(d: Desk, other: Chan[Pair, max 1], back: Chan[Pair, max 1]) {
+  answer(d, r: chooser_of(d, other, back) else |e| code(e))
+}
+
+fn parent(d: Desk, c: Chan[U32, max 1]) {
+  answer(d, r: parent_of(d, c) else |e| code(e))
+}
+
+fn walks(d: Desk) {
+  answer(d, r: walks_of(d) else |e| code(e))
+}
+
+fn holder(d: Desk) {
+  var n: U32 = 0
+  for how in 0..6 {
+    n = mix(n, b: given_list(d, how) else |e| code(e))
+    n = mix(n, b: maybe_moved(d, how) else |e| code(e))
+  }
+  answer(d, r: n)
+}
+
+fn lender(d: Desk) {
+  answer(d, r: lender_of(d) else |e| code(e))
+}
+
+fn mix(a: U32, b: U32) -> U32 { return (a % 65536) * 31 + b % 65536 }
+
+fn next(d: Desk) -> U32 or Bad {
+  return d.asks.recv(within: 5000) else fail Shut
+}
+
+/// A failed wait counts too.
+fn code(e: Bad) -> U32 {
+  return match e {
+    Shut   -> 1000
+    Odd(n) -> n
+    Room   -> 1001
+  }
+}
+
+fn give(d: Desk, n: U32) {
+  d.gives.send(n, within: 5000) else { d.gives.close() }
+}
+
+fn answer(d: Desk, r: U32) {
+  give(d, n: r)
+  d.gives.close()
+}
+
+fn one(d: Desk, job: Job, start: U32) -> U32 {
+  var sum = start
+  match job {
+    Add(n)    -> { sum = mix(sum, b: n % 100 + (next(d) else |e| code(e)) % 100) }
+    Two(n, k) -> {
+      for j in 0..k {
+        if j == n { continue }
+        if j > 4 { break }
+        sum = mix(sum, b: (next(d) else |e| code(e)) % 100 + j)
+      }
+    }
+    Stop -> { sum = mix(sum, b: (next(d) else |e| code(e)) % 50) }
+  }
+  return sum
+}
+
+fn fill(d: Desk, xs: inout Bytes, n: U32) -> or Bad {
+  let more = next(d)?
+  for i in 0..n % 64 { xs.push((i * 7 + more) % 256) else fail Room }
+}
+
+fn sum_of(v: View[U8]) -> U32 {
+  var n: U32 = 0
+  for b in v { n = mix(n, b) }
+  return n
+}
+
+/// Keeps a view of its caller's list across a wait.
+fn watch(d: Desk, v: View[U8]) -> U32 or Bad {
+  let before = sum_of(v)
+  let x = next(d)?
+  var n = mix(before, b: x)
+  for b in v {
+    if b % 16 == 3 { n = mix(n, b: next(d) else |e| code(e)) }
+    n = mix(n, b)
+  }
+  return n
+}
+
+/// Leaves with lists in hand: at its end, by return, fail, break and continue.
+fn leaves(d: Desk, how: U32) -> U32 or Bad {
+  var outer: Bytes = []
+  fill(d, xs: outer, n: 9)?
+  var n: U32 = 0
+  for i in 0..5 {
+    var inner: Bytes = []
+    fill(d, xs: inner, n: i + 3)?
+    if i == 1 { continue }
+    n = mix(n, b: watch(d, v: inner)?)
+    if how == 1 && i == 2 { return n }
+    if how == 2 && i == 2 { fail Odd(n % 1000) }
+    if how == 3 && i == 3 { break }
+    outer.append(inner) else fail Room
+  }
+  if outer.len < 2 { fail Shut }
+  return mix(n, b: watch(d, v: outer[1..])?)
+}
+
+fn keep(d: Desk, xs: sink Bytes) -> U32 or Bad {
+  let x = next(d)?
+  return mix(sum_of(xs), b: x)
+}
+
+/// Lists that move: into a function, and through a channel.
+fn mover_of(d: Desk, lists: Chan[Bytes, max 1]) -> U32 or Bad {
+  var a: Bytes = []
+  fill(d, xs: a, n: 20)?
+  let n = keep(d, xs: a)?
+  var m = n
+  for i in 0..3 {
+    var b: Bytes = []
+    fill(d, xs: b, n: i + 1)?
+    lists.send(b, within: 5000) else fail Shut
+    let c = lists.recv(within: 5000) else fail Shut
+    let x = next(d)?
+    m = mix(m, b: mix(sum_of(c), b: x))
+  }
+  return m
+}
+
+fn tables_of(d: Desk) -> U32 or Bad
+  writes items, small
+{
+  for i in 0..6 {
+    let _ = items.insert(Item { n: i * 5 + (next(d)?) % 10, seen: false }) else fail Room
+  }
+  var sum: U32 = 0
+  for id, row in items {
+    if row.n % 2 != 0 { continue }
+    let x = next(d)?
+    sum = mix(sum, b: row.n % 1000 + x % 100)
+    if items.get(id) is some(again) { sum = mix(sum, b: again.n) }
+  }
+  for row in edit items {
+    let x = next(d)?
+    row.n = row.n % 1000 + x % 1000
+    row.seen = true
+  }
+  for row in items { if row.seen { sum = mix(sum, b: row.n) } }
+  for i in 0..4 { small.of[i] = small.of[i] % 100 + (next(d)?) % 100 }
+  for s in small.of { sum = mix(sum, b: s) }
+  for w in WEIGHTS { sum = mix(sum, b: w % 10 * ((next(d)?) % 10)) }
+  return sum
+}
+
+/// A loop that leaves the function from inside, with no wait in it.
+fn find(d: Desk, xs: inout Bytes[max 300], want: U32) -> U32 or Bad {
+  let x = next(d)?
+  for i in 0..xs.len {
+    if xs[i] == (want + x) % 256 { return i }
+    if xs[i] == 255 { fail Odd(i) }
+    xs[i] = (xs[i] + 1) % 256
+  }
+  return xs.len
+}
+
+fn inline_lists_of(d: Desk) -> U32 or Bad {
+  var xs: Bytes[max 300] = []
+  var sum: U32 = 0
+  let step = next(d)?
+  for i in 0..300 { xs.push((i * 3 + step) % 256) else fail Room }
+  for k in 0..4 {
+    let at = find(d, xs, want: k * 20) else |e| code(e)
+    sum = mix(sum, b: at)
+  }
+  for i in 0..xs.len { if xs[i] % 50 == 0 { xs[i] = (next(d)?) % 256 } }
+  for x in xs { if x % 60 == 0 { sum = mix(sum, b: next(d)?) } }
+  let part: Bytes[max 300] = xs[10..40]
+  let y = next(d)?
+  for b in part { sum = mix(sum, b: b + y % 9) }
+  return sum
+}
+
+/// A copy too large for a stack is the task's own: it may go on in another
+/// thread.
+fn wide(small: Bytes[max 70000]) -> U32 {
+  var n: U32 = 0
+  for b in small { n = mix(n, b) }
+  return n
+}
+
+fn big_of(d: Desk) -> U32 or Bad {
+  var n: U32 = 0
+  for i in 0..3 {
+    var few: Bytes[max 66000] = []
+    for k in 0..50 { few.push((k * i) % 256) else fail Room }
+    let x = next(d)?
+    n = mix(n, b: wide(few) % 1000 + x % 1000)
+  }
+  return n
+}
+
+fn chooser_of(d: Desk, other: Chan[Pair, max 1], back: Chan[Pair, max 1]) -> U32 or Bad {
+  var n: U32 = 0
+  var turn: U32 = 0
+  while turn < 12 {
+    let mine = Pair { a: turn, b: n }
+    select within: 5000 {
+      d.asks -> |x| {
+        n = mix(n, b: x)
+        back.send(Pair { a: n, b: x }, within: 5000) else fail Shut
+        let p = back.recv(within: 5000) else fail Shut
+        n = mix(n, b: p.a)
+      }
+      d.asks closed -> { break }
+      other <- mine -> {
+        let p = other.recv(within: 5000) else fail Shut
+        n = n + p.a - p.a
+        continue
+      }
+      other closed -> { break }
+      timeout      -> { break }
+    }
+    turn = turn + 1
+  }
+  return turn
+}
+
+fn late(e: ChanError) -> U32 { return if e == Timeout { 7 } else { 8 } }
+
+fn child(c: Chan[U32, max 1], n: U32) {
+  c.send(n, within: 5000) else { c.close() }
+}
+
+fn parent_of(d: Desk, c: Chan[U32, max 1]) -> U32 or Bad {
+  var n: U32 = 0
+  for i in 0..3 {
+    let t = go light child(c, n: i + (next(d)?) % 1000) else fail Shut
+    let x = c.recv(within: 5000) else |e| late(e)
+    t.join(within: 5000) else fail Shut
+    n = mix(n, b: x)
+  }
+  return n
+}
+
+fn rows_of(d: Desk) -> List[Row, max 5] or Bad {
+  var rows: List[Row, max 5] = []
+  for i in 0..5 {
+    let n = next(d)?
+    rows.push(Row { name: if n % 2 == 0 { "even" } else { "an odd one" }, n: n % 1000 + i }) else fail Room
+  }
+  return rows
+}
+
+fn walks_of(d: Desk) -> U32 or Bad {
+  var n: U32 = 0
+  let rows = rows_of(d)?
+  for row in rows {
+    let x = next(d)?
+    n = mix(n, b: mix(x, b: mix(row.name.len, b: row.n)))
+  }
+  var bytes: Bytes = []
+  fill(d, xs: bytes, n: 12)?
+  for b in bytes { n = mix(n, b: mix(next(d)?, b)) }
+  let found = if n % 7 < 9 { some(Row { name: "found", n }) } else { none }
+  match found {
+    some(row) -> {
+      let x = next(d)?
+      n = mix(row.n, b: row.name.len + x % 100)
+    }
+    none -> { n = 0 }
+  }
+  return n
+}
+
+fn list_of(n: U32) -> Bytes[max 40]
+  ensures result.len >= 3
+{
+  var out: Bytes[max 40] = [9, 8, 7]
+  for i in 0..n % 30 { out.push((i * 11 + n) % 256) else { break } }
+  return out
+}
+
+fn given_list(d: Desk, how: U32) -> U32 or Bad {
+  var xs: Bytes = []
+  fill(d, xs, n: how % 9 + 2)?
+  if how < 3 { return unnamed(d, xs, how)? }
+  if how < 5 { return passes(d, xs, how)? }
+  ends(d, xs)?
+  return how
+}
+
+/// After the wait nothing names the list, which is released all the same.
+fn unnamed(d: Desk, xs: sink Bytes, how: U32) -> U32 or Bad {
+  let n = sum_of(xs)
+  let x = next(d)?
+  if how == 0 { return mix(n, b: x) }
+  if how == 1 { fail Odd((n + x % 7) % 1000) }
+  return mix(x, b: n)
+}
+
+/// The same, by the end of the function.
+fn ends(d: Desk, xs: sink Bytes) -> or Bad {
+  if sum_of(xs) == 77 { fail Room }
+  let x = next(d)?
+  if x == 1000 { d.gives.close() }
+}
+
+/// A parameter that is given away on one path only.
+fn passes(d: Desk, xs: sink Bytes, how: U32) -> U32 or Bad {
+  var n: U32 = 6
+  if how == 3 { n = keep(d, xs)? }
+  let x = next(d)?
+  if x % 2 == 0 { fail Odd((n + x % 9) % 1000) }
+  return mix(n, b: x)
+}
+
+/// A list that is gone on some paths before the wait, and one that is made
+/// only after the first way out.
+fn maybe_moved(d: Desk, how: U32) -> U32 or Bad {
+  var first: Bytes = []
+  fill(d, xs: first, n: 12)?
+  var n: U32 = 5
+  if how % 2 == 0 { n = keep(d, xs: first)? }
+  let x = next(d)?
+  if how == 0 || how == 1 { return mix(n, b: x) }
+  if how == 2 { fail Odd((n + x % 9) % 1000) }
+  var second: Bytes = []
+  fill(d, xs: second, n: 4)?
+  if how == 3 { return mix(sum_of(second), b: n) }
+  return mix(mix(n, b: x), b: sum_of(second))
+}
+
+fn lender_of(d: Desk) -> U32 or Bad {
+  let row = Row { name: "a name", n: 3 }
+  var n = watch(d, v: list_of(12)[2..])?
+  n = mix(n, b: watch(d, v: list_of(n))?)
+  n = mix(n, b: watch(d, v: [3, 19, 35])?)
+  n = mix(n, b: watch(d, v: row.name)?)
+  n = mix(n, b: watch(d, v: describe(n))?)
+  n = mix(n, b: watch_part(d, v: list_of(20))?)
+  let few: Array[Small, 2] = [Small { of: [1, 2, 3, n % 100] }, Small { of: [5, 6, n % 50, 8] }]
+  for v in few[n % 2].of { n = mix(n, b: mix(next(d)?, b: v)) }
+  var last = next(d)?
+  n = mix(n, b: last)
+  last = next(d)?
+  return mix(n, b: last)
+}
+
+fn watch_part(d: Desk, v: View[U8]) -> U32 or Bad {
+  let x = next(d)?
+  if v.len < 5 { return x }
+  return mix(x, b: watch(d, v: v[1..4])?)
+}

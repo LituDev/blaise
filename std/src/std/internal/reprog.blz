@@ -1,0 +1,173 @@
+use std.bytes
+use std.unicode
+use std.unicode.utf8
+
+const NOWHERE: U32 = 4294967295
+
+/// One way to match so far: the next instruction, and where its groups are.
+type Way {
+  pc:    Int in 0..=511
+  slots: Array[U32, 20]
+}
+
+/// What the two lists of ways share: `mark` holds, one up, the last place at
+/// which each instruction was added, and `best` the match so far.
+type Notes {
+  mark: Array[U32, 512]
+  best: Match?
+}
+
+/// An instruction to look at, or with `slot` a slot to put back.
+type Todo {
+  pc:   Int in 0..=511
+  slot: Int in 0..=20
+  was:  U32
+}
+
+fn run(p: Program, xs: View[U8], from: Int in 0..=2147483647) -> Match? {
+  if from > xs.len { return none }
+  var a: List[Way, max 512] = []
+  var b: List[Way, max 512] = []
+  var notes = Notes { mark: filled(0), best: none }
+  var in_a = true
+  var at: Int in 0..=2147483647 = from
+  while at <= xs.len {
+    let live = if in_a { a.len } else { b.len }
+    if live == 0 {
+      if notes.best != none { return notes.best }
+      // Nothing has begun: go to where something can.
+      if p.prefix.len > 0 { at = bytes.index_from(xs, part: p.prefix, from: at) else return none }
+    }
+    // The two lists take turns, as copying one would cost more than the rest.
+    let size = if in_a { step(p, xs, at, now: a, then: b, notes) } else { step(p, xs, at, now: b, then: a, notes) }
+    if size == 0 { return notes.best }
+    in_a = !in_a
+    at = at + size
+  }
+  return notes.best
+}
+
+/// Goes one character on, from `now` to `then`, and gives its size; 0 at the
+/// end of the text.
+fn step(p: Program, xs: View[U8], at: Int in 0..=2147483647, now: inout List[Way, max 512], then: inout List[Way, max 512], notes: inout Notes) -> Int in 0..=4
+  requires at <= xs.len
+  ensures at + result <= xs.len
+{
+  if notes.best == none { follow(p, xs, at, first: Way { pc: p.start, slots: filled(NOWHERE) }, to: now, notes) }
+  then = []
+  if at == xs.len {
+    finish(p, now, best: notes.best)
+    return 0
+  }
+  let r = utf8.look(xs, at)
+  for w in now {
+    if w.pc >= p.code.len { continue }
+    let i = p.code[w.pc]
+    if i.op == Match {
+      // What comes after it is worse.
+      notes.best = some(match_of(w))
+      break
+    }
+    if takes(p, i, c: r.c) { follow(p, xs, at: at + r.size, first: Way { pc: i.next, slots: copy(w.slots) }, to: then, notes) }
+  }
+  return r.size
+}
+
+/// At the end of the text only those that are there already count.
+fn finish(p: Program, now: List[Way, max 512], best: inout Match?) {
+  for w in now {
+    if w.pc < p.code.len && p.code[w.pc].op == Match {
+      best = some(match_of(w))
+      return
+    }
+  }
+}
+
+fn match_of(w: Way) -> Match {
+  var m = Match { groups: filled(none) }
+  for i in 0..10 {
+    let a = w.slots[i * 2]
+    let b = w.slots[i * 2 + 1]
+    if a != NOWHERE && b != NOWHERE && a <= b && b <= 2147483647 { m.groups[i] = some(bytes.Span { at: a, len: b - a }) }
+  }
+  return m
+}
+
+/// Adds to `to` all that can be reached from `first` without taking a
+/// character, the best first.
+fn follow(p: Program, xs: View[U8], at: Int in 0..=2147483647, first: Way, to: inout List[Way, max 512], notes: inout Notes) {
+  var slots = copy(first.slots)
+  var todo: List[Todo, max 1030] = [Todo { pc: first.pc, slot: 20, was: 0 }]
+  let here: U32 = at + 1
+  while todo.pop() is some(t) {
+    // Each instruction adds two at most, and is looked at once.
+    if todo.len > 1024 || to.len == 512 { return }
+    if t.slot < 20 {
+      slots[t.slot] = t.was
+      continue
+    }
+    if t.pc >= p.code.len || notes.mark[t.pc] == here { continue }
+    notes.mark[t.pc] = here
+    let i = p.code[t.pc]
+    if i.op == Split {
+      todo.push(Todo { pc: i.y, slot: 20, was: 0 }) else return
+      todo.push(Todo { pc: i.next, slot: 20, was: 0 }) else return
+    } else if i.op == Save {
+      if i.x < 20 {
+        todo.push(Todo { pc: 0, slot: i.x, was: slots[i.x] }) else return
+        slots[i.x] = at
+      }
+      todo.push(Todo { pc: i.next, slot: 20, was: 0 }) else return
+    } else if i.op == Begin || i.op == End || i.op == LineBegin || i.op == LineEnd || i.op == Edge || i.op == NoEdge {
+      if holds(i.op, xs, at) { todo.push(Todo { pc: i.next, slot: 20, was: 0 }) else return }
+    } else {
+      to.push(Way { pc: t.pc, slots: copy(slots) }) else return
+    }
+  }
+}
+
+fn holds(op: Op, xs: View[U8], at: Int in 0..=2147483647) -> Bool {
+  let before = at > 0 && at <= xs.len
+  let after = at < xs.len
+  return match op {
+    Begin     -> at == 0
+    End       -> at >= xs.len
+    LineBegin -> !before || xs[at - 1] == 10
+    LineEnd   -> !after || xs[at] == 10
+    Edge      -> (before && is_word(xs[at - 1])) != (after && is_word(xs[at]))
+    NoEdge    -> (before && is_word(xs[at - 1])) == (after && is_word(xs[at]))
+    _         -> true
+  }
+}
+
+fn is_word(c: U8) -> Bool {
+  let low = c | 32
+  return (low >= 0x61 && low <= 0x7A) || (c >= 0x30 && c <= 0x39) || c == 0x5F
+}
+
+fn takes(p: Program, i: Inst, c: Int in 0..=1114111) -> Bool {
+  return match i.op {
+    Char        -> c == i.x
+    Folded      -> unicode.fold(c) == i.x
+    Any         -> true
+    AnyInLine   -> c != 10
+    In          -> within(p, i, c)
+    NotIn       -> !within(p, i, c)
+    InFolded    -> within_folded(p, i, c)
+    NotInFolded -> !within_folded(p, i, c)
+    _           -> false
+  }
+}
+
+fn within(p: Program, i: Inst, c: Int in 0..=1114111) -> Bool {
+  for k in 0..i.y {
+    let at = i.x + k
+    if at < p.ranges.len && c >= p.ranges[at].lo && c <= p.ranges[at].hi { return true }
+  }
+  return false
+}
+
+/// The same, whatever its case.
+fn within_folded(p: Program, i: Inst, c: Int in 0..=1114111) -> Bool {
+  return within(p, i, c) || within(p, i, c: unicode.to_lower(c)) || within(p, i, c: unicode.to_upper(c)) || within(p, i, c: unicode.fold(c))
+}

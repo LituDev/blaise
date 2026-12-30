@@ -1,0 +1,131 @@
+use chess.attacks
+use chess.board
+use std.math.bits
+use std.math.rand
+
+/// More than any score.
+const TOP: Int in 0..=32000 = 32_000
+
+/// How much each kind of piece says about how early in the game it is.
+const PHASE: Array[U8, 6] = [0, 1, 1, 2, 4, 0]
+
+const WORTH: Array[Int in 0..=2000, 6] = [100, 320, 330, 500, 950, 2000]
+
+/// What one step of the search is asked for: a score between `low` and `high`.
+type Ask {
+  low:   Int in -32000..=32000
+  high:  Int in -32000..=32000
+  depth: Int in 0..=64
+  /// Half moves from where the search started.
+  ply: Int in 0..=80
+  /// Whether to try what happens when the side to move does nothing.
+  pass: Bool
+}
+
+fn start() {
+  attacks.start()
+  var r = rand.new(64)
+  for i in 0..1024 { mind.keys[i] = rand.uint64(r) }
+  for kind in 0..6 {
+    for square in 0..64 {
+      mind.scores[kind * 64 + square] = early(kind, x: square % 8, y: square / 8)
+      mind.scores[384 + kind * 64 + square] = late(kind, x: square % 8, y: square / 8)
+    }
+  }
+  new_game()
+}
+
+fn played(b: board.Board) {
+  if b.quiet == 0 || mind.path.len > 1000 { mind.path = [] }
+  if mind.path.len < 1100 { mind.path.push(key(b)) else return }
+}
+
+fn forget_game() {
+  mind.path = []
+}
+
+fn nodes() -> Count {
+  return mind.nodes
+}
+
+fn new_game() {
+  mind.path = []
+  for i in 0..1048576 { mind.places[i].key = 0 }
+}
+
+fn best(b: board.Board, clock: Clock, ms: Int in 1..=3600000, most: Int in 1..=60) -> Answer or SearchError {
+  let all = board.moves(b, takes_only: false)
+  let first = all.get(0) else fail NoMoves
+  mind.nodes = 0
+  let now = clock.millis()
+  mind.stop_at = narrow(now + ms) else fail TimeUp
+  for i in 0..8192 { mind.history[i] = 0 }
+  var a = Answer { move: first, score: 0, depth: 0 }
+  let before = mind.path.len
+  for depth in 1..=most {
+    let ask = Ask { low: 0 - TOP, high: TOP, depth, ply: 0, pass: false }
+    let score = look(b, a: ask, clock) else |e| {
+      // The search left in the middle of a line.
+      if before <= mind.path.len { mind.path.truncate(before) }
+      if e == TimeUp { return a }
+      fail e
+    }
+    let p = mind.places[key(b) & 1048575]
+    if p.key == key(b) && find(all, m: p.move) { a = Answer { move: p.move, score, depth } }
+    // A sure win needs no further look, and most of the time is gone.
+    if abs(score) > MATE - 100 && depth > MATE - abs(score) { return a }
+    let spent = clock.millis()
+    if spent > now && spent - now > ms / 2 { return a }
+  }
+  return a
+}
+
+fn find(all: List[board.Move, max 256], m: board.Move) -> Bool {
+  for x in all {
+    if x == m { return true }
+  }
+  return false
+}
+
+/// The worth of a piece early in the game, by where it is.
+fn early(kind: Int in 0..=5, x: Int in 0..=7, y: Int in 0..=7) -> Int in -2000..=2000 {
+  let off = abs(2 * x - 7) + abs(2 * y - 7)
+  let inner = x == 3 || x == 4
+  return match kind {
+    0 -> 82 + y * y * 2 + (if inner && y >= 2 { 8 * min(y, 4) } else { 0 }) - (if inner && y == 1 { 16 } else { 0 })
+    1 -> 337 + 24 - 5 * off
+    2 -> 365 + 14 - 2 * off - (if y == 0 { 12 } else { 0 })
+    3 -> 477 + (if y == 6 { 22 } else { 0 }) + (if inner { 9 } else { 0 })
+    4 -> 1015 + 6 - off
+    _ -> 0 - y * 24 + (if x <= 2 || x >= 6 { 24 } else { -12 })
+  }
+}
+
+fn late(kind: Int in 0..=5, x: Int in 0..=7, y: Int in 0..=7) -> Int in -2000..=2000 {
+  let off = abs(2 * x - 7) + abs(2 * y - 7)
+  return match kind {
+    0 -> 90 + y * y * 4
+    1 -> 281 + 16 - 4 * off
+    2 -> 297 + 10 - 2 * off
+    3 -> 512 + (if y == 6 { 14 } else { 0 })
+    4 -> 936 + 26 - 4 * off
+    _ -> 42 - 7 * off
+  }
+}
+
+/// A position's number: another position has another, but for once in 2^64.
+fn key(b: board.Board) -> U64
+  reads mind
+{
+  var k: U64 = if b.turn == 1 { mind.keys[1000] } else { 0 }
+  for side in 0..2 {
+    for kind in 0..6 {
+      var left: U64 = b.kinds[kind] & b.sides[side]
+      while left != 0 {
+        k = k ^ mind.keys[(side * 6 + kind) * 64 + min(bits.trailing_zeros(left), 63)]
+        left = left & (left - 1)
+      }
+    }
+  }
+  return k ^ mind.keys[800 + b.castling] ^ mind.keys[900 + b.jumped]
+}

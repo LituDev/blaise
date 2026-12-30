@@ -1,0 +1,64 @@
+fn empty[T, max N]() -> Pile[T, max N] {
+  return Pile { items: [] }
+}
+
+fn put[T, max N](s: inout Pile[T, max N], x: T) -> or Full {
+  s.items.push(copy(x))?
+}
+
+fn map_to[T, U, max N](xs: List[T, max N], to: fn(T) -> U) -> List[U, max N] {
+  var out: List[U, max N] = []
+  for i in 0..xs.len {
+    if out.len < N { out.push(to(xs[i])) else return out }
+  }
+  return out
+}
+
+fn count_if[T](xs: View[T], keep: fn(T) -> Bool) -> U32 {
+  var n: U32 = 0
+  for x in xs {
+    if keep(x) && n < 4294967295 { n = n + 1 }
+  }
+  return n
+}
+
+fn index_of[T: Equal](xs: View[T], x: T) -> U32? {
+  for i in 0..xs.len {
+    if xs[i] == x { return some(i) }
+  }
+  return none
+}
+
+fn largest[T: Ordered](xs: View[T]) -> T? {
+  if xs.len == 0 { return none }
+  var best: U32 = 0
+  for i in 0..xs.len {
+    if best < xs.len && xs[best] < xs[i] { best = i }
+  }
+  return if best < xs.len { some(copy(xs[best])) } else { none }
+}
+
+fn dot[T: Number](a: T, b: T, c: T) -> T {
+  return a * b + c
+}
+
+fn slot[K: Key, max N](k: K, among: Array[U8, N]) -> U8 {
+  return among[hash_of(k) % N]
+}
+
+fn twice[T](x: T, f: fn(T) -> T) -> T {
+  return f(f(x))
+}
+
+fn same[T](x: T) -> T {
+  return copy(x)
+}
+
+fn each_or[T, U, E: Error, max N](xs: List[T, max N], to: fn(T) -> U or E) -> List[U, max N] or E {
+  var out: List[U, max N] = []
+  for i in 0..xs.len {
+    let y = to(xs[i])?
+    if out.len < N { out.push(y) else return out }
+  }
+  return out
+}

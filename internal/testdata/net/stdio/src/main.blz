@@ -1,0 +1,143 @@
+// std.os and std.net.udp, each function once, and std.math called by a task
+// and by main at the same time. TestStdIO runs it in an empty directory.
+
+use std.math
+use std.net.udp
+use std.os
+
+type Buffer {
+  bytes: Bytes[max 65536]
+}
+
+state buffer: Buffer = Buffer { bytes: [] }
+
+/// Prints what went wrong, or "ok".
+fn say(what: Text[max 32], r: os.OsError?, out: Out) {
+  out.write(what)
+  out.write(": ")
+  if r is some(e) {
+    out.write_line(describe(e))
+  } else {
+    out.write_line("ok")
+  }
+}
+
+/// Why `path` does not open.
+fn missing(fs: Fs, path: Text[max 4096]) -> os.OsError? {
+  let _ = os.open(fs, path) else |e| return some(e)
+  return none
+}
+
+fn exists(fs: Fs, path: Text[max 4096]) -> os.OsError? {
+  let _ = os.create_new(fs, path) else |e| return some(e)
+  return none
+}
+
+/// Writes three lines, one of them too long to read, and a fourth without
+/// an ending.
+fn write_lines(fs: Fs) -> or os.OsError {
+  var f = os.create_new(fs, path: "a.txt")?
+  os.write(f, bytes: "one\u{D}\n")?
+  let long: Array[U8, 5000] = filled(120)
+  os.write(f, bytes: long)?
+  os.write(f, bytes: "\n\n")?
+  os.close(f)?
+  var g = os.append(fs, path: "a.txt")?
+  os.write(g, bytes: "last")?
+  os.close(g)?
+}
+
+fn read_lines(fs: Fs, out: Out) -> or os.OsError {
+  var f = os.open(fs, path: "a.txt")?
+  var line: Bytes[max 4096] = []
+  while true {
+    let n = os.read_line(f, into: line) else |e| match e {
+      End -> return
+      _   -> {
+        out.write_line(describe(e))
+        continue
+      }
+    }
+    out.write_line(describe(n))
+  }
+}
+
+/// The bytes from the 5005th on, then the end of the file.
+fn read_rest(fs: Fs, out: Out) -> or os.OsError
+  writes buffer
+{
+  var f = os.open(fs, path: "a.txt")?
+  os.seek(f, at: 5005)?
+  out.write_line(describe(os.read(f, into: buffer.bytes)?))
+  let _ = os.read(f, into: buffer.bytes)?
+}
+
+fn files(fs: Fs, out: Out) -> or os.OsError
+  writes buffer
+{
+  say("missing", r: missing(fs, path: "a.txt"), out)
+  say("zero byte", r: missing(fs, path: "a\u{0}b"), out)
+  write_lines(fs)?
+  say("again", r: exists(fs, path: "a.txt"), out)
+  read_lines(fs, out)?
+  read_rest(fs, out) else |e| say("rest", r: some(e), out)
+  os.rename(fs, path: "a.txt", to: "b.txt")?
+  say("renamed", r: missing(fs, path: "a.txt"), out)
+  os.remove(fs, path: "b.txt")?
+  say("removed", r: missing(fs, path: "b.txt"), out)
+}
+
+/// Sends a datagram to itself, and then waits for one that does not come.
+fn datagrams(net: Net, out: Out) -> or udp.UdpError
+  writes buffer
+{
+  var s = udp.bind(net, port: 0)?
+  let port = udp.port(s)?
+  var from = udp.Peer { address: 0, port: 0 }
+  udp.send(s, to: udp.Peer { address: 0x7F00_0001, port }, bytes: "hello")?
+  let n = udp.receive(s, into: buffer.bytes, from, within: 5000)?
+  out.write_line(describe(n))
+  if from.port != port || from.address != 0x7F00_0001 {
+    out.write_line("from someone else")
+  }
+  let _ = udp.bind(net, port) else |e| {
+    out.write_line(describe(e))
+    let _ = udp.receive(s, into: buffer.bytes, from, within: 1)?
+    return
+  }
+  out.write_line("bound twice")
+}
+
+fn logs(done: Chan[F64, max 1]) {
+  done.send(math.log2(8.0), within: 1000) else |_e| {
+    done.close()
+  }
+}
+
+fn main(sys: System) -> Exit
+  writes buffer
+{
+  files(sys.fs, out: sys.stdout) else |e| sys.stdout.write_line(describe(e))
+  datagrams(sys.net, out: sys.stdout) else |e| sys.stdout.write_line(describe(e))
+  let done: Chan[F64, max 1] = chan() else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  let t = go heavy logs(done) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  let mine = math.log2(16.0)
+  let theirs = done.recv(within: 5000) else |e| {
+    sys.stderr.write_line(describe(e))
+    0.0
+  }
+  t.join(within: 5000) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  if mine == 4.0 && theirs == 3.0 {
+    sys.stdout.write_line("logs ok")
+  }
+  return Exit.Success
+}

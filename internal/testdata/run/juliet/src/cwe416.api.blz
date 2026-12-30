@@ -1,0 +1,31 @@
+/// Juliet: CWE416_Use_After_Free__malloc_free_char_01.c
+fn cwe416_malloc_free_char_01_good() -> U8
+  writes m416_char
+
+/// Juliet: CWE416_Use_After_Free__malloc_free_int_01.c
+fn cwe416_malloc_free_int_01_good() -> I32
+  writes m416_int
+
+/// Juliet: CWE416_Use_After_Free__malloc_free_int64_t_01.c
+fn cwe416_malloc_free_int64_t_01_good() -> I64
+  writes m416_int64_t
+
+/// Juliet: CWE416_Use_After_Free__malloc_free_struct_01.c
+fn cwe416_malloc_free_struct_01_good() -> I32
+  writes m416_struct
+
+/// Juliet: CWE416_Use_After_Free__new_delete_array_char_01.cpp
+fn cwe416_new_delete_array_char_01_good() -> Int in 0..=100
+  writes m416_array_char
+
+/// Juliet: CWE416_Use_After_Free__new_delete_array_struct_01.cpp
+fn cwe416_new_delete_array_struct_01_good() -> Int in 0..=10
+  writes m416_array_struct
+
+/// Juliet: CWE416_Use_After_Free__return_freed_ptr_01.c
+fn cwe416_return_freed_ptr_01_good() -> Int in 0..=16
+  writes reversed
+
+/// cwe416_return_freed_ptr_01_helper_good.
+fn cwe416_return_freed_ptr_01_helper_good() -> ReversedId?
+  writes reversed

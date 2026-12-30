@@ -1,0 +1,200 @@
+use std.bytes
+use std.strconv
+
+const HEX: Text[max 16] = "0123456789ABCDEF"
+
+fn parse(xs: View[U8]) -> Url or UrlError {
+  for x in xs {
+    if x < 32 || x == 127 { fail Malformed }
+  }
+  var end: Int in 0..=2147483647 = 0
+  end = narrow(xs.len) else fail Malformed
+  var u = Url { scheme: empty(0), user: none, host: empty(0), port: none, path: empty(0), query: none, fragment: none }
+  if bytes.index_byte(xs, b: 0x23) is some(i) {
+    u.fragment = some(span(i + 1, to: end))
+    escapes(xs[i + 1..])?
+    end = i
+  }
+  var at = scheme(xs[0..min(end, xs.len)])?
+  if at > 0 { u.scheme = bytes.Span { at: 0, len: at - 1 } }
+  if end <= xs.len && at <= end {
+    if bytes.index_byte(xs[at..end], b: 0x3F) is some(i) {
+      u.query = some(span(at + i + 1, to: end))
+      end = min(at + i, end)
+    }
+  }
+  if end > xs.len || at > end { fail Malformed }
+  if bytes.has_prefix(xs[at..end], part: "//") {
+    let from = at + 2
+    if from > end { fail Malformed }
+    let stop = bytes.index_byte(xs[from..end], b: 0x2F) else end - from
+    if from + stop > end { fail Malformed }
+    authority(xs[0..from + stop], from, u)?
+    at = from + stop
+  }
+  if at > end { fail Malformed }
+  // mailto:a@b has no path, only text that means something to its scheme.
+  if u.scheme.len == 0 || (at < end && xs[at] == 0x2F) { escapes(xs[at..end])? }
+  if at == 0 && colon_first(xs[0..end]) { fail Malformed }
+  u.path = span(at, to: end)
+  return u
+}
+
+fn escape(xs: View[U8], place: Place, out: inout Bytes) -> or NoMemory {
+  for x in xs {
+    if plain(x) || (place == Path && kept(x)) {
+      out.push(x)?
+    } else if x == 32 && place == Query {
+      out.push(0x2B)?
+    } else {
+      let three: Array[U8, 3] = [0x25, HEX[x >> 4], HEX[x & 15]]
+      out.append(three)?
+    }
+  }
+}
+
+fn unescape(xs: View[U8], place: Place, out: inout Bytes) -> or UrlError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    if xs[at] == 0x25 {
+      if at + 3 > xs.len { fail Malformed }
+      out.push(two(xs[at + 1], b: xs[at + 2])?) else fail NoMemory
+      at = at + 3
+    } else {
+      out.push(if xs[at] == 0x2B && place == Query { 32 } else { xs[at] }) else fail NoMemory
+      at = at + 1
+    }
+  }
+}
+
+fn next(query: View[U8], at: inout Int in 0..=2147483647, name: inout Bytes, value: inout Bytes) -> Bool or UrlError {
+  name.truncate(0)
+  value.truncate(0)
+  while at < query.len {
+    let p = bytes.split_seq(query, sep: 0x26, at) else return false
+    if p.len > 0 {
+      if bytes.index_byte(query[p.at..p.at + p.len], b: 0x3B) != none { fail Malformed }
+      let c = bytes.cut(query[p.at..p.at + p.len], sep: "=") else (bytes.Cut { before: p.len, after: p.len })
+      if p.at + c.after > query.len || c.before > c.after || c.after > p.len { fail Malformed }
+      unescape(query[p.at..p.at + c.before], place: Query, out: name)?
+      unescape(query[p.at + c.after..p.at + p.len], place: Query, out: value)?
+      return true
+    }
+  }
+  return false
+}
+
+fn add(name: View[U8], value: View[U8], out: inout Bytes) -> or NoMemory {
+  if out.len > 0 { out.push(0x26)? }
+  escape(name, place: Query, out)?
+  out.push(0x3D)?
+  escape(value, place: Query, out)?
+}
+
+fn empty(at: Int in 0..=2147483647) -> bytes.Span {
+  return bytes.Span { at, len: 0 }
+}
+
+fn span(from: Int in 0..=2147483648, to: Int in 0..=2147483647) -> bytes.Span
+  ensures from > to || (result.at == from && result.at + result.len == to)
+{
+  if from > to { return empty(to) }
+  return bytes.Span { at: from, len: to - from }
+}
+
+/// Where what follows the scheme and its colon starts; 0 when there is none.
+fn scheme(xs: View[U8]) -> Int in 0..=2147483647 or UrlError
+  ensures result <= xs.len
+{
+  for i in 0..xs.len {
+    let c = xs[i]
+    let low = c | 32
+    if low >= 0x61 && low <= 0x7A && c >= 0x41 { continue }
+    if c == 0x3A {
+      if i == 0 { fail Malformed }
+      return i + 1
+    }
+    if i == 0 || !((c >= 0x30 && c <= 0x39) || c == 0x2B || c == 0x2D || c == 0x2E) { return 0 }
+  }
+  return 0
+}
+
+/// Whether a path would be taken for a scheme.
+fn colon_first(xs: View[U8]) -> Bool {
+  for x in xs {
+    if x == 0x3A { return true }
+    if x == 0x2F { return false }
+  }
+  return false
+}
+
+/// Reads user@host:port, which `xs` has from `from` on.
+fn authority(xs: View[U8], from: Int in 0..=2147483647, u: inout Url) -> or UrlError
+  requires from <= xs.len
+{
+  var at = from
+  if bytes.last_index_byte(xs[from..], b: 0x40) is some(i) {
+    escapes(xs[from..from + i])?
+    for x in xs[from..from + i] {
+      if !(plain(x) || x == 0x25 || bytes.index_byte("$&+,;=:!'()*@", b: x) != none) { fail Malformed }
+    }
+    u.user = some(bytes.Span { at: from, len: i })
+    at = from + i + 1
+  }
+  var end: Int in 0..=2147483647 = at
+  if at < xs.len && xs[at] == 0x5B {
+    let close = bytes.last_index_byte(xs[at..], b: 0x5D) else fail Malformed
+    end = narrow(at + close + 1) else fail Malformed
+  } else {
+    let colon = bytes.last_index_byte(xs[at..], b: 0x3A) else xs.len - at
+    end = narrow(at + colon) else fail Malformed
+  }
+  if end > xs.len { fail Malformed }
+  for x in xs[at..end] {
+    if !(x >= 128 || plain(x) || bytes.index_byte("!$&'()*+,;=:[]<>\"", b: x) != none) { fail Malformed }
+  }
+  u.host = bytes.Span { at, len: end - at }
+  if end == xs.len { return }
+  if xs[end] != 0x3A { fail Malformed }
+  if end + 1 == xs.len { return }
+  for x in xs[end + 1..] {
+    if x < 0x30 || x > 0x39 { fail Malformed }
+  }
+  let n = strconv.parse_uint(xs[end + 1..], base: 10) else fail Malformed
+  if n > 65535 { fail Malformed }
+  u.port = some(n)
+}
+
+/// Fails when a % is not before two digits.
+fn escapes(xs: View[U8]) -> or UrlError {
+  for i in 0..xs.len {
+    if xs[i] == 0x25 {
+      if i + 3 > xs.len { fail Malformed }
+      let _ = two(xs[i + 1], b: xs[i + 2])?
+    }
+  }
+}
+
+fn two(a: U8, b: U8) -> U8 or UrlError {
+  let high = digit(a)?
+  let low = digit(b)?
+  return high * 16 + low
+}
+
+fn digit(c: U8) -> Int in 0..=15 or UrlError {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  let low = c | 32
+  if low >= 0x61 && low <= 0x66 { return low - 0x57 }
+  fail Malformed
+}
+
+/// What needs no escape anywhere.
+fn plain(x: U8) -> Bool {
+  let low = x | 32
+  return (low >= 0x61 && low <= 0x7A && x >= 0x41) || (x >= 0x30 && x <= 0x39) || x == 0x2D || x == 0x5F || x == 0x2E || x == 0x7E
+}
+
+/// What needs none in a part of a path: $ & + = : @.
+fn kept(x: U8) -> Bool {
+  return x == 0x24 || x == 0x26 || x == 0x2B || x == 0x3D || x == 0x3A || x == 0x40
+}

@@ -1,0 +1,19 @@
+fn need(buf: Bytes[max 1500], at: Int in 0..=1500, n: Int in 1..=16) -> Int in 0..=1500 or ParseError
+  requires at <= buf.len
+  ensures at + n <= result && result <= buf.len
+
+fn two_fields(buf: Bytes[max 1500]) -> U16 or ParseError
+
+fn halve(x: Int in 0..=1000) -> Int in 0..=500
+  ensures result + result <= x && x <= result + result + 1
+
+fn quarter(x: Int in 0..=1000) -> Int in 0..=250
+  ensures 4 * result <= x
+
+fn inc_twice(c: inout Int in 0..=100)
+  requires c <= 98
+  ensures c == old(c) + 2
+
+fn bump2(c: inout Int in 0..=100)
+  requires c < 100
+  ensures c == old(c) + 1

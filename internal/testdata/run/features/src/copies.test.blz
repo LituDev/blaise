@@ -1,0 +1,161 @@
+// The copies that go a chunk at a time, at every length and distance around
+// the sizes of a chunk, each beside the same copy an element at a time.
+
+const SQUARES: Array[Int in 0..=100, 11] = [0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100]
+
+const CORNERS: Array[Point, 2] = [Point { x: 1, y: 2.5 }, Point { x: 3, y: -4.0 }]
+
+type Point {
+  x: Int in 0..=9
+  y: F64
+}
+
+error CopyError { NoRoom, Outside }
+
+fn as_u8(x: F64) -> U8 or CopyError {
+  let n: U8 = to_int(x) else fail Outside
+  return n
+}
+
+fn as_u64(x: F64) -> U64 or CopyError {
+  let n: U64 = to_int(x) else fail Outside
+  return n
+}
+
+fn as_i64(x: F64) -> I64 or CopyError {
+  let n: I64 = to_int(x) else fail Outside
+  return n
+}
+
+fn fits_u8(x: F64) -> Bool {
+  let _n: U8 = to_int(x) else |e| {
+    return e != OutOfRange
+  }
+  return true
+}
+
+fn fits_u64(x: F64) -> Bool {
+  let _n: U64 = to_int(x) else |e| {
+    return e != OutOfRange
+  }
+  return true
+}
+
+fn fits_i64(x: F64) -> Bool {
+  let _n: I64 = to_int(x) else |e| {
+    return e != OutOfRange
+  }
+  return true
+}
+
+fn bounded(d: Int in 1..=40, n: Int in 0..=80) -> Bool or CopyError {
+  var a: Bytes[max 120] = []
+  for i in 0..40 { a.push(i * 3) else fail NoRoom }
+  var b = copy(a)
+  if d > a.len { return false }
+  a.append_back(d, count: n) else fail NoRoom
+  for _i in 0..n {
+    if d > b.len { return false }
+    let x = b[b.len - d]
+    b.push(x) else fail NoRoom
+  }
+  return a == b
+}
+
+fn growing(d: Int in 1..=40, n: Int in 0..=80) -> Bool or CopyError {
+  var a: Bytes = []
+  var b: Bytes = []
+  for i in 0..40 {
+    a.push(i * 3) else fail NoRoom
+    b.push(i * 3) else fail NoRoom
+  }
+  if d > a.len { return false }
+  a.append_back(d, count: n) else fail NoRoom
+  for _i in 0..n {
+    if d > b.len { return false }
+    let x = b[b.len - d]
+    b.push(x) else fail NoRoom
+  }
+  if a.len != b.len { return false }
+  for i in 0..a.len {
+    if i < b.len && a[i] != b[i] { return false }
+  }
+  return true
+}
+
+test "append_back repeats, in a bounded list" {
+  for d in 1..40 {
+    for n in 0..80 {
+      let same = bounded(d, n) else fail
+      expect same
+    }
+  }
+}
+
+test "append_back repeats, in a growable list" {
+  for d in 1..40 {
+    for n in 0..80 {
+      let same = growing(d, n) else fail
+      expect same
+    }
+  }
+}
+
+test "append copies every length, up to the last byte of room" {
+  var from: Bytes[max 100] = []
+  for i in 0..100 { from.push(i + 1) else fail }
+  for n in 0..101 {
+    var to: Bytes[max 100] = []
+    for _k in 0..100 - n { to.push(255) else fail }
+    to.append(from[0..n]) else fail
+    expect to.len == 100
+    for i in 0..n { expect to[100 - n + i] == from[i] }
+    for i in 0..100 - n { expect to[i] == 255 }
+    let before = to.len
+    to.append(from[0..n]) else |e| {
+      expect e == Full
+      expect n > 0 && to.len == before
+    }
+  }
+}
+
+test "a list is appended to itself" {
+  for n in 0..50 {
+    var xs: Bytes[max 120] = []
+    for i in 0..50 { xs.push(i) else fail }
+    xs.append(xs[0..n]) else fail
+    expect xs.len == 50 + n
+    for i in 0..n { expect xs[50 + i] == i }
+  }
+}
+
+test "constant arrays" {
+  for i in 0..11 { expect SQUARES[i] == i * i }
+  expect CORNERS[1].x == 3
+  expect CORNERS[1].y == -4.0
+  var sum: Int in 0..=1100 = 0
+  for s in SQUARES { sum = min(sum + s, 1100) }
+  expect sum == 385
+}
+
+test "to_int at the ends of its ranges" {
+  let whole1 = as_u8(255.0) else fail
+  expect whole1 == 255
+  let whole2 = as_u8(255.9) else fail
+  expect whole2 == 255
+  expect !fits_u8(256.0)
+  let whole3 = as_u8(-0.9) else fail
+  expect whole3 == 0
+  expect !fits_u8(-1.0)
+  expect !fits_u8(0.0 / 0.0)
+  expect !fits_u8(1.0 / 0.0)
+  let whole4 = as_u64(18446744073709549568.0) else fail
+  expect whole4 == 18446744073709549568
+  expect !fits_u64(18446744073709551616.0)
+  let whole5 = as_u64(9223372036854775808.0) else fail
+  expect whole5 == 9223372036854775808
+  let whole6 = as_i64(-9223372036854775808.0) else fail
+  expect whole6 == -9223372036854775808
+  expect !fits_i64(9223372036854775808.0)
+  expect !fits_i64(-9223372036854777856.0)
+}

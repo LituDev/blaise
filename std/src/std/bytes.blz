@@ -1,0 +1,180 @@
+use std.simd
+
+fn equal(a: View[U8], b: View[U8]) -> Bool {
+  return a == b
+}
+
+fn compare(a: View[U8], b: View[U8]) -> Int in -1..=1 {
+  let first = simd.order(a, b, n: min(a.len, b.len))
+  if first != 0 { return first }
+  return if a.len < b.len { -1 } else if a.len > b.len { 1 } else { 0 }
+}
+
+fn equal_ascii_fold(a: View[U8], b: View[U8]) -> Bool {
+  if a.len != b.len { return false }
+  for i in 0..a.len {
+    if lower(a[i]) != lower(b[i]) { return false }
+  }
+  return true
+}
+
+fn contains(whole: View[U8], part: View[U8]) -> Bool {
+  return index_from(whole, part, from: 0) != none
+}
+
+fn index(whole: View[U8], part: View[U8]) -> Int in 0..=2147483647? {
+  return index_from(whole, part, from: 0)
+}
+
+fn index_from(whole: View[U8], part: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647? {
+  if from + part.len > whole.len { return none }
+  if part.len == 0 { return some(from) }
+  var at = from
+  while at + part.len + 15 <= whole.len {
+    let skip = near(whole, part, at)
+    at = at + skip
+    if skip < 16 {
+      if whole[at..at + part.len] == part { return some(at) }
+      at = at + 1
+    }
+  }
+  while at + part.len <= whole.len {
+    if whole[at..at + part.len] == part { return some(at) }
+    at = at + 1
+  }
+  return none
+}
+
+fn last_index(whole: View[U8], part: View[U8]) -> Int in 0..=2147483647? {
+  if part.len > whole.len { return none }
+  var at: Int in 0..=2147483647 = whole.len - part.len
+  while true {
+    if at + part.len <= whole.len && whole[at..at + part.len] == part { return some(at) }
+    if at == 0 { return none }
+    at = at - 1
+  }
+}
+
+fn index_byte(xs: View[U8], b: U8) -> Int in 0..=2147483647? {
+  let at = simd.place(xs, x: b)
+  if at >= xs.len { return none }
+  return some(at)
+}
+
+fn last_index_byte(xs: View[U8], b: U8) -> Int in 0..=2147483647? {
+  var at: Int in 0..=2147483647 = xs.len
+  while at > 0 {
+    at = at - 1
+    if at < xs.len && xs[at] == b { return some(at) }
+  }
+  return none
+}
+
+fn index_any(xs: View[U8], any: View[U8]) -> Int in 0..=2147483647? {
+  let marked = marks(any)
+  for i in 0..xs.len {
+    if marked[xs[i]] { return some(i) }
+  }
+  return none
+}
+
+fn index_func(xs: View[U8], is_it: fn(U8) -> Bool) -> Int in 0..=2147483647? {
+  for i in 0..xs.len {
+    if is_it(xs[i]) { return some(i) }
+  }
+  return none
+}
+
+fn has_prefix(whole: View[U8], part: View[U8]) -> Bool {
+  return part.len <= whole.len && whole[0..part.len] == part
+}
+
+fn has_suffix(whole: View[U8], part: View[U8]) -> Bool {
+  return part.len <= whole.len && whole[whole.len - part.len..] == part
+}
+
+fn count(whole: View[U8], part: View[U8]) -> Int in 0..=2147483648 {
+  if part.len == 0 { return whole.len + 1 }
+  if part.len == 1 { return count_byte(whole, b: part[0]) }
+  var n: Int in 0..=2147483647 = 0
+  var at: Int in 0..=2147483647 = 0
+  while index_from(whole, part, from: at) is some(i) {
+    n = min(n + 1, 2147483647)
+    if i + part.len > whole.len { break }
+    at = i + part.len
+  }
+  return n
+}
+
+fn count_byte(xs: View[U8], b: U8) -> Int in 0..=2147483647 {
+  var n: Int in 0..=2147483647 = 0
+  for x in xs {
+    if x == b { n = n + 1 }
+  }
+  return n
+}
+
+fn trim_space(xs: View[U8]) -> Span {
+  var at: Int in 0..=2147483647 = 0
+  var end: Int in 0..=2147483647 = xs.len
+  while at < end && space(xs[at]) { at = at + 1 }
+  while end > at && space(xs[end - 1]) { end = end - 1 }
+  return Span { at, len: end - at }
+}
+
+fn trim(xs: View[U8], cut: View[U8]) -> Span {
+  let marked = marks(cut)
+  var at: Int in 0..=2147483647 = 0
+  var end: Int in 0..=2147483647 = xs.len
+  while at < end && marked[xs[at]] { at = at + 1 }
+  while end > at && marked[xs[end - 1]] { end = end - 1 }
+  return Span { at, len: end - at }
+}
+
+fn cut(xs: View[U8], sep: View[U8]) -> Cut? {
+  let i = index_from(xs, part: sep, from: 0) else return none
+  return some(Cut { before: i, after: i + sep.len })
+}
+
+fn split_seq(xs: View[U8], sep: U8, at: inout Int in 0..=2147483647) -> Span? {
+  // Past the length by one: the last piece was given.
+  if at > xs.len { return none }
+  let from = at
+  while at < xs.len && xs[at] != sep { at = at + 1 }
+  let piece = Span { at: from, len: at - from }
+  at = min(at + 1, 2147483647)
+  return some(piece)
+}
+
+fn fields_seq(xs: View[U8], at: inout Int in 0..=2147483647) -> Span? {
+  while at < xs.len && space(xs[at]) { at = at + 1 }
+  if at >= xs.len { return none }
+  let from = at
+  while at < xs.len && !space(xs[at]) { at = at + 1 }
+  return some(Span { at: from, len: at - from })
+}
+
+fn space(c: U8) -> Bool {
+  return c == 32 || (c >= 9 && c <= 13)
+}
+
+fn lower(c: U8) -> U8 {
+  return if c >= 0x41 && c <= 0x5A { c + 32 } else { c }
+}
+
+/// Which bytes `any` has.
+fn marks(any: View[U8]) -> Array[Bool, 256] {
+  var out: Array[Bool, 256] = filled(false)
+  for x in any { out[x] = true }
+  return out
+}
+
+/// How far from `at` the first and the last byte of `part` both stand where
+/// they should, looking at sixteen places at once; 16 when nowhere there.
+fn near(whole: View[U8], part: View[U8], at: Int in 0..=2147483647) -> Int in 0..=16
+  requires part.len > 0 && at + part.len + 15 <= whole.len
+{
+  let heads = simd.equal(simd.load(whole, at), b: simd.splat(part[0]))
+  let tails = simd.equal(simd.load(whole, at: at + part.len - 1), b: simd.splat(part[part.len - 1]))
+  return simd.first(simd.both(heads, b: tails))
+}

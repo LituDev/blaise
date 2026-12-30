@@ -1,0 +1,19 @@
+// Stage 4 corpus: true contracts from realistic code. The checker must prove
+// every one of them (TestCheckClean); internal/testdata/unproven/contracts holds false ones.
+
+table items: Item[max 64] {
+  weight: Int in 0..=100
+}
+
+fn add(w: Int in 0..=100) -> ItemId or Full {
+  return items.insert(Item { weight: w }) else fail Full
+}
+
+fn add_and_read(w: Int in 0..=100) -> Int in 0..=100 or Full {
+  let id = add(w)?
+  return items.at(id).weight
+}
+
+fn room() -> Bool {
+  return items.len < 64
+}

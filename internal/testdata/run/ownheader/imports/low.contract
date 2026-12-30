@@ -1,0 +1,6 @@
+// Turns every bit of a buffer round, where it is.
+import cpp "low.hpp" {
+  fn turn(xs: inout View[U8]) -> Int in 0..=2147483647
+    = "low::turn($xs.ptr, $xs.len)"
+    nothrow
+}

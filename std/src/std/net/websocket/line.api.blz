@@ -1,0 +1,30 @@
+// The server's side of one WebSocket, for the light task that serves it: what
+// std.net.http.server is to HTTP. A session becomes one when the client asks:
+//
+//   line.upgrade(net, s, ask) else |e| { ... }
+//   var r: websocket.Reader[max 65536] = websocket.new(true)
+//   while s.end == none {
+//     if line.hear(net, s, r, within: 60000) is some(event) {
+//       if event == Text { line.send_text(net, s, xs: r.message) else return }
+//     }
+//   }
+//
+// One that is told things by others too takes what is there with `within: 0`, and
+// then waits in a select, which has `s.conn ready ->` beside its channels.
+
+use std.net.http.server
+use std.net.websocket
+
+/// Answers the request that asks for a WebSocket. Malformed: it does not, and is
+/// still to be answered.
+fn upgrade[max N](net: Net, s: inout server.Session[max N], ask: server.Ask) -> or server.ServerError
+
+/// The next event: a whole message, a ping, which is answered already, or a pong.
+/// None: nothing came whole in time, or it is over, and then `s.end` says why.
+/// Refused is for a client that does not keep to the RFC, which is told so.
+fn hear[max N, max M](net: Net, s: inout server.Session[max N], r: inout websocket.Reader[max M], within: Int in 0..=3600000) -> websocket.Event?
+
+/// Sends a message. `xs` has to be UTF-8.
+fn send_text[max N](net: Net, s: inout server.Session[max N], xs: View[U8]) -> or server.ServerError
+
+fn send_binary[max N](net: Net, s: inout server.Session[max N], xs: View[U8]) -> or server.ServerError

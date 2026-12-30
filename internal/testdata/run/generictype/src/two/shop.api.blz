@@ -1,0 +1,5 @@
+type Item {
+  n: U32
+}
+
+fn item() -> Item

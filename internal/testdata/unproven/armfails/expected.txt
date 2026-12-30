@@ -1,0 +1,5 @@
+src/m.blz:2:21: C004 tell(e) can fail and must be handled (expected tell(e) else ...)
+src/m.blz:7:21: C009 the value of code(e) is dropped; write let _ = ... (expected let _ = code(e))
+src/m.blz:13:10: C009 the value of code(Odd) is dropped; write let _ = ... (expected let _ = code(Odd))
+src/m.blz:14:10: C004 tell_none(Even) can fail and must be handled (expected tell_none(Even) else ...)
+src/m.blz:15:10: C004 tell_none(Odd) can fail and must be handled (expected tell_none(Odd) else ...)

@@ -1,0 +1,26 @@
+table items: Item[max 4] {
+  xs: List[U8, max 8]
+  o:  U32?
+  n:  U32
+}
+
+fn matched(id: ItemId) -> U64
+  writes items
+
+fn tested(id: ItemId) -> U64
+  writes items
+
+fn edited(id: ItemId) -> U64
+  writes items
+
+fn walked(id: ItemId) -> U64
+  writes items
+
+fn else_of(id: ItemId) -> U64
+  writes items
+
+fn inner(id: ItemId) -> U64
+  writes items
+
+fn var_of(id: ItemId) -> U64
+  writes items

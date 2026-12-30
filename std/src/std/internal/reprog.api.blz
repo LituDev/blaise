@@ -1,0 +1,42 @@
+// The program a regular expression becomes, and how it is run: all the ways to
+// match go on side by side, so the time is at most the length of the text times
+// that of the program.
+
+use std.bytes
+
+/// What an instruction does with the character there; Split, Save and the six
+/// after it take none.
+enum Op { Match, Char, Folded, Any, AnyInLine, In, NotIn, InFolded, NotInFolded, Split, Save, Begin, End, LineBegin, LineEnd, Edge, NoEdge }
+
+/// `x` is the character, the group's slot, or where the ranges of In start, of
+/// which there are `y`. Split goes on at `next` and, second, at `y`.
+type Inst {
+  op:   Op
+  x:    Int in 0..=1114111
+  next: Int in 0..=511
+  y:    Int in 0..=511
+}
+
+type Range {
+  lo: Int in 0..=1114111
+  hi: Int in 0..=1114111
+}
+
+type Program {
+  code:   List[Inst, max 512]
+  ranges: List[Range, max 512]
+  start:  Int in 0..=511
+  /// Groups, the whole match being the first.
+  groups: Int in 1..=10
+  /// What every match starts with.
+  prefix: Bytes[max 64]
+}
+
+/// Where the groups of a match are; none for one that took no part.
+type Match {
+  groups: Array[bytes.Span?, 10]
+}
+
+/// The first match at `from` or after it, and of those that start there the one
+/// that Perl would find.
+fn run(p: Program, xs: View[U8], from: Int in 0..=2147483647) -> Match?

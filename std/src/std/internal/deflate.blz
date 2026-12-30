@@ -1,0 +1,430 @@
+use std.internal.repeats
+use std.math.bits
+use std.slices
+
+const TOKENS: Int in 16384..=16384 = 16384
+const ORDER: Array[Int in 0..=18, 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+
+/// The bits not written yet, the first one lowest.
+type Bits {
+  hold: U64
+  have: Int in 0..=31
+}
+
+/// How often each symbol of a block comes, and the bits after the symbols.
+type Counts {
+  lits:  Array[Wrap[U32], 288]
+  fars:  Array[Wrap[U32], 32]
+  extra: Wrap[U32]
+}
+
+/// The length of each symbol's code, and the code, first bit lowest.
+type Codes {
+  lens:  Array[Int in 0..=15, 288]
+  codes: Array[U16, 288]
+}
+
+/// A symbol for a length or a distance, and the bits that follow it.
+type Symbol {
+  code: Int in 0..=30
+  bits: Int in 0..=13
+  more: Int in 0..=8191
+}
+
+fn raw(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  var short: List[U32] = []
+  var long: List[U64] = []
+  let size = table_size(xs.len)
+  short.push(0)?
+  short.append_back(1, count: size - 1)?
+  long.push(0)?
+  long.append_back(1, count: size - 1)?
+  var tokens: List[U32] = []
+  tokens.reserve(TOKENS)?
+  var n = Counts { lits: filled(0), fars: filled(0), extra: 0 }
+  var b = Bits { hold: 0, have: 0 }
+  var at: Int in 0..=2147483647 = 0
+  while true {
+    if short.len == 0 || long.len == 0 { fail NoMemory }
+    let end = scan(xs, from: at, short, long, tokens, n)?
+    if end > xs.len || at > end { return }
+    block(xs[at..end], tokens, n, last: end == xs.len, b, out)?
+    at = end
+    if at == xs.len { break }
+  }
+  align(b, out)?
+}
+
+// ---- finding what came before
+
+/// How many places a table has, for n bytes: clearing the largest takes longer than
+/// packing a few hundred.
+fn table_size(n: Int in 0..=2147483647) -> Int in 256..=32768 {
+  if n > 16384 { return 32768 }
+  if n > 4096 { return 8192 }
+  return if n > 512 { 2048 } else { 256 }
+}
+
+/// Turns the bytes from `from` on into tokens, for one block: a literal is
+/// its byte, and a match its distance * 512 + its length. Says where it got.
+fn scan(xs: View[U8], from: Int in 0..=2147483647, short: inout List[U32], long: inout List[U64], tokens: inout List[U32], n: inout Counts) -> Int in 0..=2147483647 or NoMemory
+  requires short.len > 0 && long.len > 0
+{
+  tokens.truncate(0)
+  n = Counts { lits: filled(0), fars: filled(0), extra: 0 }
+  var at = from
+  var last: Int in 0..=32768 = 0
+  while at < xs.len && tokens.len < TOKENS {
+    let m = repeats.next(xs, from: at, until: min(xs.len, at + TOKENS - tokens.len), last, short, long)
+    for c in xs[at..m.at] {
+      n.lits[c] = n.lits[c] + 1
+      tokens.push(c)?
+    }
+    if m.len > 0 {
+      count_match(m, n)
+      tokens.push(m.far * 512 + m.len)?
+      last = m.far
+    }
+    at = m.at + m.len
+  }
+  return at
+}
+
+fn count_match(m: repeats.Match, n: inout Counts) {
+  let l = len_symbol(m.len)
+  let f = far_symbol(m.far)
+  n.lits[257 + l.code] = n.lits[257 + l.code] + 1
+  n.fars[f.code] = n.fars[f.code] + 1
+  n.extra = n.extra + l.bits + f.bits
+}
+
+fn len_symbol(len: Int in 0..=258) -> Symbol {
+  if len >= 258 { return Symbol { code: 28, bits: 0, more: 0 } }
+  return split(max(len - 3, 0), keep: 2)
+}
+
+fn far_symbol(far: Int in 0..=32768) -> Symbol {
+  return split(max(far - 1, 0), keep: 1)
+}
+
+/// The highest one bit of x and the `keep` after it make the symbol, with
+/// how many bits are left; those follow it.
+fn split(x: Int in 0..=32767, keep: Int in 1..=2) -> Symbol {
+  let high = 63 - bits.leading_zeros(x | 1)
+  let left = clamp(high - keep, lo: 0, hi: 13)
+  return Symbol { code: min((left << keep) + (x >> left), 30), bits: left, more: x & ((1 << left) - 1) & 8191 }
+}
+
+// ---- writing a block
+
+/// Adds the n lowest bits of x.
+fn put(b: inout Bits, x: Int in 0..=268435455, n: Int in 0..=28, out: inout Bytes) -> or NoMemory {
+  b.hold = b.hold | (x << b.have)
+  let have = b.have + n
+  if have < 32 {
+    b.have = have
+    return
+  }
+  var four: Array[U8, 4] = filled(0)
+  let low: U32 = b.hold & 0xFFFFFFFF
+  write_le(four, at: 0, value: low)
+  out.append(four)?
+  b.hold = b.hold >> 32
+  b.have = have - 32
+}
+
+/// Fills the last byte up with zero bits, and writes what waits.
+fn align(b: inout Bits, out: inout Bytes) -> or NoMemory {
+  while b.have > 0 {
+    out.push(b.hold & 255)?
+    b.hold = b.hold >> 8
+    b.have = max(b.have - 8, 0)
+  }
+  b.hold = 0
+}
+
+/// Writes a block in the shortest of the three ways.
+fn block(xs: View[U8], tokens: List[U32], n: inout Counts, last: Bool, b: inout Bits, out: inout Bytes) -> or NoMemory {
+  n.lits[256] = n.lits[256] + 1
+  let lit = code_for(n.lits, most: 15)?
+  let far = code_for(n.fars, most: 15)?
+  var runs: List[U32] = []
+  let given = pack_lengths(lit, far, runs)?
+  var few: Array[Wrap[U32], 19] = filled(0)
+  for r in runs { few[min(r & 31, 18)] = few[min(r & 31, 18)] + 1 }
+  let small = code_for(few, most: 7)?
+  let fixed = fixed_code(true)
+  let fives = fixed_code(false)
+  let own = 17 + 57 + runs.len * 7 + cost(few, c: small) + cost(n.lits, c: lit) + cost(n.fars, c: far)
+  let usual = 3 + cost(n.lits, c: fixed) + cost(n.fars, c: fives)
+  let least = min(own, usual) + bits(n.extra)
+  let end = if last { 1 } else { 0 }
+  if xs.len * 8 + 42 * (xs.len / 65535 + 1) <= least {
+    stored(xs, last, b, out)?
+  } else if usual <= own {
+    put(b, x: end + 2, n: 3, out)?
+    write_tokens(tokens, lit: fixed, far: fives, b, out)?
+  } else {
+    put(b, x: end + 4, n: 3, out)?
+    put(b, x: given, n: 10, out)?
+    write_lengths(runs, small, b, out)?
+    write_tokens(tokens, lit, far, b, out)?
+  }
+}
+
+/// The bytes as they are, in pieces of 65535 at most.
+fn stored(xs: View[U8], last: Bool, b: inout Bits, out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at <= xs.len {
+    let end = min(at + 65535, xs.len)
+    let size: U16 = clamp(end - at, lo: 0, hi: 65535)
+    put(b, x: if last && end == xs.len { 1 } else { 0 }, n: 3, out)?
+    align(b, out)?
+    var head: Array[U8, 4] = filled(0)
+    write_le(head, at: 0, value: size)
+    let not: U16 = 65535 - size
+    write_le(head, at: 2, value: not)
+    out.append(head)?
+    if at <= end { out.append(xs[at..end])? }
+    if end == xs.len { return }
+    at = end
+  }
+}
+
+fn write_tokens(tokens: List[U32], lit: Codes, far: Codes, b: inout Bits, out: inout Bytes) -> or NoMemory {
+  let ready = length_codes(lit)
+  // A token takes 48 bits at most, and eight bytes are written at a time.
+  var at = out.len
+  out.push(0)?
+  out.append_back(1, count: 6 * min(tokens.len, TOKENS) + 32)?
+  var hold = b.hold
+  var have: Int in 0..=63 = b.have
+  while have >= 8 && at < out.len {
+    out[at] = hold & 255
+    at = at + 1
+    hold = hold >> 8
+    have = have - 8
+  }
+  for t in tokens {
+    if at + 8 > out.len { fail NoMemory }
+    let was: Wrap[U64] = 0
+    var next = was
+    var size: Int in 0..=59 = 0
+    if t < 256 {
+      next = lit.codes[t]
+      size = lit.lens[t]
+    } else {
+      let l = ready[min(t & 511, 258)]
+      let f = far_symbol(min(t >> 9, 32768))
+      let first = l & 31
+      let last: Wrap[U64] = far.codes[f.code] | (f.more << far.lens[f.code])
+      next = (last << first) + (l >> 5)
+      size = first + far.lens[f.code] + f.bits
+    }
+    hold = hold | bits(next << (have & 7))
+    write_le(out, at, value: hold)
+    let all = (have & 7) + size
+    at = at + all / 8
+    hold = hold >> (all & 56)
+    have = all & 7
+  }
+  out.truncate(min(at, out.len))
+  b.hold = hold
+  b.have = have & 7
+  put(b, x: lit.codes[256], n: lit.lens[256], out)?
+}
+
+/// For each length of a match its code with the bits that follow it, from
+/// bit 5, and how many bits that is.
+fn length_codes(lit: Codes) -> Array[U32, 259] {
+  var ready: Array[U32, 259] = filled(0)
+  for len in 3..259 {
+    let l = len_symbol(len)
+    let n = lit.lens[257 + l.code]
+    ready[len] = (lit.codes[257 + l.code] | ((l.more & 31) << n)) << 5 | (n + l.bits & 31)
+  }
+  return ready
+}
+
+/// The two codes' lengths as runs, each a symbol + what follows it * 32, and
+/// the two counts that go before them.
+fn pack_lengths(lit: Codes, far: Codes, runs: inout List[U32]) -> Int in 0..=1023 or NoMemory {
+  var lits: Int in 257..=286 = 286
+  while lits > 257 && lit.lens[lits - 1] == 0 { lits = lits - 1 }
+  var fars: Int in 1..=30 = 30
+  while fars > 1 && far.lens[fars - 1] == 0 { fars = fars - 1 }
+  var all: Array[Int in 0..=15, 320] = filled(0)
+  for i in 0..lits { all[i] = lit.lens[i] }
+  for i in 0..fars { all[lits + i] = far.lens[i] }
+  let total = lits + fars
+  var i: Int in 0..=320 = 0
+  while i < total {
+    let one = all[i]
+    var n: Int in 1..=138 = 1
+    while n < 138 && i + n < total && all[i + n] == one { n = n + 1 }
+    let done = push_run(one, n, runs)?
+    i = min(i + done, total)
+  }
+  return (lits - 257) + (fars - 1) * 32
+}
+
+/// Adds one run that starts n times the length `one`, and says how many of
+/// them it is for.
+fn push_run(one: Int in 0..=15, n: Int in 1..=138, runs: inout List[U32]) -> Int in 1..=138 or NoMemory {
+  if one == 0 && n >= 11 {
+    runs.push(18 + (n - 11) * 32)?
+    return n
+  }
+  if one == 0 && n >= 3 {
+    runs.push(17 + (n - 3) * 32)?
+    return n
+  }
+  runs.push(one)?
+  if one == 0 || n < 4 { return 1 }
+  let more = min(n - 1, 6)
+  runs.push(16 + (more - 3) * 32)?
+  return 1 + more
+}
+
+fn write_lengths(runs: List[U32], small: Codes, b: inout Bits, out: inout Bytes) -> or NoMemory {
+  var given: Int in 4..=19 = 19
+  while given > 4 && small.lens[ORDER[given - 1]] == 0 { given = given - 1 }
+  put(b, x: given - 4, n: 4, out)?
+  for i in 0..given { put(b, x: small.lens[ORDER[i]], n: 3, out)? }
+  for r in runs {
+    let s = min(r & 31, 18)
+    put(b, x: small.codes[s], n: small.lens[s], out)?
+    let more = (r >> 5) & 127
+    if s == 16 { put(b, x: more & 3, n: 2, out)? }
+    if s == 17 { put(b, x: more & 7, n: 3, out)? }
+    if s == 18 { put(b, x: more, n: 7, out)? }
+  }
+}
+
+/// The bits that symbols which come `n` times take.
+fn cost(n: View[Wrap[U32]], c: Codes) -> U32
+  requires n.len <= 288
+{
+  var sum: Wrap[U32] = 0
+  for i in 0..n.len { sum = sum + n[i] * c.lens[i] }
+  return bits(sum)
+}
+
+// ---- Huffman codes
+
+fn fixed_code(lits: Bool) -> Codes {
+  var c = Codes { lens: filled(0), codes: filled(0) }
+  if lits {
+    c.lens = filled(8)
+    for i in 144..256 { c.lens[i] = 9 }
+    for i in 256..280 { c.lens[i] = 7 }
+  } else {
+    for i in 0..32 { c.lens[i] = 5 }
+  }
+  number(c)
+  return c
+}
+
+/// The best code for symbols that come `n` times, none longer than `most`.
+fn code_for(n: View[Wrap[U32]], most: Int in 7..=15) -> Codes or NoMemory
+  requires n.len <= 288
+{
+  var c = Codes { lens: filled(0), codes: filled(0) }
+  var order: List[I64] = []
+  for s in 0..n.len {
+    let times = bits(n[s])
+    if times > 0 { order.push(times * 512 + s)? }
+  }
+  if order.len == 1 { c.lens[place(order[0])] = 1 }
+  if order.len > 1 {
+    slices.sort(order)
+    give(order, many: lengths(order, most), most, c)
+  }
+  number(c)
+  return c
+}
+
+/// Gives the rarest symbols the longest codes.
+fn give(order: List[I64], many: Array[U16, 16], most: Int in 7..=15, c: inout Codes) {
+  var at: Int in 0..=2147483647 = 0
+  for less in 0..most {
+    let end = min(at + many[most - less], order.len)
+    for i in at..end { c.lens[place(order[i])] = most - less }
+    at = end
+  }
+}
+
+fn place(x: I64) -> Int in 0..=287 {
+  return clamp(x % 512, lo: 0, hi: 287)
+}
+
+/// How many codes there are of each length, for counts * 512 in order.
+fn lengths(order: List[I64], most: Int in 7..=15) -> Array[U16, 16]
+  requires order.len >= 2 && order.len <= 288
+{
+  // The leaves, then the nodes over them; each node takes the two least.
+  let n = order.len
+  var weight: Array[U64, 1024] = filled(0)
+  var over: Array[Int in 0..=1023, 1024] = filled(0)
+  for i in 0..n { weight[i] = clamp(order[i] / 512, lo: 0, hi: 4294967295) }
+  var leaf: Int in 0..=1023 = 0
+  var node: Int in 0..=1023 = n
+  for k in n..2 * n - 1 {
+    var sum: Wrap[U64] = 0
+    for _i in 0..2 {
+      let from_leaf = leaf < n && (node >= k || weight[leaf] <= weight[node])
+      let i = if from_leaf { leaf } else { node }
+      if from_leaf { leaf = min(leaf + 1, 1023) } else { node = min(node + 1, 1023) }
+      over[i] = k
+      sum = sum + weight[i]
+    }
+    weight[k] = bits(sum)
+  }
+  var many: Array[U16, 16] = filled(0)
+  var deep: Array[Int in 0..=15, 1024] = filled(0)
+  for back in 2..2 * n {
+    let i = 2 * n - 1 - back
+    deep[i] = min(deep[over[i]] + 1, most)
+    if i < n { many[deep[i]] = min(many[deep[i]] + 1, 65535) }
+  }
+  shorten(many, most)
+  return many
+}
+
+/// Codes cut to `most` bits ask for more than there is. Each step takes one
+/// of them away and puts it beside a shorter one, made a bit longer.
+fn shorten(many: inout Array[U16, 16], most: Int in 7..=15) {
+  var used: Int in 0..=2147483647 = 0
+  for l in 1..most + 1 { used = min(used + (many[l] << clamp(most - l, lo: 0, hi: 14)), 2147483647) }
+  while used > 1 << most {
+    many[most] = max(many[most] - 1, 0)
+    var l: Int in 0..=14 = most - 1
+    while l > 1 && many[l] == 0 { l = l - 1 }
+    many[l] = max(many[l] - 1, 0)
+    many[l + 1] = min(many[l + 1] + 2, 65535)
+    used = used - 1
+  }
+}
+
+/// Gives each symbol its code, from the lengths.
+fn number(c: inout Codes) {
+  var many: Array[Wrap[U32], 16] = filled(0)
+  for l in c.lens { many[l] = many[l] + 1 }
+  many[0] = 0
+  var next: Array[Wrap[U32], 16] = filled(0)
+  for l in 1..16 { next[l] = (next[l - 1] + many[l - 1]) * 2 }
+  for s in 0..288 {
+    let l = c.lens[s]
+    if l > 0 {
+      c.codes[s] = turned(bits(next[l]) & 65535, n: l)
+      next[l] = next[l] + 1
+    }
+  }
+}
+
+/// The n lowest bits of x, the other way round.
+fn turned(x: U16, n: Int in 0..=15) -> U16 {
+  var out: U16 = 0
+  for i in 0..n { out = ((out * 2) & 65535) | ((x >> i) & 1) }
+  return out
+}

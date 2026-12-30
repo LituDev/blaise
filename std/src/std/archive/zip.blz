@@ -1,0 +1,222 @@
+use std.bytes
+use std.compress.flate
+use std.hash.crc32
+use std.time
+
+/// Where the numbers are that did not fit; `end` is `at` when there are none.
+type Wide {
+  at:  Int in 0..=2147483647
+  end: Int in 0..=2147483647
+}
+
+fn blank() -> Entry {
+  return Entry { name: bytes.Span { at: 0, len: 0 }, size: 0, packed: 0, sum: 0, method: 0, modified: none, mode: 0, at: 0, locked: false }
+}
+
+fn open(xs: View[U8]) -> Files or ZipError {
+  // The last record is 22 bytes and a remark of up to 65,535.
+  for back in 22..65558 {
+    if back > xs.len { break }
+    let at = xs.len - back
+    let magic = four(xs, at)?
+    if magic == 0x06054B50 {
+      if at + 22 + two(xs, at: at + 20) > xs.len { fail Malformed }
+      return listed(xs, at)
+    }
+  }
+  fail Malformed
+}
+
+fn next(xs: View[U8], files: inout Files, e: inout Entry) -> Bool or ZipError {
+  if files.left == 0 { return false }
+  let at = files.at
+  let magic = four(xs, at)?
+  if magic != 0x02014B50 || at + 46 > xs.len { fail Malformed }
+  let name = two(xs, at: at + 28)
+  let extra = two(xs, at: at + 30)
+  let from = at + 46
+  let end = from + name + extra + two(xs, at: at + 32)
+  if end > xs.len { fail Malformed }
+  e.locked = (two(xs, at: at + 8) & 1) == 1
+  e.method = two(xs, at: at + 10)
+  e.modified = date_of(two(xs, at: at + 14), clock: two(xs, at: at + 12))
+  e.sum = four(xs, at: at + 16)?
+  let packed = four(xs, at: at + 20)?
+  let size = four(xs, at: at + 24)?
+  // The upper half is what Unix says of a file.
+  e.mode = if xs[at + 5] == 3 || xs[at + 5] == 19 { two(xs, at: at + 40) } else { 0 }
+  let start = four(xs, at: at + 42)?
+  e.name = bytes.Span { at: from, len: name }
+  // Numbers that do not fit are in a field of their own, in this order.
+  var w = find_wide(xs, from: from + name, end: from + name + extra)
+  e.size = wide(xs, w, short: size)?
+  e.packed = wide(xs, w, short: packed)?
+  let place = wide(xs, w, short: start)?
+  e.at = narrow(place + files.before) else fail Malformed
+  files.at = end
+  files.left = files.left - 1
+  return true
+}
+
+fn read(xs: View[U8], e: Entry, most: Int in 0..=2147483647, out: inout Bytes) -> or ZipError {
+  if e.locked { fail Locked }
+  if e.size > most { fail TooLong }
+  let magic = four(xs, at: e.at)?
+  if magic != 0x04034B50 || e.at + 30 > xs.len { fail Malformed }
+  // The lengths of the names here may differ from those in the list.
+  let from = e.at + 30 + two(xs, at: e.at + 26) + two(xs, at: e.at + 28)
+  let end = from + e.packed
+  if end > xs.len { fail Malformed }
+  let start = out.len
+  if e.method == 0 {
+    out.append(xs[from..end]) else fail NoMemory
+  } else if e.method == 8 {
+    var at: Int in 0..=2147483647 = 0
+    flate.decompress(xs[from..end], at, most: e.size, out) else |f| { fail if f == NoMemory { NoMemory } else { Changed } }
+  } else {
+    fail Packed
+  }
+  if out.len < start || out.len - start != e.size || crc32.checksum(out[start..]) != e.sum { fail Changed }
+}
+
+fn write(out: inout Bytes, index: inout Bytes, name: View[U8], body: View[U8], modified: time.Date) -> or ZipError {
+  if name.len > 65535 || name.len == 0 { fail TooLong }
+  var packed: Bytes = []
+  flate.compress(body, out: packed) else fail NoMemory
+  let smaller = packed.len < body.len
+  let at = out.len
+  var h: Array[U8, 26] = filled(0)
+  let day: U16 = (max(modified.year, 1980) - 1980) % 128 * 512 + modified.month * 32 + modified.day
+  let clock: U16 = modified.hour * 2048 + modified.minute * 32 + modified.second / 2
+  // Version 2.0, and names in UTF-8.
+  h[0] = 20
+  h[3] = 8
+  h[4] = if smaller { 8 } else { 0 }
+  write_le(h, at: 6, value: clock)
+  write_le(h, at: 8, value: day)
+  write_le(h, at: 10, value: crc32.checksum(body))
+  let kept: U32 = if smaller { packed.len } else { body.len }
+  let size: U32 = body.len
+  write_le(h, at: 14, value: kept)
+  write_le(h, at: 18, value: size)
+  let length: U16 = name.len
+  write_le(h, at: 22, value: length)
+  put(out, magic: 0x04034B50, h, name)?
+  if smaller { out.append(packed) else fail NoMemory } else { out.append(body) else fail NoMemory }
+  // The list says the same, and where the file is: made by Unix, by 2.0.
+  index.append("PK\u{1}\u{2}\u{14}\u{3}") else fail NoMemory
+  index.append(h) else fail NoMemory
+  var more: Array[U8, 14] = filled(0)
+  let folder = name[name.len - 1] == 0x2F
+  let mode: U16 = if folder { 0x41ED } else { 0x81A4 }
+  write_le(more, at: 8, value: mode)
+  let place: U32 = at
+  write_le(more, at: 10, value: place)
+  index.append(more) else fail NoMemory
+  index.append(name) else fail NoMemory
+}
+
+fn finish(out: inout Bytes, index: View[U8]) -> or ZipError {
+  var n: Int in 0..=2147483647 = 0
+  var at: Int in 0..=2147483647 = 0
+  while at + 46 <= index.len {
+    at = min(at + 46 + two(index, at: at + 28), 2147483647)
+    n = min(n + 1, 2147483647)
+  }
+  // More takes the wide form, which std.archive.tar has no need of.
+  if n > 65534 { fail TooLong }
+  var h: Array[U8, 18] = filled(0)
+  let files: U16 = min(n, 65534)
+  write_le(h, at: 4, value: files)
+  write_le(h, at: 6, value: files)
+  let size: U32 = index.len
+  let place: U32 = out.len
+  write_le(h, at: 8, value: size)
+  write_le(h, at: 12, value: place)
+  out.append(index) else fail NoMemory
+  put(out, magic: 0x06054B50, h, name: "")?
+}
+
+/// Two bytes, the lowest first; 0 past the end.
+fn two(xs: View[U8], at: Int in 0..=4294967294) -> U16 {
+  return if at + 2 <= xs.len { read_le(xs, at: at) } else { 0 }
+}
+
+fn four(xs: View[U8], at: Int in 0..=4294967294) -> U32 or ZipError {
+  if at + 4 > xs.len { fail Malformed }
+  return read_le(xs, at: at)
+}
+
+/// Eight bytes that have to be a place in the archive, or a length.
+fn eight(xs: View[U8], at: Int in 0..=4294967294) -> Int in 0..=2147483647 or ZipError {
+  if at + 8 > xs.len { fail Malformed }
+  let n: U64 = read_le(xs, at: at)
+  return narrow(n) else fail Malformed
+}
+
+/// Reads the last record of an archive, at `at`.
+fn listed(xs: View[U8], at: Int in 0..=2147483647) -> Files or ZipError {
+  var n: Int in 0..=2147483647 = two(xs, at: at + 10)
+  let short_size = four(xs, at: at + 12)?
+  let short_from = four(xs, at: at + 16)?
+  var end = at
+  var size: Int in 0..=4294967295 = short_size
+  var from: Int in 0..=4294967295 = short_from
+  if n == 65535 || short_size == 4294967295 || short_from == 4294967295 {
+    // The wide record stands before this one, behind a pointer to it.
+    if at < 20 { fail Malformed }
+    let pointer = four(xs, at: at - 20)?
+    if pointer == 0x07064B50 {
+      end = eight(xs, at: at - 12)?
+      let magic = four(xs, at: end)?
+      if magic != 0x06064B50 { fail Malformed }
+      n = eight(xs, at: end + 32)?
+      size = eight(xs, at: end + 40)?
+      from = eight(xs, at: end + 48)?
+    }
+  }
+  // Where the list is said to be there may be one, though the sizes say that
+  // something stands before the archive: then the sizes are wrong.
+  if from + 4 <= xs.len && bytes.has_prefix(xs[from..], part: "PK\u{1}\u{2}") { return Files { at: from, left: n, before: 0 } }
+  if size + from > end { fail Malformed }
+  let before = end - size - from
+  return Files { at: before + from, left: n, before }
+}
+
+/// Finds the field of an entry that has its wide numbers.
+fn find_wide(xs: View[U8], from: Int in 0..=4294967294, end: Int in 0..=4294967294) -> Wide {
+  var at = from
+  while at + 4 <= end {
+    let size = two(xs, at: at + 2)
+    if two(xs, at) == 1 && at + 4 + size <= end && end <= 2147483647 { return Wide { at: at + 4, end: at + 4 + size } }
+    at = min(at + 4 + size, 4294967294)
+  }
+  return Wide { at: 0, end: 0 }
+}
+
+/// The number itself, or the next wide one when it says to look there.
+fn wide(xs: View[U8], w: inout Wide, short: U32) -> Int in 0..=2147483647 or ZipError {
+  if short != 4294967295 { return narrow(short) else fail Malformed }
+  if w.at + 8 > w.end { fail Malformed }
+  let n = eight(xs, at: w.at)?
+  w.at = w.at + 8
+  return n
+}
+
+fn date_of(day: U16, clock: U16) -> time.Date? {
+  let year = 1980 + day / 512
+  let month = day / 32 % 16
+  let of_month = day % 32
+  let second = clock % 32 * 2
+  if month < 1 || month > 12 || of_month < 1 || clock / 2048 > 23 || clock / 32 % 64 > 59 || second > 59 { return none }
+  if of_month > time.days_in(year, month) { return none }
+  return some(time.Date { year, month, day: of_month, hour: clock / 2048, minute: clock / 32 % 64, second, milli: 0 })
+}
+
+fn put(out: inout Bytes, magic: U32, h: View[U8], name: View[U8]) -> or ZipError {
+  var four_of: Array[U8, 4] = filled(0)
+  write_le(four_of, at: 0, value: magic)
+  out.append(four_of) else fail NoMemory
+  out.append(h) else fail NoMemory
+  out.append(name) else fail NoMemory
+}

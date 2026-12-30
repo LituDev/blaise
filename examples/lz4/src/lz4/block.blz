@@ -1,0 +1,214 @@
+use std.math.bits
+
+// The encoder's limits, from the format: the last match starts at least 12
+// bytes before the end (MFLIMIT), and the last 5 bytes are literals.
+const MIN_INPUT: Int in 0..=13 = 13
+
+/// A length, and where the bytes that say it end.
+type Length {
+  n:   Int in 0..=65536
+  end: Int in 0..=65809
+}
+
+fn decompress(src: Bytes[max 65809], out: set Bytes[max 65536]) -> or Lz4Error {
+  out = []
+  var at: Int in 0..=65809 = 0
+  // While 32 bytes are left in the block and 64 in the room, a sequence is
+  // copied without asking again; near either end the rest goes to `tail`.
+  while src.len - at >= 33 && out.len <= 65472 {
+    let start = at
+    let token = src[at]
+    at = at + 1
+    if token < 0xF0 {
+      let lit = token >> 4
+      out.append(src[at..at + lit]) else fail TooLong
+      at = at + lit
+    } else {
+      let long = more(src, from: at)?
+      let lit = long.n
+      at = long.end
+      if at + lit + 32 > src.len || out.len + lit + 32 > 65536 { return tail(src, from: start, out) }
+      out.append(src[at..at + lit]) else fail TooLong
+      at = at + lit
+    }
+    let back: U16 = read_le(src, at: at)
+    at = at + 2
+    if back == 0 || back > out.len { fail BadOffset }
+    let len = token & 15
+    if len < 15 {
+      out.append_back(back, count: len + 4) else fail TooLong
+      continue
+    }
+    let long = more(src, from: at)?
+    at = long.end
+    out.append_back(back, count: long.n + 4) else fail TooLong
+  }
+  return tail(src, from: at, out)
+}
+
+fn compress(src: Bytes[max 65536], out: set Bytes[max 65809]) -> or Lz4Error {
+  out = []
+  if src.len < MIN_INPUT { return literals(src, from: 0, out) }
+  var slots: Array[U16, 8192] = filled(0)
+  let limit = src.len - 12
+  var anchor: Int in 0..=65536 = 0
+  var ip: Int in 0..=65536 = 1
+  while ip <= limit {
+    let cand = search(src, slots, ip, limit) else break
+    var at: Int in 0..=65536 = ip
+    var c: Int in 0..=65535 = cand
+    while at > anchor && c > 0 && src[at - 1] == src[c - 1] {
+      at = at - 1
+      c = c - 1
+    }
+    let n = extend(src, at, cand: c)
+    emit(src, anchor, at, back: at - c, extra: n, out)?
+    ip = at + 4 + n
+    anchor = ip
+    if ip <= limit { slots[hash(read_le(src, at: ip - 2))] = ip - 2 }
+  }
+  return literals(src, from: anchor, out)
+}
+
+/// Decodes the sequences from `from` to the end of the block, looking
+/// before each step.
+fn tail(src: Bytes[max 65809], from: Int in 0..=65809, out: inout Bytes[max 65536]) -> or Lz4Error {
+  var at: Int in 0..=65809 = from
+  while at < src.len {
+    let token = src[at]
+    at = at + 1
+    var lit: Int in 0..=65536 = token >> 4
+    if lit == 15 {
+      let long = more(src, from: at)?
+      lit = long.n
+      at = long.end
+    }
+    if src.len - at < lit { fail Truncated }
+    out.append(src[at..at + lit]) else fail TooLong
+    at = at + lit
+    if at == src.len { return }
+    if src.len - at < 2 { fail Truncated }
+    let back: U16 = read_le(src, at: at)
+    at = at + 2
+    if back == 0 || back > out.len { fail BadOffset }
+    var len: Int in 0..=65536 = token & 15
+    if len == 15 {
+      let long = more(src, from: at)?
+      len = long.n
+      at = long.end
+    }
+    out.append_back(back, count: len + 4) else fail TooLong
+  }
+  fail Truncated
+}
+
+/// Adds the length bytes at `from` to 15: a byte of 255 means another byte
+/// follows.
+fn more(src: Bytes[max 65809], from: Int in 0..=65809) -> Length or Lz4Error {
+  var n: Int in 0..=65536 = 15
+  var at: Int in 0..=65809 = from
+  while at < src.len {
+    let b = src[at]
+    at = at + 1
+    if n + b > 65536 { fail TooLong }
+    n = n + b
+    if b != 255 { return Length { n, end: at } }
+  }
+  fail Truncated
+}
+
+/// The table slot of four bytes (LZ4_hash4 for blocks under 64 KiB).
+fn hash(seq: U32) -> Int in 0..=8191 {
+  let w: Wrap[U32] = seq
+  return (w * 2654435761) >> 19
+}
+
+/// Looks from `ip` for four bytes seen before, recording in `slots` each
+/// position it passes. On a match `ip` is where it starts, and the result is
+/// where those bytes were seen; none when the search passes `limit`.
+fn search(src: Bytes[max 65536], slots: inout Array[U16, 8192], ip: inout Int in 0..=65536, limit: Int in 1..=65524) -> Int in 0..=65535?
+  requires limit + 12 == src.len
+  ensures result == none || ((result else 0) < ip && ip <= limit && ip >= old(ip))
+{
+  var tries: Int in 64..=65600 = 64
+  var p: Int in 0..=66600 = ip
+  while p <= limit {
+    let h = hash(read_le(src, at: p))
+    let cand = slots[h]
+    slots[h] = p
+    if cand < p && same4(src, a: cand, b: p) {
+      ip = p
+      return some(cand)
+    }
+    let step = tries >> 6
+    if tries < 65600 { tries = tries + 1 }
+    p = p + step
+  }
+  return none
+}
+
+/// Whether the four bytes at `a` and at `b` are the same.
+fn same4(src: Bytes[max 65536], a: Int in 0..=65535, b: Int in 0..=65536) -> Bool
+  requires a + 4 <= src.len && b + 4 <= src.len
+{
+  let x: U32 = read_le(src, at: a)
+  let y: U32 = read_le(src, at: b)
+  return x == y
+}
+
+/// How many bytes after the first four of a match also match, stopping 5
+/// bytes before the end. Eight at a time while it can, the first that
+/// differs found from the lowest set bit of the difference; then one at a
+/// time.
+fn extend(src: Bytes[max 65536], at: Int in 0..=65536, cand: Int in 0..=65535) -> Int in 0..=65536
+  requires cand < at && at + 12 <= src.len
+  ensures at + 4 + result + 5 <= src.len
+{
+  let back = at - cand
+  var p: Int in 0..=65536 = at + 4
+  while p + 13 <= src.len {
+    let x: U64 = read_le(src, at: p)
+    let y: U64 = read_le(src, at: p - back)
+    let diff = x ^ y
+    if diff != 0 { return p + bits.trailing_zeros(diff) / 8 - at - 4 }
+    p = p + 8
+  }
+  while p + 5 < src.len && src[p - back] == src[p] {
+    p = p + 1
+  }
+  return p - at - 4
+}
+
+/// Appends a sequence: the literals src[anchor..at], then a match `back`
+/// bytes away and 4 + `extra` long.
+fn emit(src: Bytes[max 65536], anchor: Int in 0..=65536, at: Int in 0..=65536, back: Int in 1..=65535, extra: Int in 0..=65536, out: inout Bytes[max 65809]) -> or Lz4Error
+  requires anchor <= at && at <= src.len
+{
+  let lit = at - anchor
+  out.push(min(lit, 15) * 16 + min(extra, 15)) else fail TooLong
+  if lit >= 15 { length(lit - 15, out)? }
+  out.append(src[anchor..at]) else fail TooLong
+  out.push(back & 255) else fail TooLong
+  out.push(back >> 8) else fail TooLong
+  if extra >= 15 { length(extra - 15, out)? }
+}
+
+/// Appends the last sequence: the literals from `from` to the end.
+fn literals(src: Bytes[max 65536], from: Int in 0..=65536, out: inout Bytes[max 65809]) -> or Lz4Error
+  requires from <= src.len
+{
+  let lit = src.len - from
+  out.push(min(lit, 15) * 16) else fail TooLong
+  if lit >= 15 { length(lit - 15, out)? }
+  out.append(src[from..]) else fail TooLong
+}
+
+/// Appends the bytes of a length beyond 15: 255 while more follows.
+fn length(n: Int in 0..=65536, out: inout Bytes[max 65809]) -> or Lz4Error {
+  var left: Int in 0..=65536 = n
+  while left >= 255 {
+    out.push(255) else fail TooLong
+    left = left - 255
+  }
+  out.push(left) else fail TooLong
+}

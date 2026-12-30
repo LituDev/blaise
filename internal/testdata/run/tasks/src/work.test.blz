@@ -1,0 +1,219 @@
+/// Holds channels of what is declared after it, and of itself.
+type Desk {
+  asks:    Chan[Ask, max 2]
+  answers: List[Chan[Answer, max 2], max 2]
+  moods:   Chan[Mood, max 1]
+}
+
+type Ask {
+  n:    U8
+  back: Chan[Ask, max 2]
+}
+
+enum Answer { Sum(U8), Nothing }
+
+enum Mood { Glad, Tired }
+
+fn timer(clock: Clock, out: Chan[U64, max 1]) {
+  out.send(clock.millis(), within: 5000) else {
+    out.close()
+  }
+}
+
+test "a task squares what a channel sends it, and closes its own" {
+  let jobs: Chan[U16, max 4] = chan() else fail
+  let squares: Chan[U32, max 4] = chan() else fail
+  let t = go heavy squarer(jobs, squares) else fail
+  for i in 0..10 {
+    jobs.send(i, within: 5000) else fail
+    let s = squares.recv(within: 5000) else fail
+    expect s == i * i
+  }
+  jobs.close()
+  t.join(within: 5000) else fail
+  expect squares.closed()
+}
+
+test "a full channel times out a send, and take never waits" {
+  let c: Chan[U8, max 2] = chan() else fail
+  if c.take() is some(_) {
+    fail
+  }
+  c.send(1, within: 0) else fail
+  c.send(2, within: 0) else fail
+  var timed = false
+  c.send(3, within: 10) else |e| match e {
+    Timeout -> {
+      timed = true
+    }
+    Closed -> fail
+  }
+  expect timed
+  let a = c.take() else fail
+  expect a == 1
+  c.close()
+  expect !c.closed()
+  let b = c.recv(within: 0) else fail
+  expect b == 2
+  expect c.closed()
+  var shut = false
+  c.send(4, within: 1000) else |e| match e {
+    Closed -> {
+      shut = true
+    }
+    Timeout -> fail
+  }
+  expect shut
+}
+
+test "select takes from the ready channels in turn" {
+  let a: Chan[U8, max 4] = chan() else fail
+  let b: Chan[U8, max 4] = chan() else fail
+  for _i in 0..4 {
+    a.send(1, within: 0) else fail
+    b.send(2, within: 0) else fail
+  }
+  var prev: U8 = 0
+  for _i in 0..8 {
+    select within: 1000 {
+      a -> |v| {
+        expect v != prev
+        prev = v
+      }
+      a closed -> fail
+      b        -> |v| {
+        expect v != prev
+        prev = v
+      }
+      b closed -> fail
+      timeout  -> fail
+    }
+  }
+  expect a.closed() == false
+  if a.take() is some(_) {
+    fail
+  }
+  if b.take() is some(_) {
+    fail
+  }
+}
+
+test "select waits until its timeout, and sees a channel close" {
+  let c: Chan[U8, max 1] = chan() else fail
+  var timed = false
+  select within: 10 {
+    c -> |v| {
+      expect v == 0
+      fail
+    }
+    c closed -> fail
+    timeout  -> {
+      timed = true
+    }
+  }
+  expect timed
+  c.close()
+  var shut = false
+  select within: 1000 {
+    c -> |v| {
+      expect v == 0
+      fail
+    }
+    c closed -> {
+      shut = true
+    }
+    timeout -> fail
+  }
+  expect shut
+}
+
+test "a send arm sends only when it runs" {
+  let c: Chan[U8, max 1] = chan() else fail
+  let x: U8 = 7
+  var sent = false
+  select within: 0 {
+    c <- x -> {
+      sent = true
+    }
+    c closed -> fail
+    timeout  -> fail
+  }
+  expect sent
+  let y: U8 = 8
+  var timed = false
+  select within: 10 {
+    c <- y   -> fail
+    c closed -> fail
+    timeout  -> {
+      timed = true
+    }
+  }
+  expect timed
+  let got = c.take() else fail
+  expect got == 7
+}
+
+test "a join that times out leaves the task to end on its own" {
+  let gate: Chan[U8, max 1] = chan() else fail
+  let t = go heavy sleeper(gate) else fail
+  var timed = false
+  t.join(within: 10) else |e| match e {
+    Timeout -> {
+      timed = true
+    }
+    Full -> fail
+  }
+  expect timed
+  gate.send(1, within: 1000) else fail
+}
+
+test "a start past task_max is Full" {
+  let gate: Chan[U8, max 1] = chan() else fail
+  let a = go heavy sleeper(gate) else fail
+  let b = go heavy sleeper(gate) else fail
+  expect !third(gate)
+  a.join(within: 5000) else fail
+  b.join(within: 5000) else fail
+}
+
+test "a fixed clock gives its milliseconds, in a task too" {
+  let c = Clock.fixed(1234)
+  expect c.millis() == 1234
+  let out: Chan[U64, max 1] = chan() else fail
+  let t = go heavy timer(c, out) else fail
+  let ms = out.recv(within: 5000) else fail
+  t.join(within: 5000) else fail
+  expect ms == 1234
+}
+
+test "a record holds channels of types that come after it" {
+  let asks: Chan[Ask, max 2] = chan() else fail
+  let answers: Chan[Answer, max 2] = chan() else fail
+  let moods: Chan[Mood, max 1] = chan() else fail
+  let desk = Desk { asks, answers: [answers], moods }
+  desk.asks.send(Ask { n: 4, back: asks }, within: 100) else fail
+  let a = desk.asks.recv(within: 100) else fail
+  expect a.n == 4
+  a.back.send(Ask { n: 5, back: asks }, within: 100) else fail
+  let b = asks.recv(within: 100) else fail
+  expect b.n == 5
+  desk.answers[0].send(Sum(b.n), within: 100) else fail
+  let sum = answers.recv(within: 100) else fail
+  expect sum == Sum(5)
+  desk.moods.send(Glad, within: 100) else fail
+  let mood = moods.recv(within: 100) else fail
+  expect mood == Glad
+}
+
+test "a select sends a number that is an index too" {
+  let c: Chan[U32, max 1] = chan() else fail
+  let xs: Array[U8, 4] = [1, 2, 3, 4]
+  var i: U32 = 0
+  while i < 4 && xs[i] < 3 { i = i + 1 }
+  select within: 100 {
+    c <- i   -> {}
+    c closed -> fail
+    timeout  -> fail
+  }
+  expect c.take() == some(2)
+}

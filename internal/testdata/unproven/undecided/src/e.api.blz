@@ -1,0 +1,11 @@
+fn memory(ys: Array[U8, 1]) -> U8 or NoMemory
+
+fn library(ys: Array[U8, 1]) -> U8
+
+fn nan(ys: Array[U8, 1], n: U8) -> U8
+
+fn rounded(ys: Array[U8, 1], n: U8) -> U8
+
+fn halved(ys: Array[U8, 1]) -> U8
+
+fn steady(ys: Array[U8, 1]) -> U8

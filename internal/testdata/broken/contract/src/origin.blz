@@ -1,0 +1,6 @@
+// Origins belong to contracts, not to Blaise functions.
+fn g(x: Int in 0..=9) -> Int in 0..=9
+  requires x > 0 from docs
+{
+  return x
+}

@@ -1,0 +1,4 @@
+src/e.api.blz:3:8: C014 a capability cannot be stored in a variant
+src/e.api.blz:8:8: C014 a capability cannot be stored in an optional
+src/e.api.blz:12:9: C014 a capability cannot be stored in a list or an array
+src/e.blz:18:15: C014 a capability cannot be stored in an optional

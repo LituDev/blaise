@@ -1,0 +1,38 @@
+// Mistakes in the body or the header of a generic function: each is reported
+// where it is, once, whatever calls the function.
+
+fn compares[T](a: T, b: T) -> Bool
+
+fn equal[T](a: T, b: T) -> Bool
+
+fn builds[T](x: T) -> T
+
+fn shows[T](x: T) -> Text[max 128]
+
+fn first[T](xs: View[T]) -> T
+
+fn moved[T](x: sink T) -> T
+
+fn ignores[T](x: T, f: fn(T) -> T) -> T
+
+fn miscalls[T](x: T, f: fn(T) -> T) -> T
+
+fn endless[T](x: T) -> T
+
+fn grows[T](x: T, n: U8) -> U8
+
+fn small[t](x: t) -> t
+
+fn twice[T, T](x: T) -> T
+
+fn taken[U8](x: U8) -> U8
+
+fn unsaid[T](n: U8) -> U8
+
+fn changes(f: inout fn(U8) -> U8) -> U8
+
+fn gives() -> fn(U8) -> U8
+
+fn keeps(x: U8) -> U8
+
+fn starts[T](x: T) -> or TaskError

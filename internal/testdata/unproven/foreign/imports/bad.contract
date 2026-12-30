@@ -1,0 +1,154 @@
+// Contract mistakes: each function breaks one rule of spec 14.
+
+import cpp "bad.h" link "bad" {
+  type H = owned "void*" release "free_h"
+
+  type Pair = struct "struct pair" {
+    a: I32
+    b: Text[max 4]
+  }
+
+  type Plain {
+    a: I32
+  }
+
+  error E {
+    Alpha = 1
+    Beta = 2
+  }
+
+  error F {
+    X
+    Y
+  }
+
+  fn make() -> H or F
+    = "mk()"
+    result null -> F.X
+    nothrow
+
+  fn no_throw_clause(x: Int in 0..=9) -> Int in 0..=9
+    = "f($x)"
+
+  fn both(x: Int in 0..=9) -> Int in 0..=9 or F
+    = "f($x)"
+    throws X
+    nothrow
+
+  fn unknown_param(x: Int in 0..=9) -> Int in 0..=9
+    = "f($y)"
+    nothrow
+
+  fn bare_coll(xs: Bytes[max 8]) -> Int in 0..=9
+    = "f($xs)"
+    nothrow
+
+  fn ptr_of_int(x: Int in 0..=9) -> Int in 0..=9
+    = "f($x.ptr)"
+    nothrow
+
+  fn no_fallback(x: Int in 0..=9) -> Int in 0..=9 or E
+    = "f($x)"
+    result negative -> E
+    nothrow
+
+  fn two_fallbacks(x: Int in 0..=9) -> Int in 0..=9 or F
+    = "f($x)"
+    result negative -> F
+    nothrow
+
+  fn wrong_error(x: Int in 0..=9) -> Int in 0..=9 or F
+    = "f($x)"
+    result negative -> E.Alpha
+    nothrow
+
+  fn null_on_int(x: Int in 0..=9) -> Int in 0..=9 or F
+    = "f($x)"
+    result null -> F.X
+    nothrow
+
+  fn sets_too_big(out: set Bytes[max 4]) -> Int in 0..=9 or F
+    = "f($out.ptr)"
+    sets out.len = result
+    nothrow
+
+  fn returns_list() -> Bytes[max 4]
+    = "f()"
+    nothrow
+
+  fn missing_error(x: Int in 0..=9) -> Int in 0..=9
+    = "f($x)"
+    result negative -> F.X
+    nothrow
+
+  fn bare_out(n: set Int in 0..=9) -> Int in 0..=9
+    = "f($n)"
+    nothrow
+
+  fn set_text(t: set Text[max 8]) -> Int in 0..=9
+    = "f($t.ptr)"
+    nothrow
+
+  callback Each(i: I32) -> I32 = "int (*)(int)"
+
+  callback Wide(t: Text[max 8]) = "void (*)(const char *)"
+
+  callback Mutates(i: inout I32) = "void (*)(int *)"
+
+  fn each(n: I32, f: Each) -> I32
+    = "f($n, $f)"
+    nothrow
+
+  fn each_inout(f: inout Each) -> I32
+    = "f($f)"
+    nothrow
+
+  fn no_nul(t: Text[max 8]) -> Int in 0..=9 or F
+    = "f($t.cstr)"
+    nothrow
+
+  fn nul_unused(x: Int in 0..=9) -> Int in 0..=9 or F
+    = "f($x)"
+    nul -> F.X
+    nothrow
+
+  fn cstr_of_int(x: Int in 0..=9) -> Int in 0..=9 or F
+    = "f($x.cstr)"
+    nul -> F.X
+    nothrow
+
+  fn len_of_struct(p: Pair) -> Int in 0..=9
+    = "f($p.len)"
+    nothrow
+
+  fn plain_record(p: Plain) -> Int in 0..=9
+    = "f($p)"
+    nothrow
+
+  fn text_result(t: Text[max 8]) -> Text[max 8] or F
+    = "f($t.cstr)"
+    result null -> F.X
+    nul -> F.Y
+    nothrow
+
+  fn traps_in_cpp(x: Int in 0..=9) -> Int in 0..=9 or F
+    = "f($x)"
+    traps -> F.X
+    nothrow
+
+  fn fills(xs: set Bytes)
+    = "f($xs.ptr)"
+    nothrow
+
+  fn room(xs: inout Bytes)
+    = "f($xs.ptr, $xs.cap)"
+    nothrow
+
+  fn breaks_view(xs: inout View[Int in 0..=9])
+    = "f($xs.ptr)"
+    nothrow
+
+  fn breaks_array(xs: inout Array[Int in 0..=9, 4])
+    = "f($xs.ptr)"
+    nothrow
+}

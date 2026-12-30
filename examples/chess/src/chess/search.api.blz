@@ -1,0 +1,79 @@
+// Finds a good move: looks deeper and deeper until the time is up, and
+// remembers in a table of a million places what positions it has looked at.
+
+use chess.attacks
+use chess.board
+
+/// A win in n half moves is worth MATE - n.
+const MATE: Int in 0..=32000 = 32_000
+
+/// Sure: how the score was found. A score that is only known to be at least or
+/// at most this much came from a search that was cut short.
+enum Sure { Exact, AtLeast, AtMost }
+
+type Place {
+  key:   U64
+  move:  board.Move
+  score: Int in -32000..=32000
+  depth: Int in 0..=64
+  sure:  Sure
+}
+
+/// What the search knows. `scores` has the worth of each piece on each square,
+/// for white, early and then late in the game; `keys` makes a position's number;
+/// `path` has the numbers of the positions that led here.
+type Mind {
+  places:  Array[Place, 1048576]
+  scores:  Array[Int in -2000..=2000, 768]
+  keys:    Array[U64, 1024]
+  path:    List[U64, max 1100]
+  killers: Array[board.Move, 160]
+  history: Array[U32, 8192]
+  nodes:   Count
+  stop_at: U64
+}
+
+type Answer {
+  move: board.Move
+  /// For the side to move, a pawn being worth about 100.
+  score: Int in -32000..=32000
+  depth: Int in 0..=64
+}
+
+/// NoMoves: the game is over.
+error SearchError { NoMoves, TimeUp, TooDeep }
+
+state mind: Mind = Mind {
+  places: filled(Place { key: 0, move: board.Move { from: 0, to: 0, kind: 0, into: 0 }, score: 0, depth: 0, sure: AtMost }),
+  scores: filled(0),
+  keys: filled(0),
+  path: [],
+  killers: filled(board.Move { from: 0, to: 0, kind: 0, into: 0 }),
+  history: filled(0),
+  nodes: 0,
+  stop_at: 0,
+}
+
+/// Has to be called first.
+fn start()
+  writes mind, attacks.tables
+
+/// Remembers a position of the game, so that coming back to it counts as a draw.
+fn played(b: board.Board)
+  writes mind
+
+/// Forgets the moves played, and not what was learnt.
+fn forget_game()
+  writes mind
+
+/// How many positions the last search looked at.
+fn nodes() -> Count
+  reads mind
+
+fn new_game()
+  writes mind
+
+/// The best move that `ms` milliseconds or `most` half moves find.
+fn best(b: board.Board, clock: Clock, ms: Int in 1..=3600000, most: Int in 1..=60) -> Answer or SearchError
+  writes mind
+  reads attacks.tables

@@ -1,0 +1,42 @@
+// One access to a device register at an address (bz::mmio_load in the runtime).
+import cpp "stdint.h" {
+  fn load8(at: U64) -> U8
+    = "bz::mmio_load<std::uint8_t>($at)"
+    nothrow
+    never blocks from docs
+
+  fn store8(at: U64, value: U8)
+    = "bz::mmio_store<std::uint8_t>($at, $value)"
+    nothrow
+    never blocks from docs
+
+  fn load16(at: U64) -> U16
+    = "bz::mmio_load<std::uint16_t>($at)"
+    nothrow
+    never blocks from docs
+
+  fn store16(at: U64, value: U16)
+    = "bz::mmio_store<std::uint16_t>($at, $value)"
+    nothrow
+    never blocks from docs
+
+  fn load32(at: U64) -> U32
+    = "bz::mmio_load<std::uint32_t>($at)"
+    nothrow
+    never blocks from docs
+
+  fn store32(at: U64, value: U32)
+    = "bz::mmio_store<std::uint32_t>($at, $value)"
+    nothrow
+    never blocks from docs
+
+  fn load64(at: U64) -> U64
+    = "bz::mmio_load<std::uint64_t>($at)"
+    nothrow
+    never blocks from docs
+
+  fn store64(at: U64, value: U64)
+    = "bz::mmio_store<std::uint64_t>($at, $value)"
+    nothrow
+    never blocks from docs
+}

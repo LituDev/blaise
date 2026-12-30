@@ -1,0 +1,33 @@
+fn shown(l: Links[U8, max 4]) -> List[U8, max 4] {
+  var out: List[U8, max 4] = []
+  var p = front(l)
+  while p is some(q) {
+    if get(l, p: q) is some(x) {
+      if out.len < 4 { out.push(x) else return out }
+    }
+    p = next(l, p: q)
+  }
+  return out
+}
+
+test "values go in and out anywhere" {
+  var l: Links[U8, max 4] = new()
+  let b = push_back(l, x: 2) else fail
+  let a = push_front(l, x: 1) else fail
+  let c = push_back(l, x: 3) else fail
+  expect shown(l) == [1, 2, 3] && l.len == 3
+  expect remove(l, p: b) == some(2) && remove(l, p: b) == none && get(l, p: b) == none
+  expect shown(l) == [1, 3]
+  expect move_to_front(l, p: c)
+  expect shown(l) == [3, 1] && prev(l, p: a) == some(c)
+  let d = push_back(l, x: 4) else fail
+  // It has the place of the 2, whose name does not name it.
+  expect d.at == b.at && get(l, p: b) == none && get(l, p: d) == some(4)
+  let _ = push_back(l, x: 5) else fail
+  let _ = push_back(l, x: 6) else |e| {
+    expect e == Full
+    expect shown(l) == [3, 1, 4, 5]
+    return
+  }
+  fail
+}

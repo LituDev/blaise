@@ -1,0 +1,5 @@
+/// Juliet: CWE665_Improper_Initialization__char_cat_01.c
+fn cwe665_char_cat_01_good() -> Int in 0..=100
+
+/// Juliet: CWE665_Improper_Initialization__char_ncat_01.c
+fn cwe665_char_ncat_01_good() -> Int in 0..=100

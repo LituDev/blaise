@@ -1,0 +1,175 @@
+use seek.search
+use std.bytes
+use std.os
+
+/// A file with more bytes than this is split among the workers.
+const PART: Int in 0..=9223372036854775807 = 16_777_216
+
+type Run {
+  want: search.Want
+  desk: Desk
+}
+
+fn work(fs: FsRead, want: search.Want, desk: Desk, tallies: Chan[Tally, max 16], out: Out, log: Out) {
+  let r = Run { want, desk }
+  var t = Tally { lines: 0, files: 0, failed: 0 }
+  // The folders to look through, each with a zero byte after it.
+  var left: Bytes = []
+  while true {
+    let job = desk.jobs.recv(within: 3600000) else |e| {
+      if e != Closed { log.write_line(describe(e)) }
+      break
+    }
+    match job {
+      Folder(at)      -> { put(left, at, t) }
+      File(at)        -> { file(fs, r, at, out, t) }
+      Piece(at, part) -> { piece(fs, r, at, part, out, t) }
+    }
+    while pop(left) is some(at) {
+      folder(fs, r, at, left, out, t)
+      share(desk, left, t)
+    }
+    desk.news.send(Done, within: 3600000) else |e| {
+      log.write_line(describe(e))
+      break
+    }
+  }
+  tallies.send(t, within: 60000) else |_e| tallies.close()
+}
+
+/// Whether a job more was taken; else it stays with who offered it.
+fn offer(desk: Desk, job: Job, wait: Int in 0..=3600000) -> or ChanError {
+  desk.news.send(More, within: 3600000)?
+  desk.jobs.send(job, within: wait) else |e| {
+    desk.news.send(Done, within: 3600000)?
+    fail e
+  }
+}
+
+/// Gives folders away while there is room for them, and keeps the last.
+fn share(desk: Desk, left: inout Bytes, t: inout Tally) {
+  while pop(left) is some(at) {
+    if left.len == 0 {
+      put(left, at, t)
+      return
+    }
+    offer(desk, job: Folder(at), wait: 0) else |_e| {
+      put(left, at, t)
+      return
+    }
+  }
+}
+
+fn put(left: inout Bytes, at: Text[max 4096], t: inout Tally) {
+  if left.len > 1_000_000_000 {
+    t.failed = t.failed + 1
+    return
+  }
+  let before = left.len
+  left.append(at) else {
+    t.failed = t.failed + 1
+    return
+  }
+  left.push(0) else {
+    left.truncate(before)
+    t.failed = t.failed + 1
+  }
+}
+
+/// Takes the last folder off.
+fn pop(left: inout Bytes) -> Text[max 4096]? {
+  if left.len == 0 { return none }
+  let end = left.len - 1
+  var from: Int in 0..=2147483647 = 0
+  if bytes.last_index_byte(left[0..end], b: 0) is some(p) { from = min(p + 1, end) }
+  if end - from > 4096 { return none }
+  var held: Bytes[max 4096] = []
+  held.append(left[from..end]) else return none
+  left.truncate(from)
+  return utf8(held)
+}
+
+/// Searches the files in a folder, and adds the folders in it to `left`; as
+/// ripgrep, nothing whose name starts with a point, and no link.
+fn folder(fs: FsRead, r: Run, at: Text[max 4096], left: inout Bytes, out: Out, t: inout Tally) {
+  var d = os.open_dir(fs, path: at) else {
+    t.failed = t.failed + 1
+    return
+  }
+  var name: Bytes[max 1024] = []
+  var kind: Int in 0..=4 = 0
+  var info: os.Info
+  while true {
+    let _ = os.next_entry(d, into: name, kind) else |e| {
+      if e != End { t.failed = t.failed + 1 }
+      return
+    }
+    if name.len == 0 || name[0] == 46 || kind > 2 { continue }
+    let full = below(at, name) else {
+      t.failed = t.failed + 1
+      continue
+    }
+    if kind == 0 {
+      // The folder did not say.
+      os.lstat(fs, path: full, out: info) else {
+        t.failed = t.failed + 1
+        continue
+      }
+      kind = if info.folder { 2 } else if info.link { 3 } else { 1 }
+    }
+    if kind == 2 {
+      put(left, at: full, t)
+    } else if kind == 1 {
+      file(fs, r, at: full, out, t)
+    }
+  }
+}
+
+fn below(at: Text[max 4096], name: View[U8]) -> Text[max 4096]? {
+  if at.len + name.len >= 4096 { return none }
+  var held: Bytes[max 4096] = []
+  held.append(at) else return none
+  if at.len > 0 && at[at.len - 1] != 47 { held.push(47) else return none }
+  held.append(name) else return none
+  return utf8(held)
+}
+
+/// Searches a file, or has all search one that is large.
+fn file(fs: FsRead, r: Run, at: Text[max 4096], out: Out, t: inout Tally) {
+  t.files = t.files + 1
+  var f = os.open(fs, path: at) else {
+    t.failed = t.failed + 1
+    return
+  }
+  var info: os.Info
+  os.info(f, out: info) else {
+    t.failed = t.failed + 1
+    return
+  }
+  let size = max(info.size, 0)
+  if size > PART {
+    let text = search.is_text(f) else {
+      t.failed = t.failed + 1
+      return
+    }
+    if !text { return }
+  }
+  var from: Int in 0..=9223372036854775807 = 0
+  while from < size - PART {
+    let to: Int in 0..=9223372036854775807 = min(from + PART, size)
+    let part = search.Part { from, to }
+    offer(r.desk, job: Piece(at, part), wait: 0) else |_e| { piece(fs, r, at, part, out, t) }
+    from = to
+  }
+  if from >= size { return }
+  let last = search.Part { from, to: size }
+  search.lines(f, want: r.want, path: at, part: last, out, found: t.lines) else { t.failed = t.failed + 1 }
+}
+
+fn piece(fs: FsRead, r: Run, at: Text[max 4096], part: search.Part, out: Out, t: inout Tally) {
+  var f = os.open(fs, path: at) else {
+    t.failed = t.failed + 1
+    return
+  }
+  search.lines(f, want: r.want, path: at, part, out, found: t.lines) else { t.failed = t.failed + 1 }
+}

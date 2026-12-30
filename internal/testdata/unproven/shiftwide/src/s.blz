@@ -1,0 +1,22 @@
+/// Found by blaise fuzz: a trial run of the loop inference assumes the
+/// shift amount is below the width, and computing 1 << 2^64 - 1 made the
+/// checker panic. The final run refuses the shift.
+fn f(n: U32) -> U32 {
+  var t: U32 = n
+  var s: U32 = 0
+  for _i in 0..10 {
+    s = t >> 18446744073709551615
+    if t < 1000 { t = t + 1 }
+  }
+  return s
+}
+
+/// The argument has no value for the solver, which must not be asked about it.
+fn g(v: U64, out: inout View[U64]) {
+  let h = low(v << 8)
+  if h < out.len { out[h] = 1 }
+}
+
+fn low(v: U64) -> Int in 0..=255 {
+  return v & 255
+}

@@ -1,0 +1,15 @@
+// AES-GCM (NIST SP 800-38D): hides what it holds, and finds any change to it.
+// What std.crypto.aes says of time holds here too.
+
+use std.crypto.aes
+
+/// Forged: what came is not what was sealed, with this key, nonce and `also`.
+error GcmError { Forged, NoMemory }
+
+/// Adds `plain` encrypted, and the 16 bytes that prove it, to `out`. The same
+/// nonce must never be used twice with one key. `also` is proven but not
+/// hidden, and is not in `out`.
+fn seal(key: aes.Key, nonce: Array[U8, 12], plain: View[U8], also: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Adds what was sealed to `out`, once all of it is proven.
+fn open(key: aes.Key, nonce: Array[U8, 12], sealed: View[U8], also: View[U8], out: inout Bytes) -> or GcmError

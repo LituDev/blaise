@@ -1,0 +1,14 @@
+use std.net.http.cookiejar
+
+fn sent(n: Int in 0..=300) -> Bytes or Refused {
+  cookiejar.clear()
+  for i in 0..n {
+    var line: Bytes[max 16] = [0x63]
+    line.append(describe(i)) else fail Refused
+    line.append("=v") else fail Refused
+    cookiejar.set_cookie("http://a.org/", header: line, now: 1) else fail Refused
+  }
+  var out: Bytes = []
+  cookiejar.cookies("http://a.org/", now: 1, out) else fail Refused
+  return out
+}

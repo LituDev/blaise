@@ -1,0 +1,3 @@
+name      = "libnames"
+kind      = "bin"
+stack_max = 65536

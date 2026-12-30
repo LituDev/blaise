@@ -1,0 +1,205 @@
+use std.bytes
+use std.crypto.rand
+use std.mime
+
+/// What a line is. Broken: a boundary with something behind it, which one
+/// program may take for a boundary and another not.
+enum Line { Neither, Between, Last, Broken }
+
+fn new(boundary: View[U8]) -> Reader or MultipartError {
+  if !fits(boundary) { fail Boundary }
+  var b: Bytes[max 70] = []
+  for c in boundary { b.push(c) else fail Boundary }
+  let t = utf8(b) else fail Boundary
+  return Reader { at: 0, boundary: t, begun: false, short: false }
+}
+
+fn next(r: inout Reader, xs: View[U8], p: inout Part) -> Bool or MultipartError {
+  while !r.begun {
+    // What comes before the first boundary is for old programs.
+    if r.at >= xs.len { fail Malformed }
+    let end = line_end(xs, at: r.at)
+    if end < r.at || end > xs.len { fail Malformed }
+    let kind = boundary_line(r, line: xs[r.at..end])
+    r.at = end
+    if kind == Last { return false }
+    r.begun = kind == Between
+  }
+  if r.at == 2147483647 { return false }
+  if r.at > xs.len { fail Malformed }
+  let head = head_len(xs[r.at..])?
+  let from = r.at + head
+  if from > xs.len { fail Malformed }
+  p.head = bytes.Span { at: r.at, len: head }
+  // The body goes to the line end before the next boundary.
+  var at = from
+  while at < xs.len {
+    let kind = boundary_line(r, line: xs[at..line_end(xs, at)])
+    if kind == Broken { fail Malformed }
+    if kind != Neither {
+      let less = if at == from { 0 } else if r.short { 1 } else { 2 }
+      p.body = bytes.Span { at: from, len: max(at - less - from, 0) }
+      r.at = if kind == Last { 2147483647 } else { line_end(xs, at) }
+      return true
+    }
+    // Only one that a line end of the right kind is before counts.
+    at = next_line(r, xs, at)
+  }
+  fail Malformed
+}
+
+fn blank() -> Part {
+  return Part { head: bytes.Span { at: 0, len: 0 }, body: bytes.Span { at: 0, len: 0 } }
+}
+
+fn header(xs: View[U8], p: Part, name: View[U8]) -> bytes.Span? {
+  var at = p.head.at
+  let end = min(p.head.at + p.head.len, xs.len)
+  while at < end {
+    let stop = line_end(xs, at)
+    if stop > xs.len || stop <= at { return none }
+    let colon = bytes.index_byte(xs[at..stop], b: 0x3A) else return none
+    if bytes.equal_ascii_fold(xs[at..at + colon], b: name) {
+      let v = bytes.trim_space(xs[at + colon + 1..stop])
+      return some(bytes.Span { at: at + colon + 1 + v.at, len: v.len })
+    }
+    at = stop
+  }
+  return none
+}
+
+fn field(xs: View[U8], p: Part, name: View[U8], out: inout Bytes) -> Bool or MultipartError {
+  let v = header(xs, p, name: "Content-Disposition") else return false
+  let m = mime.parse(xs[v.at..v.at + v.len]) else fail Malformed
+  return mime.param(xs[v.at..v.at + v.len], m, name, out) else fail Malformed
+}
+
+fn boundary(sys: System) -> Text[max 70] {
+  var raw: Array[U8, 32] = filled(0)
+  rand.fill(sys, out: raw)
+  var out: Array[U8, 64] = filled(0)
+  for i in 0..32 {
+    out[i * 2] = digit(raw[i] >> 4)
+    out[i * 2 + 1] = digit(raw[i] & 15)
+  }
+  return utf8(out) else ""
+}
+
+fn write_field(out: inout Bytes, boundary: View[U8], name: View[U8], value: View[U8]) -> or MultipartError {
+  start(out, boundary, name)?
+  body_of(out, before: "\"", body: value)?
+}
+
+fn write_file(out: inout Bytes, boundary: View[U8], name: View[U8], file: View[U8], kind: View[U8], body: View[U8]) -> or MultipartError {
+  for c in kind {
+    if c < 32 || c > 126 { fail Malformed }
+  }
+  start(out, boundary, name)?
+  out.append("\"; filename=\"") else fail NoMemory
+  quoted(out, xs: file)?
+  out.append("\"\r\nContent-Type: ") else fail NoMemory
+  body_of(out, before: kind, body)?
+}
+
+fn finish(out: inout Bytes, boundary: View[U8]) -> or MultipartError {
+  if !fits(boundary) { fail Boundary }
+  out.append("--") else fail NoMemory
+  out.append(boundary) else fail NoMemory
+  out.append("--\r\n") else fail NoMemory
+}
+
+fn digit(n: Int in 0..=15) -> U8 {
+  return if n < 10 { 0x30 + n } else { 0x57 + n }
+}
+
+fn fits(boundary: View[U8]) -> Bool {
+  if boundary.len < 1 || boundary.len > 70 || boundary[boundary.len - 1] == 32 { return false }
+  for c in boundary {
+    let plain = (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || (c >= 0x30 && c <= 0x3A)
+    if !plain && bytes.index_byte("'()+_,-./=? ", b: c) == none { return false }
+  }
+  return true
+}
+
+fn start(out: inout Bytes, boundary: View[U8], name: View[U8]) -> or MultipartError {
+  if !fits(boundary) { fail Boundary }
+  out.append("--") else fail NoMemory
+  out.append(boundary) else fail NoMemory
+  out.append("\r\nContent-Disposition: form-data; name=\"") else fail NoMemory
+  quoted(out, xs: name)?
+}
+
+/// Ends the headers after `before`, and adds the body.
+fn body_of(out: inout Bytes, before: View[U8], body: View[U8]) -> or MultipartError {
+  out.append(before) else fail NoMemory
+  out.append("\r\n\r\n") else fail NoMemory
+  out.append(body) else fail NoMemory
+  out.append("\r\n") else fail NoMemory
+}
+
+/// A name that goes in quotes, as browsers write it.
+fn quoted(out: inout Bytes, xs: View[U8]) -> or MultipartError {
+  for c in xs {
+    if c == 0x22 || c == 0x5C { out.push(0x5C) else fail NoMemory }
+    if c == 10 || c == 13 {
+      out.append(if c == 10 { "%0A" } else { "%0D" }) else fail NoMemory
+    } else {
+      out.push(c) else fail NoMemory
+    }
+  }
+}
+
+/// Past the "\n" of the line that `at` is in.
+fn line_end(xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=2147483647
+  ensures result <= xs.len || result == at
+  ensures result >= at
+{
+  if at >= xs.len { return at }
+  let n = bytes.index_byte(xs[at..], b: 10) else return xs.len
+  return at + n + 1
+}
+
+/// Where the next line starts that a line end of the right kind is before.
+fn next_line(r: Reader, xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=2147483647 {
+  var p = line_end(xs, at)
+  while !r.short && p >= 2 && p < xs.len && xs[p - 2] != 13 { p = line_end(xs, at: p) }
+  return p
+}
+
+/// What a line of the body is. The first boundary tells how lines end.
+fn boundary_line(r: inout Reader, line: View[U8]) -> Line {
+  let long = r.boundary.len + 2
+  if line.len < long || !bytes.has_prefix(line, part: "--") || !bytes.has_prefix(line[2..], part: r.boundary) { return Neither }
+  var at = after_spaces(line, from: long)
+  if line.len - at >= 2 && at == long && bytes.has_prefix(line[at..], part: "--") {
+    at = after_spaces(line, from: at + 2)
+    return if at == line.len || line[at..] == "\r\n" || (line[at..] == "\n" && (r.short || !r.begun)) { Last } else { Broken }
+  }
+  if line[at..] == "\n" && !r.begun { r.short = true }
+  if line[at..] == "\r\n" || (r.short && line[at..] == "\n") { return Between }
+  if at >= line.len { return Broken }
+  return if at > long || line[at..] == "\n" || line[at] == 13 { Broken } else { Neither }
+}
+
+fn after_spaces(xs: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647
+  requires from <= xs.len
+  ensures result <= xs.len && result >= from
+{
+  var at = from
+  while at < xs.len && (xs[at] == 32 || xs[at] == 9) { at = at + 1 }
+  return at
+}
+
+/// How long the header lines are, with the empty one after them.
+fn head_len(xs: View[U8]) -> Int in 0..=2147483647 or MultipartError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let end = line_end(xs, at)
+    if end <= at || end > xs.len { fail Malformed }
+    if xs[at..end] == "\r\n" || xs[at..end] == "\n" { return end }
+    let goes_on = at > 0 && (xs[at] == 32 || xs[at] == 9)
+    if !goes_on && (bytes.index_byte(xs[at..end], b: 0x3A) else 0) == 0 { fail Malformed }
+    at = end
+  }
+  fail Malformed
+}

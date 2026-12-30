@@ -1,0 +1,70 @@
+// Whole numbers of any size, from 0 up: Go's big.Int without its sign. A number
+// is a List[U64], the lowest digit first and no 0 on top, so 0 is []. A result
+// is put in `out`, whatever that held. How long these take depends on the
+// numbers: not for secrets.
+
+/// Negative: b is more than a. ByZero: to divide by, or to count modulo.
+/// NoInverse: there is none.
+error BigError { Malformed, Negative, ByZero, NoInverse, NoMemory }
+
+fn from_u64(x: U64, out: inout List[U64]) -> or NoMemory
+
+/// Reads digits of base 2 to 36, in either case, and nothing else.
+fn parse(xs: View[U8], base: Int in 2..=36, out: inout List[U64]) -> or BigError
+
+/// Adds the number to `out` in digits of that base.
+fn format(a: View[U64], base: Int in 2..=36, out: inout Bytes) -> or NoMemory
+
+/// Reads bytes, the highest first, as keys and signatures have them.
+fn from_bytes(xs: View[U8], out: inout List[U64]) -> or NoMemory
+
+/// Adds at least `size` bytes, the highest first, to `out`.
+fn to_bytes(a: View[U64], size: Int in 0..=65536, out: inout Bytes) -> or NoMemory
+
+/// -1 when a is less than b, 0 when they are the same, else 1.
+fn compare(a: View[U64], b: View[U64]) -> Int in -1..=1
+
+/// How many bits it takes to write it; 0 for 0.
+fn bit_len(a: View[U64]) -> Int in 0..=137438953472
+
+/// Bit i, from the lowest.
+fn bit(a: View[U64], i: U64) -> Bool
+
+fn add(a: View[U64], b: View[U64], out: inout List[U64]) -> or NoMemory
+
+fn sub(a: View[U64], b: View[U64], out: inout List[U64]) -> or BigError
+
+fn mul(a: View[U64], b: View[U64], out: inout List[U64]) -> or NoMemory
+
+/// a / b in `quotient`, and what is left over in `rest`.
+fn div_rem(a: View[U64], b: View[U64], quotient: inout List[U64], rest: inout List[U64]) -> or BigError
+
+fn shift_left(a: View[U64], by: Int in 0..=1000000, out: inout List[U64]) -> or NoMemory
+
+fn shift_right(a: View[U64], by: Int in 0..=1000000, out: inout List[U64]) -> or NoMemory
+
+/// base to the `power`, modulo `modulus`.
+fn pow_mod(base: View[U64], power: View[U64], modulus: View[U64], out: inout List[U64]) -> or BigError
+
+/// The greatest number that divides both.
+fn gcd(a: View[U64], b: View[U64], out: inout List[U64]) -> or BigError
+
+/// What times a is 1 modulo `modulus`.
+fn mod_inverse(a: View[U64], modulus: View[U64], out: inout List[U64]) -> or BigError
+
+/// The whole part of the square root.
+fn sqrt(a: View[U64], out: inout List[U64]) -> or BigError
+
+/// Whether it is a prime number: certain up to 2^64 and, above, wrong for one
+/// in 4^40 of the numbers that an enemy did not choose.
+fn probably_prime(a: View[U64]) -> Bool or BigError
+
+example "2 to the 100" {
+  var two: List[U64] = []
+  from_u64(1, out: two) else fail
+  var n: List[U64] = []
+  shift_left(two, by: 100, out: n) else fail
+  var text: Bytes = []
+  format(n, base: 10, out: text) else fail
+  expect text.len == 31 && text[0] == 0x31 && text[30] == 0x36
+}

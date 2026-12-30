@@ -1,0 +1,263 @@
+use std.bytes
+use std.unicode
+use std.unicode.utf8
+
+/// A run of digits: whether there were any, a _, and one too large.
+type Digits {
+  any:   Bool
+  under: Bool
+  wrong: Bool
+}
+
+fn new(comments: Bool) -> Scanner {
+  return Scanner { at: 0, line: 1, column: 1, comments }
+}
+
+fn next(s: inout Scanner, xs: View[U8]) -> Token {
+  while true {
+    while s.at < xs.len && (xs[s.at] == 32 || xs[s.at] == 9 || xs[s.at] == 10 || xs[s.at] == 13) {
+      let _ = step(s, xs)
+    }
+    let from = s.at
+    let line = s.line
+    let column = s.column
+    var fine = true
+    let kind = token(s, xs, fine)
+    if kind == Comment && fine && !s.comments { continue }
+    if s.at < from || s.at > xs.len {
+      return Token { kind: End, text: bytes.Span { at: 0, len: 0 }, line, column, fine: true }
+    }
+    return Token { kind, text: bytes.Span { at: from, len: s.at - from }, line, column, fine }
+  }
+}
+
+/// The character that is next, 1114111 at the end.
+fn look(s: Scanner, xs: View[U8]) -> Int in 0..=1114111 {
+  return if s.at < xs.len { utf8.look(xs, at: s.at).c } else { 1114111 }
+}
+
+/// Goes past a character; false for one that no text has.
+fn step(s: inout Scanner, xs: View[U8]) -> Bool {
+  if s.at >= xs.len { return false }
+  let r = utf8.look(xs, at: s.at)
+  s.at = s.at + r.size
+  s.column = min(s.column + 1, 2147483647)
+  if r.c == 10 {
+    s.line = min(s.line + 1, 2147483647)
+    s.column = 1
+  }
+  return r.c != 0 && (r.c != 0xFFFD || r.size > 1)
+}
+
+fn digit(c: Int in 0..=1114111) -> Bool {
+  return c >= 0x30 && c <= 0x39
+}
+
+/// What a digit is worth, 16 for what is none.
+fn value(c: Int in 0..=1114111) -> Int in 0..=16 {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  if c >= 0x61 && c <= 0x66 { return c - 0x57 }
+  if c >= 0x41 && c <= 0x46 { return c - 0x37 }
+  return 16
+}
+
+fn token(s: inout Scanner, xs: View[U8], fine: inout Bool) -> Kind {
+  if s.at >= xs.len { return End }
+  let c = look(s, xs)
+  if c == 0x5F || unicode.is_letter(c) {
+    while s.at < xs.len && (look(s, xs) == 0x5F || unicode.is_letter(look(s, xs)) || unicode.is_digit(look(s, xs))) {
+      if !step(s, xs) { fine = false }
+    }
+    return Ident
+  }
+  if digit(c) { return number(s, xs, fine) }
+  if c == 0x22 || c == 0x27 {
+    let n = quoted(s, xs, end: c, fine)
+    if c == 0x27 && n != 1 { fine = false }
+    return if c == 0x22 { String } else { Char }
+  }
+  if c == 0x60 {
+    raw(s, xs, fine)
+    return RawString
+  }
+  if c == 0x2E && s.at + 1 < xs.len && digit(xs[s.at + 1]) { return number(s, xs, fine) }
+  if !step(s, xs) { fine = false }
+  if c == 0x2F && (look(s, xs) == 0x2F || look(s, xs) == 0x2A) && s.at < xs.len {
+    comment(s, xs, fine)
+    return Comment
+  }
+  return Mark
+}
+
+/// Up to a second backquote.
+fn raw(s: inout Scanner, xs: View[U8], fine: inout Bool) {
+  let _ = step(s, xs)
+  while s.at < xs.len {
+    let c = look(s, xs)
+    if !step(s, xs) { fine = false }
+    if c == 0x60 { return }
+  }
+  fine = false
+}
+
+/// From the second character of its beginning on.
+fn comment(s: inout Scanner, xs: View[U8], fine: inout Bool) {
+  let long = look(s, xs) == 0x2A
+  let _ = step(s, xs)
+  while s.at < xs.len {
+    let c = look(s, xs)
+    if !long && c == 10 { return }
+    if !step(s, xs) { fine = false }
+    if long && c == 0x2A && s.at < xs.len && look(s, xs) == 0x2F {
+      let _ = step(s, xs)
+      return
+    }
+  }
+  if long { fine = false }
+}
+
+/// Text in quotes; gives how many characters it stands for.
+fn quoted(s: inout Scanner, xs: View[U8], end: Int in 0..=1114111, fine: inout Bool) -> Int in 0..=2147483647 {
+  let _ = step(s, xs)
+  var n: Int in 0..=2147483647 = 0
+  while s.at < xs.len {
+    let c = look(s, xs)
+    if c == 10 { break }
+    if !step(s, xs) { fine = false }
+    if c == end { return n }
+    if c == 0x5C { escape(s, xs, end, fine) }
+    n = min(n + 1, 2147483647)
+  }
+  fine = false
+  return n
+}
+
+/// What comes after a \.
+fn escape(s: inout Scanner, xs: View[U8], end: Int in 0..=1114111, fine: inout Bool) {
+  let c = look(s, xs)
+  if s.at >= xs.len {
+    fine = false
+    return
+  }
+  if c >= 0x30 && c <= 0x37 {
+    digits_of(s, xs, base: 8, count: 3, fine)
+    return
+  }
+  let count: Int in 0..=8 = match c {
+    0x78 -> 2
+    0x75 -> 4
+    0x55 -> 8
+    _    -> 0
+  }
+  if count > 0 {
+    let _ = step(s, xs)
+    digits_of(s, xs, base: 16, count, fine)
+  } else if c == end || (c < 128 && bytes.index_byte("abfnrtv\\", b: c) != none) {
+    let _ = step(s, xs)
+  } else {
+    fine = false
+  }
+}
+
+fn digits_of(s: inout Scanner, xs: View[U8], base: Int in 8..=16, count: Int in 0..=8, fine: inout Bool) {
+  for _i in 0..count {
+    if s.at >= xs.len || value(look(s, xs)) >= base {
+      fine = false
+      return
+    }
+    let _ = step(s, xs)
+  }
+}
+
+fn digits(s: inout Scanner, xs: View[U8], base: Int in 2..=16) -> Digits {
+  var d = Digits { any: false, under: false, wrong: false }
+  while s.at < xs.len {
+    let c = look(s, xs)
+    if c == 0x5F {
+      d.under = true
+    } else if value(c) < 10 || (base == 16 && value(c) < 16) {
+      d.any = true
+      if value(c) >= base { d.wrong = true }
+    } else {
+      break
+    }
+    let _ = step(s, xs)
+  }
+  return d
+}
+
+fn number(s: inout Scanner, xs: View[U8], fine: inout Bool) -> Kind {
+  let from = s.at
+  var base: Int in 2..=16 = 10
+  var octal = false
+  if look(s, xs) == 0x30 {
+    let _ = step(s, xs)
+    let c = look(s, xs)
+    base = match c {
+      0x78 -> 16
+      0x58 -> 16
+      0x6F -> 8
+      0x4F -> 8
+      0x62 -> 2
+      0x42 -> 2
+      _    -> 10
+    }
+    octal = base == 10
+    if s.at < xs.len && base != 10 { let _ = step(s, xs) }
+  }
+  let whole = digits(s, xs, base: if octal { 8 } else { base })
+  var any = whole.any || octal
+  var under = whole.under
+  var float = false
+  if s.at < xs.len && look(s, xs) == 0x2E {
+    float = true
+    if base == 8 || base == 2 { fine = false }
+    let _ = step(s, xs)
+    let part = digits(s, xs, base)
+    any = any || part.any
+    under = under || part.under
+  }
+  if !any { fine = false }
+  let c = look(s, xs) | 32
+  if s.at < xs.len && (c == 0x65 || c == 0x70) && look(s, xs) < 128 {
+    if (c == 0x65 && base != 10) || (c == 0x70 && base != 16) { fine = false }
+    float = true
+    under = exponent(s, xs, fine) || under
+  } else if base == 16 && float {
+    fine = false
+  }
+  if !float && whole.wrong { fine = false }
+  if under && s.at <= xs.len && from <= s.at && !unders_fit(xs[from..s.at]) { fine = false }
+  return if float { Float } else { Int }
+}
+
+/// Reads an exponent, and says whether it has a _.
+fn exponent(s: inout Scanner, xs: View[U8], fine: inout Bool) -> Bool {
+  let _ = step(s, xs)
+  if s.at < xs.len && (look(s, xs) == 0x2B || look(s, xs) == 0x2D) { let _ = step(s, xs) }
+  let d = digits(s, xs, base: 10)
+  if !d.any { fine = false }
+  return d.under
+}
+
+/// Whether each _ is between two digits, or after 0x.
+fn unders_fit(xs: View[U8]) -> Bool {
+  var last: U8 = 0x2E
+  let x = if xs.len > 1 { xs[1] | 32 } else { 0 }
+  let hex = xs.len > 1 && xs[0] == 0x30 && x == 0x78
+  let prefix = hex || (xs.len > 1 && xs[0] == 0x30 && (x == 0x6F || x == 0x62))
+  for i in 0..xs.len {
+    let c = xs[i]
+    let is_digit = digit(c) || (hex && value(c) < 16) || (prefix && i == 1)
+    if c == 0x5F {
+      if last != 0x30 { return false }
+      last = c
+    } else if is_digit {
+      last = 0x30
+    } else {
+      if last == 0x5F { return false }
+      last = 0x2E
+    }
+  }
+  return last != 0x5F
+}

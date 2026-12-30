@@ -1,0 +1,22 @@
+error ReadError {
+  Eof
+  Broken
+}
+
+/// A fallback or a leave that hides a failure is rejected, as is an
+/// error that is bound and never named; one that looks at the error or
+/// fails is not, and neither is one that cannot fail.
+fn hides(xs: List[U8, max 4]) -> U8 or ReadError
+
+/// An else that tests the error only to give a value or leave on every
+/// variant hides it as much as one that never names it; one that passes
+/// some variant on has made a decision.
+fn replaces(xs: List[U8, max 4]) -> U8 or ReadError
+
+/// A call leaves a trace only when it changes something outside the
+/// function's locals, and a function given the error uses it only when it
+/// does something with it: a match giving different values translates it.
+fn traces(xs: List[U8, max 4], seen: inout U8) -> U8
+
+/// A range loop must be proven to run at most loop_max times.
+fn spins(n: I32, small: U8) -> Count

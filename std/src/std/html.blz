@@ -1,0 +1,68 @@
+use std.bytes
+use std.unicode.utf8
+
+fn escape(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  for x in xs {
+    match x {
+      0x3C -> out.append("&lt;")?
+      0x3E -> out.append("&gt;")?
+      0x26 -> out.append("&amp;")?
+      0x22 -> out.append("&#34;")?
+      0x27 -> out.append("&#39;")?
+      _    -> out.push(x)?
+    }
+  }
+}
+
+fn unescape(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let from = at
+    let c = if xs[at] == 0x26 { entity(xs, at) } else { none }
+    if c is some(x) {
+      utf8.append_rune(x, out) else fail NoMemory
+    } else {
+      out.push(xs[from])?
+      at = from + 1
+    }
+  }
+}
+
+/// The character that the & at `at` starts, which moves past its ;.
+fn entity(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1114111?
+  requires at < xs.len
+  ensures at <= xs.len
+{
+  let from = at + 1
+  let size = bytes.index_byte(xs[from..min(from + 32, xs.len)], b: 0x3B) else return none
+  at = from + size + 1
+  if size < 2 || xs[from] != 0x23 { return named(xs[from..from + size]) }
+  let hex = (xs[from + 1] | 32) == 0x78
+  let start = if hex { from + 2 } else { from + 1 }
+  if start == from + size { return none }
+  var n: Int in 0..=1114112 = 0
+  for c in xs[start..from + size] {
+    let d = digit(c)
+    if d > (if hex { 15 } else { 9 }) { return none }
+    n = min(n * (if hex { 16 } else { 10 }) + d, 1114112)
+  }
+  if n == 0 || n > 1114111 || (n >= 0xD800 && n < 0xE000) { return some(0xFFFD) }
+  return some(n)
+}
+
+/// The value of a hexadecimal digit, or 16.
+fn digit(c: U8) -> Int in 0..=16 {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  let low = c | 32
+  return if low >= 0x61 && low <= 0x66 { low - 0x57 } else { 16 }
+}
+
+fn named(name: View[U8]) -> Int in 0..=1114111? {
+  if name == "lt" { return some(0x3C) }
+  if name == "gt" { return some(0x3E) }
+  if name == "amp" { return some(0x26) }
+  if name == "quot" { return some(0x22) }
+  if name == "apos" { return some(0x27) }
+  if name == "nbsp" { return some(0xA0) }
+  return none
+}

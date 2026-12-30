@@ -1,0 +1,24 @@
+// SHA-256 (FIPS 180-4).
+
+/// A hash that has not had all its bytes yet.
+type Digest {
+  h:     Array[U32, 8]
+  block: Array[U8, 64]
+  used:  Int in 0..=63
+  total: Wrap[U64]
+}
+
+fn new() -> Digest
+
+fn write(s: inout Digest, xs: View[U8])
+
+/// The hash of what was added; `s` starts again.
+fn sum(s: inout Digest) -> Array[U8, 32]
+
+/// The hash of `xs`.
+fn sum256(xs: View[U8]) -> Array[U8, 32]
+
+example "abc" {
+  let h = sum256("abc")
+  expect h[0] == 0xBA && h[1] == 0x78 && h[31] == 0xAD
+}

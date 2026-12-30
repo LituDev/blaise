@@ -1,0 +1,10 @@
+test "atoi reads what C's does" {
+  expect atoi("123") == 123
+  expect atoi("-7") == -7
+  expect atoi("") == 0
+  expect atoi("12x") == 12
+  expect atoi("2147483647") == 2147483647
+  expect atoi_bytes([45, 53]) == -5
+  expect to_short(65535) == -1
+  expect to_short(32768) == -32768
+}

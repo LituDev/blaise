@@ -1,0 +1,11 @@
+fn pick(b: Bool, a: U8) -> U8 {
+  if b { return a }
+  return 0
+}
+
+fn use_it(n: U8) -> Int in 0..=9 {
+  let k = pick(nowhere, a: n)
+  if n > 9 { return 0 }
+  if k > 200 { return 1 }
+  return n
+}

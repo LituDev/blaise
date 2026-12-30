@@ -1,0 +1,29 @@
+test "what the solver says of them is so" {
+  var ys: Array[U8, 101] = filled(0)
+  for i in 0..101 { ys[i] = i }
+  let xs: Array[U8, 4] = [7, 8, 9, 10]
+  expect counted(xs) == 10
+  expect tested(ys) == 0
+  expect after(ys) == 100
+  expect guarded(1, xs) == 8
+  expect guarded(200, xs) == 0
+  expect either(true, xs: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) == 6
+  expect written(0x0102) == 2
+  expect arms(1, xs) == 8
+  expect arms(200, xs) == 10
+  expect value(1, xs) == 8
+  expect value(5, xs) == 2
+  expect called(3, m: 5) == 2
+  expect drained() == 2
+}
+
+test "a list moved in a loop has one owner" {
+  let v1 = broken(true) else fail
+  expect v1 == 0
+  let v2 = broken(false) else fail
+  expect v2 == 0
+  let v3 = again() else fail
+  expect v3 == 1
+  let got = given(true) else fail
+  expect got.len == 1
+}

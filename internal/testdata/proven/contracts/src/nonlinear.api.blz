@@ -1,0 +1,17 @@
+fn area(w: Int in 0..=1000, h: Int in 0..=1000) -> Int in 0..=1000000
+  ensures result == w * h
+
+fn at_least_width(w: Int in 0..=1000, h: Int in 1..=1000) -> Int in 0..=1000000
+  ensures result >= w
+
+fn slot(i: U32, n: Int in 1..=64) -> Int in 0..=63
+  ensures result < n
+
+fn low_byte(x: U32) -> U8
+  ensures result <= x
+
+fn pages(bytes: Int in 0..=65536) -> Int in 0..=16
+  ensures 4096 * result >= bytes
+
+fn row_offset(row: Int in 0..=99, stride: Int in 1..=64, buf: Bytes[max 6400]) -> U8
+  requires stride * 100 <= buf.len

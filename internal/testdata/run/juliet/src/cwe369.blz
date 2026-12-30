@@ -1,0 +1,145 @@
+use input
+
+// Juliet: CWE369_Divide_by_Zero__int_fgets_divide_01.c
+fn cwe369_int_fgets_divide_01_good(line: Text[max 14]) -> I32? {
+  let data = input.atoi(line)
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 / data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_fgets_modulo_01.c
+fn cwe369_int_fgets_modulo_01_good(line: Text[max 14]) -> I32? {
+  let data = input.atoi(line)
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 % data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_fscanf_divide_01.c
+fn cwe369_int_fscanf_divide_01_good(data: I32) -> I32? {
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 / data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_fscanf_modulo_01.c
+fn cwe369_int_fscanf_modulo_01_good(data: I32) -> I32? {
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 % data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_rand_divide_01.c
+fn cwe369_int_rand_divide_01_good(seed: U32) -> I32? {
+  let data = input.rand_i32(seed)
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 / data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_rand_modulo_01.c
+fn cwe369_int_rand_modulo_01_good(seed: U32) -> I32? {
+  let data = input.rand_i32(seed)
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 % data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_connect_socket_divide_01.c
+fn cwe369_int_connect_socket_divide_01_good(packet: Bytes[max 14]) -> I32? {
+  let data = input.atoi_bytes(packet)
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 / data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_connect_socket_modulo_01.c
+fn cwe369_int_connect_socket_modulo_01_good(packet: Bytes[max 14]) -> I32? {
+  let data = input.atoi_bytes(packet)
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 % data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_zero_divide_01.c
+fn cwe369_int_zero_divide_01_good() -> I32? {
+  let data: I32 = 0
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 / data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__int_zero_modulo_01.c
+fn cwe369_int_zero_modulo_01_good() -> I32? {
+  let data: I32 = 0
+  // FIX: the divisor is tested first
+  if data != 0 {
+    return some(100 % data)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__float_fscanf_01.c
+fn cwe369_float_fscanf_01_bad(data: F32) -> I32? {
+  // FLAW: data may be zero. The quotient is then an infinity, not a trap,
+  // and it has to be tested before it becomes an int.
+  let q = 100.0 / data
+  if !(q >= -2147483648.0 && q < 2147483648.0) { return none }
+  let answer: I32 = to_int(q) else return none
+  return some(answer)
+}
+
+// Juliet: CWE369_Divide_by_Zero__float_fscanf_01.c
+fn cwe369_float_fscanf_01_good(data: F32) -> I32? {
+  // FIX: the divisor is tested first
+  if abs(data) > 0.000001 {
+    let q = 100.0 / data
+    if !(q >= -2147483648.0 && q < 2147483648.0) { return none }
+    let answer: I32 = to_int(q) else return none
+    return some(answer)
+  }
+  return none
+}
+
+// Juliet: CWE369_Divide_by_Zero__float_zero_01.c
+fn cwe369_float_zero_01_bad() -> I32? {
+  let data: F32 = 0.0
+  // FLAW: data may be zero. The quotient is then an infinity, not a trap,
+  // and it has to be tested before it becomes an int.
+  let q = 100.0 / data
+  if !(q >= -2147483648.0 && q < 2147483648.0) { return none }
+  let answer: I32 = to_int(q) else return none
+  return some(answer)
+}
+
+// Juliet: CWE369_Divide_by_Zero__float_zero_01.c
+fn cwe369_float_zero_01_good() -> I32? {
+  let data: F32 = 0.0
+  // FIX: the divisor is tested first
+  if abs(data) > 0.000001 {
+    let q = 100.0 / data
+    if !(q >= -2147483648.0 && q < 2147483648.0) { return none }
+    let answer: I32 = to_int(q) else return none
+    return some(answer)
+  }
+  return none
+}

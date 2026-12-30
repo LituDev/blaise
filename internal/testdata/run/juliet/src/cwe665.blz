@@ -1,0 +1,17 @@
+// Juliet: CWE665_Improper_Initialization__char_cat_01.c
+fn cwe665_char_cat_01_good() -> Int in 0..=100 {
+  // FIX: the text starts empty
+  var data: Text[max 100] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE665_Improper_Initialization__char_ncat_01.c
+fn cwe665_char_ncat_01_good() -> Int in 0..=100 {
+  // FIX: the text starts empty
+  var data: Text[max 100] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source) else return 0
+  return data.len
+}

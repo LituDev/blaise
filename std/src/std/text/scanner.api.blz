@@ -1,0 +1,42 @@
+// The words, numbers and texts of a program or a file of settings, as Go and
+// languages like it write them. Spaces between them are passed over.
+
+use std.bytes
+
+/// Mark: any other character, such as + or a bracket.
+enum Kind { End, Ident, Int, Float, Char, String, RawString, Comment, Mark }
+
+type Token {
+  kind: Kind
+  /// Where it is, with its quotes.
+  text: bytes.Span
+  /// Counted from 1, in characters.
+  line:   Int in 0..=2147483647
+  column: Int in 0..=2147483647
+  /// False for one that is written wrongly, such as a text without its end.
+  fine: Bool
+}
+
+type Scanner {
+  at:       Int in 0..=2147483647
+  line:     Int in 0..=2147483647
+  column:   Int in 0..=2147483647
+  comments: Bool
+}
+
+/// `comments` gives // and /* */ as tokens, which are otherwise passed over.
+fn new(comments: Bool) -> Scanner
+
+/// The next token, an End after the last.
+fn next(s: inout Scanner, xs: View[U8]) -> Token
+  ensures result.text.at + result.text.len <= xs.len
+
+example "a setting" {
+  var s = new(false)
+  let a = next(s, xs: "port = 0x1F // hex")
+  let b = next(s, xs: "port = 0x1F // hex")
+  let c = next(s, xs: "port = 0x1F // hex")
+  let d = next(s, xs: "port = 0x1F // hex")
+  expect a.kind == Ident && b.kind == Mark && c.kind == Int && d.kind == End
+  expect c.text == (bytes.Span { at: 7, len: 4 }) && c.column == 8
+}

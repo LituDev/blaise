@@ -1,0 +1,27 @@
+fn new[T, max N]() -> Ring[T, max N] {
+  return Ring { items: [], first: 0 }
+}
+
+fn push[T, max N](r: inout Ring[T, max N], x: T) -> T? {
+  if r.items.len < N {
+    r.items.push(copy(x)) else return none
+    return none
+  }
+  if r.first >= r.items.len { return none }
+  let was = copy(r.items[r.first])
+  r.items[r.first] = copy(x)
+  r.first = if r.first + 1 < r.items.len { r.first + 1 } else { 0 }
+  return some(was)
+}
+
+fn len[T, max N](r: Ring[T, max N]) -> U32 {
+  return r.items.len
+}
+
+fn get[T, max N](r: Ring[T, max N], back: Int in 0..=2147483647) -> T? {
+  if back >= r.items.len { return none }
+  let at = r.first + back
+  let i = if at < r.items.len { at } else { at - r.items.len }
+  if i < 0 || i >= r.items.len { return none }
+  return some(copy(r.items[i]))
+}

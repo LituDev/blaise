@@ -1,0 +1,113 @@
+use std.math.bits
+
+fn start() {
+  if tables.ready { return }
+  tables.ready = true
+  for s in 0..64 {
+    let x = s % 8
+    let y = s / 8
+    for t in 0..64 {
+      if t == s { continue }
+      let dx = t % 8 - x
+      let dy = t / 8 - y
+      let far = max(abs(dx), abs(dy))
+      if dx == 0 { tables.files[s] = tables.files[s] | bit(t) }
+      if dx == dy { tables.rising[s] = tables.rising[s] | bit(t) }
+      if dx == 0 - dy { tables.falling[s] = tables.falling[s] | bit(t) }
+      if far == 1 { tables.kings[s] = tables.kings[s] | bit(t) }
+      if abs(dx * dy) == 2 { tables.knights[s] = tables.knights[s] | bit(t) }
+      if abs(dx) == 1 && dy == 1 { tables.pawns[s] = tables.pawns[s] | bit(t) }
+      if abs(dx) == 1 && dy == -1 { tables.pawns[64 + s] = tables.pawns[64 + s] | bit(t) }
+    }
+  }
+  fill_ranks()
+  fill_lines()
+}
+
+fn bit(square: Int in 0..=63) -> U64 {
+  let one: Wrap[U64] = 1
+  return bits(one << square)
+}
+
+fn rook(square: Int in 0..=63, full: U64) -> U64 {
+  let first = square & 56
+  let row = (full >> (first + 1)) & 63
+  let along: Wrap[U64] = tables.ranks[row * 8 + square % 8]
+  return bits(along << first) | both_ways(square, full, line: tables.files[square])
+}
+
+fn bishop(square: Int in 0..=63, full: U64) -> U64 {
+  return both_ways(square, full, line: tables.rising[square]) | both_ways(square, full, line: tables.falling[square])
+}
+
+fn knight(square: Int in 0..=63) -> U64 {
+  return tables.knights[square]
+}
+
+fn king(square: Int in 0..=63) -> U64 {
+  return tables.kings[square]
+}
+
+fn pawn(side: Int in 0..=1, square: Int in 0..=63) -> U64 {
+  return tables.pawns[side * 64 + square]
+}
+
+fn between(a: Int in 0..=63, b: Int in 0..=63) -> U64 {
+  return tables.between[a * 64 + b]
+}
+
+fn line(a: Int in 0..=63, b: Int in 0..=63) -> U64 {
+  return tables.lines[a * 64 + b]
+}
+
+/// Taking a piece away from those above it borrows from the first of them: all
+/// squares up to it change. With the bytes the other way round, those below do.
+fn both_ways(square: Int in 0..=63, full: U64, line: U64) -> U64 {
+  let up: Wrap[U64] = full & line
+  let down: Wrap[U64] = bits.reverse_bytes(full & line)
+  let above = up - bit(square)
+  let below = down - bits.reverse_bytes(bit(square))
+  return (bits(above) ^ bits.reverse_bytes(bits(below))) & line
+}
+
+/// For each square of a row, and each way its six inner squares can be full.
+fn fill_ranks()
+  writes tables
+{
+  for row in 0..64 {
+    for x in 0..8 { tables.ranks[row * 8 + x] = along_row(row * 2, x) }
+  }
+}
+
+/// Where a rook at x can go in a row: until the first full square, with it.
+fn along_row(row: Int in 0..=126, x: Int in 0..=7) -> U8 {
+  var out: U8 = 0
+  for to in 0..x {
+    let t: Int in 0..=7 = x - 1 - to
+    out = out | (bit(t) & 255)
+    if ((row >> t) & 1) == 1 { break }
+  }
+  for t in x + 1..8 {
+    out = out | (bit(t) & 255)
+    if ((row >> t) & 1) == 1 { break }
+  }
+  return out
+}
+
+fn fill_lines()
+  writes tables
+{
+  for a in 0..64 {
+    for b in 0..64 {
+      let at = a * 64 + b
+      let ends = bit(a) | bit(b)
+      if (rook(a, full: 0) & bit(b)) != 0 {
+        tables.between[at] = rook(a, full: ends) & rook(b, full: ends)
+        tables.lines[at] = (rook(a, full: 0) & rook(b, full: 0)) | ends
+      } else if (bishop(a, full: 0) & bit(b)) != 0 {
+        tables.between[at] = bishop(a, full: ends) & bishop(b, full: ends)
+        tables.lines[at] = (bishop(a, full: 0) & bishop(b, full: 0)) | ends
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+name = "netgroup"
+kind = "bin"
+stack_max = 262144
+net_max = 8

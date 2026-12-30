@@ -1,0 +1,4 @@
+name       = "fulljar"
+kind       = "lib"
+stack_max  = 1048576
+heap_max   = 4194304

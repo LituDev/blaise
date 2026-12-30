@@ -1,0 +1,22 @@
+// What a statement does after else, or in an arm of a match, is a statement: it may
+// neither fail unseen nor drop a value. lost was accepted, and what tell fails with
+// was gone.
+
+type Seen {
+  n: U8
+}
+
+error Bad { Odd, Even }
+
+state seen: Seen = Seen { n: 0 }
+
+fn lost(n: U8) -> U8
+  writes seen
+
+fn value(n: U8) -> U8
+
+fn arms(n: U8) -> U8
+
+/// Each of these is fine.
+fn told(n: U8) -> U8 or Bad
+  writes seen

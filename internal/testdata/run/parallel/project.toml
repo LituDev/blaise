@@ -1,0 +1,5 @@
+name      = "parallel"
+kind      = "lib"
+stack_max = 131072
+heap_max  = 1048576
+chan_max  = 4

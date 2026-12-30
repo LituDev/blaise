@@ -1,0 +1,7 @@
+fn compare[T: Ordered](a: T, b: T) -> Int in -1..=1 {
+  return if a < b { -1 } else if b < a { 1 } else { 0 }
+}
+
+fn less[T: Ordered](a: T, b: T) -> Bool {
+  return a < b
+}

@@ -1,0 +1,9 @@
+// Answers to questions (RFC 1035, 4592 for names with a star, 6891 for answers of
+// more than 512 bytes).
+
+use dns.zone
+
+/// Puts the answer to `query` in `out`; false when it gets none, because it is no
+/// question at all.
+fn answer(query: View[U8], out: inout Bytes[max 4096]) -> Bool
+  reads zone.records, zone.index

@@ -1,0 +1,4 @@
+name       = "deadline"
+kind       = "lib"
+stack_max  = 1048576
+task_max   = 1

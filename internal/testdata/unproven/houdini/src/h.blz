@@ -1,0 +1,11 @@
+/// Found by blaise fuzz. The literals of the loop give eight gaps, and the
+/// inference drops one a round: candidates left when the rounds ran out
+/// were kept as invariants, contradicted the exit of the loop, and proved
+/// h[1001].
+fn f(h: Array[U32, 5]) -> U32 {
+  var w: Array[Wrap[U32], 80] = filled(0)
+  for i in 16..80 {
+    w[i] = w[i - 3] ^ w[i - 8] ^ w[i - 14]
+  }
+  return h[1001]
+}

@@ -1,0 +1,12 @@
+src/m.blz:2:19: V008 id is not proven live for items.at (expected id from insert, find, a table loop or a successful get/edit, with no remove or writing call since)
+src/m.blz:6:10: C020 items.insert writes items, which no_clause does not declare (expected writes items)
+src/m.blz:11:3: C021 items.drop uses table items while the view v is live (until line 12) (expected end the use of v first)
+src/m.blz:17:3: C008 v is a read-only view; get it with edit or edit_at to modify the row
+src/m.blz:23:12: C022 b was moved; use copy(...) where it was moved to keep using it (expected copy(b))
+src/m.blz:29:14: C021 rows cannot be inserted into or removed from items inside a for over it
+src/m.blz:29:14: C021 items.insert uses table items while the view row is live (until line 30) (expected end the use of row first)
+src/m.blz:35:10: C023 forever calls itself; declare recurses max N else Variant
+src/m.blz:39:3: C020 assigning counters writes counters, which bump does not declare (expected writes counters)
+src/m.blz:43:29: C005 a row view cannot be replaced by another value; the else branch must leave (fail, return, break or continue) (expected else fail ...)
+src/m.blz:43:38: V008 b is not proven live for items.at (expected b from insert, find, a table loop or a successful get/edit, with no remove or writing call since)
+src/m.blz:51:3: V009 items.remove(id) fails every time it runs here, so its else branch always leaves

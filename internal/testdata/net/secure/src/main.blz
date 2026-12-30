@@ -1,0 +1,119 @@
+// Both ends of TLS against Go's. `secure serve CHAIN KEY` echoes requests over
+// https; `secure get LINK` writes the status and the body of a page, or the
+// error; `secure post LINK FILE` sends a file; `secure keys` makes some.
+use keys
+use std.crypto.tls
+use std.net.http.client
+use std.net.http.server
+use std.os
+
+error Stop { File(os.OsError), Socket(NetError), Secure(tls.TlsError), Keys(keys.KeysError), Tasks(TaskError), Memory, Usage }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or Stop {
+  var what: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at: 0, into: what) else fail Usage
+  if what == "serve" {
+    serve(sys)?
+  } else if what == "keys" {
+    keys.make(sys) else |e| fail Keys(e)
+  } else if what == "get" {
+    page(sys, method: "GET", body: "")?
+  } else if what == "head" {
+    page(sys, method: "HEAD", body: "")?
+  } else {
+    var body: Bytes = []
+    slurp(sys, at: 2, out: body)?
+    page(sys, method: "POST", body)?
+  }
+}
+
+/// Reads the file that argument `at` names.
+fn slurp(sys: System, at: Int in 0..=9, out: inout Bytes) -> or Stop {
+  var name: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at, into: name) else fail Usage
+  let path = utf8(name) else fail Usage
+  var f = os.open(sys.fs, path) else |e| fail File(e)
+  var piece: Bytes[max 65536] = []
+  while true {
+    let _ = os.read(f, into: piece) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    out.append(piece) else fail Memory
+  }
+}
+
+fn page(sys: System, method: View[U8], body: View[U8]) -> or Stop {
+  var link: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at: 1, into: link) else fail Usage
+  let limits = client.Limits { ms: 3000, most: 4000000 }
+  var message: Bytes = []
+  if method == "GET" {
+    let reply = client.get(sys.net, clock: sys.clock, link, limits, message) else |e| {
+      sys.stdout.write_line(describe(e))
+      return
+    }
+    show(sys, body: message[reply.body.at..reply.body.at + reply.body.len], status: reply.response.status)?
+    return
+  }
+  var request: Bytes = []
+  client.write(request, method, link, lines: "X-Kind: test\r\n", body) else fail Usage
+  let reply = client.send(sys.net, clock: sys.clock, link, request, limits, message) else |e| {
+    sys.stdout.write_line(describe(e))
+    return
+  }
+  show(sys, body: message[reply.body.at..reply.body.at + reply.body.len], status: reply.response.status)?
+}
+
+/// The status goes to the output, and the body to a file.
+fn show(sys: System, body: View[U8], status: Int in 100..=999) -> or Stop {
+  sys.stdout.write_line(describe(status))
+  var f = os.create(sys.fs, path: "body.bin") else |e| fail File(e)
+  os.write(f, bytes: body) else |e| fail File(e)
+}
+
+fn serve(sys: System) -> or Stop {
+  var chain: Bytes = []
+  slurp(sys, at: 1, out: chain)?
+  var key: Bytes = []
+  slurp(sys, at: 2, out: key)?
+  let listener = sys.net.listen(0) else |e| fail Socket(e)
+  tls.serve(sys.net, listener, chain, key) else |e| fail Secure(e)
+  let port = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(port))
+  var clients: Tasks[max 256] = tasks()
+  let why = accepts(sys, listener, clients)
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Gives why it ended.
+fn accepts(sys: System, listener: Listener, clients: inout Tasks[max 256]) -> NetError {
+  while true {
+    let conn = sys.net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light echo(sys.net, clock: sys.clock, log: sys.stderr, conn) in clients else { sys.net.drop(conn) }
+  }
+}
+
+fn echo(net: Net, clock: Clock, log: Out, conn: Conn) {
+  var s: server.Session[max 40000] = server.new(conn)
+  while server.next(net, clock, s) is some(ask) {
+    let body = copy(s.input[ask.body.at..ask.body.at + ask.body.len])
+    server.answer(net, s, status: 200, kind: "text/plain", body) else |e| {
+      log.write_line(describe(e))
+      return
+    }
+  }
+}

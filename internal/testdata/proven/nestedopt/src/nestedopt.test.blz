@@ -1,0 +1,7 @@
+test "an optional in an optional is one of its own" {
+  expect last(some(7)) == 7
+  expect last(none) == 100
+  expect index(some(2), xs: [5, 6, 7, 8]) == 7
+  expect index(some(4), xs: [5, 6, 7, 8]) == 9
+  expect index(none, xs: [5, 6, 7, 8]) == 9
+}

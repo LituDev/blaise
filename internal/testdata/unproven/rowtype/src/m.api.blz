@@ -1,0 +1,22 @@
+// A table makes the type of its rows and that of their IDs. Another type with
+// one of these names was accepted, and the C++ of the program did not compile.
+
+type Note {
+  a: U8
+}
+
+enum StepId { Low, High }
+
+/// A row type of its own is fine, and so is a type named after the table.
+type Jobs {
+  n: U8
+}
+
+table notes: Note[max 4]
+
+table jobs: Job[max 4]
+
+fn add(t: U8) -> or Full
+  writes jobs
+
+fn sum(j: Jobs) -> U8

@@ -1,0 +1,5 @@
+enum Colour { Red, Green, Blue }
+
+fn next(c: Colour) -> Colour
+
+fn of(c: Colour) -> Text[max 8]

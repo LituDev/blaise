@@ -1,0 +1,70 @@
+// The parts of the C library that cross with floats, C strings and C
+// structs (spec 14).
+
+import cpp "stdlib.h" {
+  /// The quotient and remainder of div: struct div_t.
+  type Quot = struct "div_t" {
+    quot: I32
+    rem:  I32
+  }
+
+  /// A point the library moves; its members are a C int and a C double.
+  type Point = struct "struct { int x; double y; }" {
+    x: Int in -1000..=1000
+    y: F64
+  }
+
+  error EnvError {
+    Unset
+    HasNul
+  }
+
+  error NumError {
+    HasNul
+  }
+
+  /// Integer division in C: the divisor is never zero.
+  fn div(a: I32, b: Int in 1..=1000) -> Quot
+    = "::div($a, $b)"
+    nothrow from annotation
+
+  /// The value of an environment variable, copied.
+  fn getenv(name: Text[max 64]) -> Text[max 256] or EnvError
+    = "std::getenv($name.cstr)"
+    result null -> EnvError.Unset
+    nul -> EnvError.HasNul
+    nothrow from annotation
+
+  /// The leading decimal number of a text, 0 when there is none.
+  fn atof(t: Text[max 32]) -> F64 or NumError
+    = "std::atof($t.cstr)"
+    nul -> NumError.HasNul
+    nothrow from annotation
+
+  /// Half of x, in single precision.
+  fn half(x: F32) -> F32
+    = "[](float v) { return v / 2; }($x)"
+    nothrow from annotation
+
+  /// Moves p by dx along x and doubles y, through a pointer.
+  fn shift(p: inout Point, dx: Int in -10..=10)
+    = "[](auto* q, int d) { q->x += d; q->y *= 2; }($p.ptr, $dx)"
+    nothrow from annotation
+
+  /// The point at x, and twice as high; C is given one of zeros to fill in.
+  fn place(p: set Point, x: Int in -10..=10)
+    = "[](auto* q, int d) { q->x += d; q->y += 2 * d; }($p.ptr, $x)"
+    nothrow from annotation
+
+  /// The sum of a point's members, passed by value.
+  fn sum(p: Point) -> F64
+    = "[](auto q) { return q.x + q.y; }($p)"
+    nothrow from annotation
+
+  /// Succeeds for a positive value: a C function that reports success
+  /// with a bool and returns nothing else.
+  fn positive(v: I32) -> or NumError
+    = "[](int x) { return x > 0; }($v)"
+    result false -> NumError.HasNul
+    nothrow from annotation
+}

@@ -1,0 +1,17 @@
+test "the indexes the solver allows are the right ones" {
+  var xs: List[U8, max 64] = []
+  for i in 0..64 { xs.push(i) else fail }
+  if xs.len == 64 {
+    expect joined(12, b: 10, xs) == 14
+    expect joined(1, b: 2, xs) == 3
+    expect masked(12, b: 10, xs) == 8
+  }
+  var ys: Array[U8, 128] = filled(0)
+  for i in 0..128 { ys[i] = i }
+  expect rest(-1000, b: 64, xs: ys) == 23
+  expect rest(1000, b: 64, xs: ys) == 103
+  expect digits(0xA7) == [97, 55]
+  expect middle([5, 6, 7], low: 1, high: 3) == 7
+  expect halves(-7) == -3
+  expect halves(7) == 3
+}

@@ -1,0 +1,6 @@
+use std.os
+
+error KeysError { File(os.OsError), Broken }
+
+/// Makes a key of each kind, and writes it and its public one to files.
+fn make(sys: System) -> or KeysError

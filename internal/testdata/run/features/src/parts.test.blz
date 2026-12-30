@@ -1,0 +1,19 @@
+test "two fields of one record" {
+  var b = Both { pair: Pair { left: [1, 2], right: [3] }, count: 5 }
+  level(b) else fail
+  expect b.pair.left == [1, 2, 3] && b.pair.right.len == 0
+  expect b.count == 8
+}
+
+test "text is added to bytes" {
+  var out: Bytes = []
+  line(7, rest: "\u{E9}!", out) else fail
+  expect out.len == 6 && out[2] == 55 && out[3] == 0xC3
+  var short: Bytes[max 4] = [1]
+  short.append("abc") else fail
+  short.append("d") else |e| {
+    expect e == Full && short == [1, 97, 98, 99]
+    return
+  }
+  fail
+}

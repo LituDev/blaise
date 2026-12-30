@@ -1,0 +1,91 @@
+fn new[K: Key, V, max N]() -> Map[K, V, max N] {
+  return Map { entries: [], heads: filled(0) }
+}
+
+fn put[K: Key, V, max N](m: inout Map[K, V, max N], key: K, v: V) -> or Full {
+  if find(m, key) is some(i) {
+    if i < m.entries.len { m.entries[i].value = copy(v) }
+    return
+  }
+  let h = hash_of(key) % N
+  let entry = Entry { key: copy(key), value: copy(v), next: m.heads[h] }
+  m.entries.push(entry)?
+  m.heads[h] = m.entries.len
+}
+
+fn get[K: Key, V, max N](m: Map[K, V, max N], key: K) -> V? {
+  let i = find(m, key) else return none
+  return some(copy(m.entries[i].value))
+}
+
+fn has[K: Key, V, max N](m: Map[K, V, max N], key: K) -> Bool {
+  return find(m, key) != none
+}
+
+fn find[K: Key, V, max N](m: Map[K, V, max N], key: K) -> U32? {
+  var at = m.heads[hash_of(key) % N]
+  while at > 0 && at <= m.entries.len {
+    let i = at - 1
+    if m.entries[i].key == key { return some(i) }
+    at = m.entries[i].next
+  }
+  return none
+}
+
+fn get_or[K: Key, V, max N](m: Map[K, V, max N], key: K, other: V) -> V {
+  let i = find(m, key) else return copy(other)
+  return copy(m.entries[i].value)
+}
+
+fn delete_func[K: Key, V, max N](m: inout Map[K, V, max N], is_it: fn(K, V) -> Bool) {
+  // From the end: the last entry takes the place of one that goes.
+  var i: U32 = m.entries.len
+  while i > 0 {
+    i = i - 1
+    if i < m.entries.len && is_it(m.entries[i].key, m.entries[i].value) {
+      let key = copy(m.entries[i].key)
+      let _ = remove(m, key)
+    }
+  }
+}
+
+fn equal[K: Key, V: Equal, max N](a: Map[K, V, max N], b: Map[K, V, max N]) -> Bool {
+  if a.entries.len != b.entries.len { return false }
+  for e in a.entries {
+    let i = find(b, key: e.key) else return false
+    if b.entries[i].value != e.value { return false }
+  }
+  return true
+}
+
+fn remove[K: Key, V, max N](m: inout Map[K, V, max N], key: K) -> V? {
+  let i = find(m, key) else return none
+  let value = copy(m.entries[i].value)
+  let last = m.entries.len - 1
+  let next = m.entries[i].next
+  relink(m, from: i, to: next)
+  if i < last {
+    relink(m, from: last, to: i + 1)
+    if i < m.entries.len && last < m.entries.len { m.entries[i] = copy(m.entries[last]) }
+  }
+  let _ = m.entries.pop() else return none
+  return some(value)
+}
+
+/// Makes what leads to entry `from` lead to `to` instead.
+fn relink[K: Key, V, max N](m: inout Map[K, V, max N], from: U32, to: U32) {
+  if from >= m.entries.len { return }
+  let h = hash_of(m.entries[from].key) % N
+  if m.heads[h] == from + 1 {
+    m.heads[h] = to
+    return
+  }
+  var at = m.heads[h]
+  while at > 0 && at <= m.entries.len {
+    if m.entries[at - 1].next == from + 1 {
+      m.entries[at - 1].next = to
+      return
+    }
+    at = m.entries[at - 1].next
+  }
+}

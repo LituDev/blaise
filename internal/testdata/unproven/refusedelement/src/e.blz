@@ -1,0 +1,46 @@
+type Pair {
+  a: U32
+  b: U32
+}
+
+fn f(n: U32) -> U32 {
+  // One mistake is one message: the solver is not given a write of nothing.
+  var ar: Array[U32, 3] = [1, 2, 3]
+  ar[1] = n - 9
+  return max(ar[2], 1)
+}
+
+fn g(n: U32) -> U32 {
+  var ps: Array[Pair, 2] = [Pair { a: 1, b: 2 }, Pair { a: 3, b: 4 }]
+  ps[0].a = 1
+  ps[0].b = 2
+  ps[0].a = n - 9
+  let t: Int in 0..=2 = ps[0].b
+  return t
+}
+
+fn h(n: U32) -> U32 {
+  var ps: Array[Pair, 2] = [Pair { a: 1, b: 2 }, Pair { a: 3, b: 4 }]
+  ps[1].b = 4
+  ps[0] = Pair { a: n - 9, b: 2 }
+  let t: Int in 0..=2 = ps[0].b
+  let u: Int in 0..=4 = ps[1].b
+  return t + u
+}
+
+fn k(n: U32) -> U32 {
+  var ps: Array[Pair, 2] = [Pair { a: 1, b: 2 }, Pair { a: 3, b: 4 }]
+  ps[1].b = 4
+  ps[0] = missing(n)
+  let u: Int in 0..=4 = ps[1].b
+  return u
+}
+
+fn l(n: U32) -> U32 {
+  var xs: Array[List[U32, max 4], 2] = [[], []]
+  xs[1] = [1, 2]
+  xs[0] = missing(n)
+  xs[0] = [n - 9]
+  if xs[1].len == 2 { return 1 }
+  return 0
+}

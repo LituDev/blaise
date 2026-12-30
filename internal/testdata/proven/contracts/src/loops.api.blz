@@ -1,0 +1,22 @@
+fn index_of(xs: Bytes[max 64], v: U8) -> Int in 0..=64
+  ensures result <= xs.len
+
+fn skip_spaces(buf: Bytes[max 512], at: Int in 0..=512) -> Int in 0..=512
+  requires at <= buf.len
+  ensures at <= result && result <= buf.len
+
+fn count_zeros(xs: Bytes[max 256]) -> Int in 0..=256
+  ensures result <= xs.len
+
+fn count_in(xs: Bytes[max 256], v: U8) -> Int in 0..=256
+  ensures result <= xs.len
+
+fn total(xs: Bytes[max 16]) -> Int in 0..=4080
+  ensures result <= 255 * xs.len
+
+fn first_gap(xs: List[U32, max 32]) -> Int in 0..=32
+  ensures result <= xs.len
+
+/// After a loop with no break the counter is the bound, so a list the loop
+/// pushed onto has that length and fits the array.
+fn copy_pushed() -> U8

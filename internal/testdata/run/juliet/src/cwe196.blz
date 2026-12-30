@@ -1,0 +1,10 @@
+use input
+
+// Juliet: CWE196_Unsigned_to_Signed_Conversion_Error__basic_01.c
+fn cwe196_basic_01_good(seed: U32) -> I32? {
+  let int_unsigned = input.rand_u32(seed)
+  // FIX: the value is checked against INT_MAX first
+  if int_unsigned > 2147483647 { return none }
+  let int_signed: I32 = int_unsigned
+  return some(int_signed)
+}

@@ -1,0 +1,14 @@
+test "a condition reads what it likes" {
+  expect above(0) == none
+  fill() else fail
+  expect above(1) == some(4)
+  expect above(6) == none
+  expect listed([9, 6, 4]) == some(4)
+  expect any_of([6]) == some(6)
+  expect beside() == some(6)
+  expect block() == some(4)
+  expect named("six") == some(6)
+  expect cut([1, 6]) == 2
+  expect items.len == 1
+  expect above(0) == some(4)
+}

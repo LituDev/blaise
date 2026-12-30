@@ -1,0 +1,31 @@
+// What is seen of a world: all of it is one box, drawn many times with another
+// place, size, colour and turn.
+
+use skim.mat
+use skim.world
+
+/// The floats of one box: its place, size, colour, and turns about y and z, with how
+/// much it shines itself. Below 0 it is the ground, with its lines.
+const BOX: Int in 1..=64 = 12
+
+/// Where the sun is, seen from anywhere.
+const SUN: mat.Vec = mat.Vec { x: 0.45, y: 0.8, z: 0.4 }
+
+/// The 36 corners of a box from -1 to 1, each with the way its side looks.
+fn corners(out: inout List[F32]) -> or NoMemory
+
+/// Replaces `out` with the boxes of a world.
+fn boxes(w: world.World, seconds: F32, out: inout List[F32]) -> or NoMemory
+
+/// The score, for a picture `aspect` as wide as high, whose height is 2.
+fn figures(score: Int in 0..=999999, over: Bool, aspect: F32, out: inout List[F32]) -> or NoMemory
+
+/// Where the eye is, behind the ship.
+fn eye(s: world.Ship) -> mat.Vec
+
+/// From the world to the screen.
+fn camera(s: world.Ship, aspect: F32) -> mat.Mat
+  requires aspect > 0.0
+
+/// From the world to the picture that the sun sees, which has the shadows.
+fn sunlight(s: world.Ship) -> mat.Mat

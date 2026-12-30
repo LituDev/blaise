@@ -1,0 +1,15 @@
+// Neither function names an effect, and two calls with one argument differ. So the
+// checker may not take them as equal (internal/testdata/unproven/undecided).
+
+test "memory decides what a call gives" {
+  let first = tried(0)
+  var held: List[U8] = []
+  held.reserve(60000) else fail
+  expect first == 0
+  expect tried(0) == 7
+}
+
+test "so does a library of C" {
+  let first = counted(0)
+  expect counted(0) != first
+}

@@ -1,0 +1,235 @@
+use sdl
+use std.math32
+
+/// How often the pressure is made better in one step, twice each time.
+const ROUNDS: U32 = 16
+
+/// Where the fluid of a cell was `dt` ago: the cell up and left of it, and how
+/// far towards the next ones.
+type Place {
+  cell:   Int in 0..=920_318
+  across: F32
+  down:   F32
+}
+
+fn step(dt: F32, rows: Int in 1..=720) {
+  let size = rows * WIDTH
+  parallel for part in split(work.curl, size) { curl_of(part.curl, at: part.at, v: now.flow) }
+  parallel for part in split(work.flow, size) {
+    swirl(part.flow, at: part.at, v: now.flow, curl: work.curl, dt)
+  }
+  parallel for part in split(now.flow, size) {
+    carry_flow(part.flow, at: part.at, from: work.flow, dt)
+  }
+  parallel for part in split(work.spread, size) { spread_of(part.spread, at: part.at, v: now.flow) }
+  for _i in 0..ROUNDS {
+    parallel for part in split(work.other, size) {
+      level(part.other, at: part.at, p: work.push, spread: work.spread)
+    }
+    parallel for part in split(work.push, size) {
+      level(part.push, at: part.at, p: work.other, spread: work.spread)
+    }
+  }
+  parallel for part in split(now.flow, size) { settle(part.flow, at: part.at, p: work.push) }
+  parallel for part in split(work.ink, size) {
+    carry_ink(part.ink, at: part.at, from: now.ink, v: now.flow, dt)
+  }
+  parallel for part in split(now.ink, new: work.ink, size) { take(part.ink, new: part.new) }
+}
+
+fn paint(rows: Int in 1..=720) {
+  parallel for part in split(screen.pixels, ink: now.ink, size: rows * WIDTH) {
+    colour(part.pixels, ink: part.ink)
+  }
+}
+
+fn drop_ink(x: F32, y: F32, ink: Ink) {
+  if x >= 0.0 && x < 1280.0 && y >= 0.0 && y < 720.0 {
+    let i: Int in 0..=1279 = to_int(x) else return
+    let j: Int in 0..=719 = to_int(y) else return
+    let had = now.ink[j * WIDTH + i]
+    now.ink[j * WIDTH + i] = Ink { r: had.r + ink.r, g: had.g + ink.g, b: had.b + ink.b }
+  }
+}
+
+fn stir(x: F32, y: F32, flow: Flow, ink: Ink, size: Int in 1..=200) {
+  let cx: Int in 0..=1279 = to_int(clamp(x, lo: 0.0, hi: 1279.0)) else return
+  let cy: Int in 0..=719 = to_int(clamp(y, lo: 0.0, hi: 719.0)) else return
+  for dy in 0 - size..=size {
+    for dx in 0 - size..=size {
+      let i = cx + dx
+      let j = cy + dy
+      let far = dx * dx + dy * dy
+      if i < 1 || i > 1278 || j < 1 || j > 718 || far >= size * size { continue }
+      let part = 1.0 - to_f32(far) / to_f32(size * size)
+      let much = part * part
+      let c = j * WIDTH + i
+      let v = now.flow[c]
+      now.flow[c] = Flow {
+        x: clamp(v.x + flow.x * much, lo: -900.0, hi: 900.0),
+        y: clamp(v.y + flow.y * much, lo: -900.0, hi: 900.0)
+      }
+      let was = now.ink[c]
+      now.ink[c] = Ink { r: was.r + ink.r * much, g: was.g + ink.g * much, b: was.b + ink.b * much }
+    }
+  }
+}
+
+fn clear() {
+  for i in 0..CELLS {
+    now.flow[i] = Flow { x: 0.0, y: 0.0 }
+    now.ink[i] = Ink { r: 0.0, g: 0.0, b: 0.0 }
+  }
+}
+
+fn give(view: inout sdl.Picture) -> or sdl.SdlError {
+  sdl.update(view, pixels: screen.pixels, w: 1280, h: 720)?
+}
+
+/// How fast the fluid turns at each cell of a part.
+fn curl_of(out: inout View[F32], at: Int in 0..=921_600, v: View[Flow])
+  requires at + out.len <= CELLS && v.len == CELLS
+{
+  for i in 0..out.len {
+    let c = at + i
+    if c < WIDTH || c >= CELLS - WIDTH { continue }
+    out[i] = 0.5 * (v[c + 1].y - v[c - 1].y - v[c + WIDTH].x + v[c - WIDTH].x)
+  }
+}
+
+/// Gives back to the small whirls what moving on a grid takes from them.
+fn swirl(out: inout View[Flow], at: Int in 0..=921_600, v: View[Flow], curl: View[F32], dt: F32)
+  requires at + out.len <= CELLS && v.len == CELLS && curl.len == CELLS
+{
+  for i in 0..out.len {
+    let c = at + i
+    if c < WIDTH || c >= CELLS - WIDTH { continue }
+    let dx = abs(curl[c + 1]) - abs(curl[c - 1])
+    let dy = abs(curl[c + WIDTH]) - abs(curl[c - WIDTH])
+    let force = 3.0 * dt * clamp(curl[c], lo: -40.0, hi: 40.0) / (math32.sqrt(dx * dx + dy * dy) + 0.001)
+    out[i] = Flow { x: v[c].x + dy * force, y: v[c].y - dx * force }
+  }
+}
+
+fn place(x: F32, y: F32) -> Place {
+  let px = clamp(x, lo: 0.0, hi: 1278.0)
+  let py = clamp(y, lo: 0.0, hi: 718.0)
+  let i: Int in 0..=1278 = to_int(px) else 0
+  let j: Int in 0..=718 = to_int(py) else 0
+  return Place { cell: j * WIDTH + i, across: px - to_f32(i), down: py - to_f32(j) }
+}
+
+fn mix(a: F32, b: F32, t: F32) -> F32 { return a + (b - a) * t }
+
+/// The flow moves with itself. It stands still at the edges.
+fn carry_flow(out: inout View[Flow], at: Int in 0..=921_600, from: View[Flow], dt: F32)
+  requires at + out.len <= CELLS && from.len == CELLS
+{
+  for i in 0..out.len {
+    let c = at + i
+    let x = c % WIDTH
+    let y = c / WIDTH
+    if x < 1 || x > 1278 || y < 1 || y > 718 {
+      out[i] = Flow { x: 0.0, y: 0.0 }
+      continue
+    }
+    let p = place(to_f32(x) - from[c].x * dt, y: to_f32(y) - from[c].y * dt)
+    let a = from[p.cell]
+    let b = from[p.cell + 1]
+    let d = from[p.cell + WIDTH]
+    let e = from[p.cell + WIDTH + 1]
+    out[i] = Flow {
+      x: mix(mix(a.x, b: b.x, t: p.across), b: mix(d.x, b: e.x, t: p.across), t: p.down) * 0.999,
+      y: mix(mix(a.y, b: b.y, t: p.across), b: mix(d.y, b: e.y, t: p.across), t: p.down) * 0.999
+    }
+  }
+}
+
+/// The ink moves with the flow, and fades.
+fn carry_ink(out: inout View[Ink], at: Int in 0..=921_600, from: View[Ink], v: View[Flow], dt: F32)
+  requires at + out.len <= CELLS && from.len == CELLS && v.len == CELLS
+{
+  for i in 0..out.len {
+    let c = at + i
+    let p = place(to_f32(c % WIDTH) - v[c].x * dt, y: to_f32(c / WIDTH) - v[c].y * dt)
+    let a = from[p.cell]
+    let b = from[p.cell + 1]
+    let d = from[p.cell + WIDTH]
+    let e = from[p.cell + WIDTH + 1]
+    out[i] = Ink {
+      r: mix(mix(a.r, b: b.r, t: p.across), b: mix(d.r, b: e.r, t: p.across), t: p.down) * 0.992,
+      g: mix(mix(a.g, b: b.g, t: p.across), b: mix(d.g, b: e.g, t: p.across), t: p.down) * 0.992,
+      b: mix(mix(a.b, b: b.b, t: p.across), b: mix(d.b, b: e.b, t: p.across), t: p.down) * 0.992
+    }
+  }
+}
+
+/// How much more flows out of each cell than in.
+fn spread_of(out: inout View[F32], at: Int in 0..=921_600, v: View[Flow])
+  requires at + out.len <= CELLS && v.len == CELLS
+{
+  for i in 0..out.len {
+    let c = at + i
+    if c < WIDTH || c >= CELLS - WIDTH { continue }
+    out[i] = 0.5 * (v[c + 1].x - v[c - 1].x + v[c + WIDTH].y - v[c - WIDTH].y)
+  }
+}
+
+/// One round towards the pressure that lets as much out of each cell as in. The
+/// rows at the top and at the bottom keep none.
+fn level(out: inout View[F32], at: Int in 0..=921_600, p: View[F32], spread: View[F32])
+  requires at + out.len <= CELLS && p.len == CELLS && spread.len == CELLS
+{
+  let skip: Int in 0..=1280 = if at < WIDTH { WIDTH - at } else { 0 }
+  let end = min(at + out.len, CELLS - WIDTH)
+  let from = at + skip
+  if from >= end { return }
+  let n = end - from
+  relax(out[skip..skip + n], up: p[from - WIDTH..from - WIDTH + n], mid: p[from - 1..from + n + 1],
+    low: p[from + WIDTH..from + WIDTH + n], spread: spread[from..from + n])
+}
+
+fn relax(out: inout View[F32], up: View[F32], mid: View[F32], low: View[F32], spread: View[F32])
+  requires up.len == out.len && mid.len == out.len + 2 && low.len == out.len && spread.len == out.len
+{
+  for i in 0..out.len {
+    out[i] = 0.25 * (mid[i] + mid[i + 2] + up[i] + low[i] - spread[i])
+  }
+}
+
+/// The pressure pushes the flow.
+fn settle(out: inout View[Flow], at: Int in 0..=921_600, p: View[F32])
+  requires at + out.len <= CELLS && p.len == CELLS
+{
+  for i in 0..out.len {
+    let c = at + i
+    if c < WIDTH || c >= CELLS - WIDTH { continue }
+    let v = out[i]
+    out[i] = Flow {
+      x: v.x - 0.5 * (p[c + 1] - p[c - 1]),
+      y: v.y - 0.5 * (p[c + WIDTH] - p[c - WIDTH])
+    }
+  }
+}
+
+fn take(out: inout View[Ink], new: View[Ink])
+  requires out.len == new.len
+{
+  for i in 0..out.len { out[i] = new[i] }
+}
+
+/// The colour of each cell: much ink gets bright and never too bright.
+fn colour(out: inout View[U32], ink: View[Ink])
+  requires out.len == ink.len
+{
+  for i in 0..out.len {
+    let c = ink[i]
+    out[i] = shade(c.r) * 65536 + shade(c.g) * 256 + shade(c.b)
+  }
+}
+
+fn shade(much: F32) -> U8 {
+  let light = much / (much + 0.6)
+  let k: U8 = to_int(clamp(light * 255.0, lo: 0.0, hi: 255.0)) else 0
+  return k
+}

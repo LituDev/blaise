@@ -1,0 +1,4 @@
+name       = "glint"
+kind       = "bin"
+stack_max  = 4194304
+[dependencies]

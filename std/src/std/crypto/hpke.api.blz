@@ -1,0 +1,15 @@
+// HPKE (RFC 9180): hides a message of any length so that only who has a private
+// key can read it. The suite is X25519, HKDF-SHA-256 and AES-256-GCM, in the
+// base mode: it does not say who sent it.
+//
+// Keys are as std.crypto.ecdh.generate_x25519 gives them.
+
+/// BadKey: not an X25519 key in DER. Forged: it was not sealed for this key and
+/// this `info`, or was changed.
+error HpkeError { BadKey, Forged, NoMemory }
+
+/// Adds the sealed message to `out`, 48 bytes longer than `plain`. Both sides
+/// have to give the same `info`, which says what it is for.
+fn seal(sys: System, public: View[U8], info: View[U8], plain: View[U8], out: inout Bytes) -> or HpkeError
+
+fn open(key: View[U8], info: View[U8], sealed: View[U8], out: inout Bytes) -> or HpkeError

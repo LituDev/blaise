@@ -1,0 +1,142 @@
+// A program that talks to itself over TCP on the loopback address, in main alone,
+// with no task, and fails unless every step does what the spec says (12.1).
+
+error LoopError { Socket(NetError), Wrong(U8) }
+
+fn main(sys: System) -> Exit {
+  run(sys.net, clock: sys.clock) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  sys.stdout.write_line("loop ok")
+  return Exit.Success
+}
+
+fn run(net: Net, clock: Clock) -> or LoopError {
+  let started = clock.millis()
+  let l = net.listen(0) else |e| fail Socket(e)
+  let port = net.port(l) else |e| fail Socket(e)
+  if port == 0 { fail Wrong(1) }
+
+  only_here(net)?
+  nobody(net, l: l)?
+  let client = net.connect("127.0.0.1", port, within: 2000) else |e| fail Socket(e)
+  let server = net.accept(l, within: 2000) else |e| fail Socket(e)
+
+  // Nothing to read yet.
+  var got: Bytes[max 8] = []
+  let none_yet = net.read(server, into: got, within: 0) else |e| {
+    if e != Wait { fail Socket(e) }
+    0
+  }
+  if none_yet != 0 { fail Wrong(3) }
+
+  let hello: Bytes[max 16] = [0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x2C, 0x20, 0x74, 0x63, 0x70]
+  let sent = net.write(client, bytes: hello, within: 2000) else |e| fail Socket(e)
+  if sent != 10 { fail Wrong(4) }
+
+  // The buffer has room for 8 of the 10 bytes; the rest stay queued.
+  let first = net.read(server, into: got, within: 2000) else |e| fail Socket(e)
+  if first != 8 || got.len != 8 || got[0] != 0x68 { fail Wrong(6) }
+  let full = net.read(server, into: got, within: 2000) else |e| fail Socket(e)
+  if full != 0 { fail Wrong(7) }
+  got = []
+  let rest = net.read(server, into: got, within: 2000) else |e| fail Socket(e)
+  if rest != 2 || got[1] != 0x70 { fail Wrong(8) }
+
+  // A slice is sent without a copy, and the answer comes back.
+  let back = net.write(server, bytes: hello[5..10], within: 2000) else |e| fail Socket(e)
+  if back != 5 { fail Wrong(9) }
+  var answer: Bytes[max 64] = []
+  let n = net.read(client, into: answer, within: 2000) else |e| fail Socket(e)
+  if n != 5 || answer[4] != 0x70 { fail Wrong(11) }
+
+  // The other side sees a close; a closed connection is stale.
+  net.close(client) else |e| fail Socket(e)
+  let after = net.read(server, into: answer, within: 2000) else |e| {
+    if e != Closed { fail Socket(e) }
+    0
+  }
+  if after != 0 { fail Wrong(13) }
+  stale(net, closed: client)?
+  net.close(server) else |e| fail Socket(e)
+  full_table(net, l: l, port: port)?
+  net.close(l) else |e| fail Socket(e)
+  alone(net)?
+  let now = clock.millis()
+  if now < started || now - started < 20 { fail Wrong(15) }
+}
+
+/// A listener on 127.0.0.1, and none on a name.
+fn only_here(net: Net) -> or LoopError {
+  let own = net.listen(0, address: "127.0.0.1") else |e| fail Socket(e)
+  let port = net.port(own) else |e| fail Socket(e)
+  let caller = net.connect("127.0.0.1", port, within: 2000) else |e| fail Socket(e)
+  net.drop(caller)
+  net.drop(own)
+  let named = net.listen(0, address: "localhost") else |e| {
+    if e != Invalid { fail Socket(e) }
+    return
+  }
+  net.drop(named)
+  fail Wrong(14)
+}
+
+/// An accept that nobody comes for ends with its time.
+fn alone(net: Net) -> or LoopError {
+  let l = net.listen(0, address: "127.0.0.1") else |e| fail Socket(e)
+  let c = net.accept(l, within: 20) else |e| {
+    if e != Wait { fail Socket(e) }
+    net.drop(l)
+    return
+  }
+  net.drop(c)
+  fail Wrong(16)
+}
+
+/// Nobody is waiting yet.
+fn nobody(net: Net, l: Listener) -> or LoopError {
+  let _c = net.accept(l, within: 0) else |e| {
+    if e != Wait { fail Socket(e) }
+    return
+  }
+  fail Wrong(30)
+}
+
+fn stale(net: Net, closed: Conn) -> or LoopError {
+  var buf: Bytes[max 4] = []
+  let _r = net.read(closed, into: buf, within: 2000) else |e| {
+    if e != Stale { fail Socket(e) }
+    0
+  }
+  net.close(closed) else |e| {
+    if e != Stale { fail Socket(e) }
+    return
+  }
+  fail Wrong(20)
+}
+
+/// net_max is 4: the listener and three connections fill the table.
+fn full_table(net: Net, l: Listener, port: U16) -> or LoopError {
+  let a = net.connect("127.0.0.1", port, within: 2000) else |e| fail Socket(e)
+  let b = net.connect("127.0.0.1", port, within: 2000) else |e| fail Socket(e)
+  let c = net.connect("127.0.0.1", port, within: 2000) else |e| fail Socket(e)
+  let over = net.connect("127.0.0.1", port, within: 2000) else |e| {
+    if e != Full { fail Socket(e) }
+    a
+  }
+  if over != a { fail Wrong(21) }
+  let waiting = net.accept(l, within: 20) else |e| {
+    if e != Full { fail Socket(e) }
+    a
+  }
+  if waiting != a { fail Wrong(22) }
+  net.close(a) else |e| fail Socket(e)
+  net.close(b) else |e| fail Socket(e)
+  net.close(c) else |e| fail Socket(e)
+  let _bad = net.connect("localhost", port, within: 2000) else |e| {
+    if e != Invalid { fail Socket(e) }
+    return
+  }
+  fail Wrong(23)
+}

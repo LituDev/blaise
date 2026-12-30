@@ -1,0 +1,27 @@
+fn open(ssrc: U32, first_seq: U16) -> SessionId or RecvError {
+  return sessions.insert(Session { ssrc, next_seq: first_seq, lost: 0 })
+    else fail TooManySessions
+}
+
+fn accept(buf: Bytes[max 1412], now_us: U64) -> PacketId or RecvError {
+  if buf.len < 12 { fail Short }
+  if buf[0] >> 6 != 2 { fail BadVersion }
+
+  let seq: Wrap[U16] = read_be(buf, at: 2)
+  let ssrc: U32 = read_be(buf, at: 8)
+  let sid = sessions.find(.ssrc == ssrc) else fail UnknownSession
+
+  let s = sessions.edit_at(sid)
+  s.lost = s.lost + bits(seq - s.next_seq)
+  s.next_seq = seq + 1
+
+  return packets.insert(Packet {
+    session: sid, seq: bits(seq), arrived_us: now_us, payload: buf[12..]
+  }) else fail BufferFull
+}
+
+fn expire(now_us: U64, max_age_us: U64) -> Int in 0..=2048 {
+  if max_age_us > now_us { return 0 } // nothing is that old yet
+  let cutoff = now_us - max_age_us
+  return packets.remove_where(.arrived_us < cutoff)
+}

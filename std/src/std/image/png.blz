@@ -1,0 +1,364 @@
+use std.compress.zlib
+use std.hash.crc32
+use std.image
+
+const MAGIC: Array[U8, 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
+/// What the head of a file says.
+type Head {
+  width:  Int in 1..=65535
+  height: Int in 1..=65535
+  /// Bits for each number, and how many numbers a pixel has.
+  depth:    Int in 1..=16
+  channels: Int in 1..=4
+  /// 0 grey, 2 colours, 3 places in a table, 4 grey and how solid, 6 colours
+  /// and how solid.
+  kind:       Int in 0..=6
+  interlaced: Bool
+}
+
+/// The table of colours, and the one colour that is see-through.
+type Colours {
+  table_of: Array[U32, 256]
+  count:    Int in 0..=256
+  clear:    Bool
+  key:      Array[U16, 3]
+}
+
+/// The pixels that a pass has: every dx-th of a row from x, and every dy-th row
+/// from y.
+type Grid {
+  x:  Int in 0..=4
+  y:  Int in 0..=4
+  dx: Int in 1..=8
+  dy: Int in 1..=8
+}
+
+fn size(xs: View[U8]) -> image.Size or PngError {
+  let h = head(xs)?
+  return image.Size { width: h.width, height: h.height }
+}
+
+fn decode(xs: View[U8], most: Int in 0..=268435455, out: inout Bytes) -> image.Size or PngError {
+  let h = head(xs)?
+  if h.width * h.height > most { fail TooLong }
+  var c = Colours { table_of: filled(0xFF000000), count: 0, clear: false, key: filled(0) }
+  var packed: Bytes = []
+  chunks(xs, h, c, packed)?
+  let size = passes_size(h)
+  if size > 2147483647 { fail TooLong }
+  var raw: Bytes = []
+  zlib.decompress(packed, most: size, out: raw) else |e| { fail if e == NoMemory { NoMemory } else { Malformed } }
+  if raw.len != size { fail Malformed }
+  let start = out.len
+  blank(out, n: h.width * h.height * 4)?
+  if start > out.len { fail NoMemory }
+  if h.interlaced {
+    var at: Int in 0..=2147483647 = 0
+    for pass in 0..7 { at = one_pass(raw, at, h, c, g: grid(pass), out: out[start..])? }
+  } else {
+    let _ = one_pass(raw, at: 0, h, c, g: Grid { x: 0, y: 0, dx: 1, dy: 1 }, out: out[start..])?
+  }
+  return image.Size { width: h.width, height: h.height }
+}
+
+fn encode(pixels: View[U8], size: image.Size, out: inout Bytes) -> or PngError {
+  let stride = size.width * 4
+  if pixels.len != stride * size.height { fail Malformed }
+  var solid = true
+  for i in 0..pixels.len / 4 {
+    if pixels[i * 4 + 3] != 255 { solid = false }
+  }
+  let each: Int in 3..=4 = if solid { 3 } else { 4 }
+  var raw: Bytes = []
+  var before: Bytes = []
+  blank(before, n: size.width * each)?
+  for y in 0..size.height {
+    var row: Bytes = []
+    for x in 0..size.width {
+      let at = y * stride + x * 4
+      if at + each <= pixels.len { row.append(pixels[at..at + each]) else fail NoMemory }
+    }
+    best_filter(row, up: before, each, out: raw)?
+    before.truncate(0)
+    before.append(row) else fail NoMemory
+  }
+  var packed: Bytes = []
+  zlib.compress(raw, out: packed) else fail NoMemory
+  var first: Array[U8, 13] = filled(0)
+  let w: U32 = size.width
+  let h: U32 = size.height
+  write_be(first, at: 0, value: w)
+  write_be(first, at: 4, value: h)
+  first[8] = 8
+  first[9] = if solid { 2 } else { 6 }
+  out.append(MAGIC) else fail NoMemory
+  chunk(out, name: "IHDR", body: first)?
+  chunk(out, name: "IDAT", body: packed)?
+  chunk(out, name: "IEND", body: "")?
+}
+
+fn head(xs: View[U8]) -> Head or PngError {
+  if xs.len < 33 || xs[0..8] != MAGIC || xs[8..16] != "\u{0}\u{0}\u{0}\u{D}IHDR" { fail Malformed }
+  let sum: U32 = read_be(xs, at: 29)
+  if crc32.checksum(xs[12..29]) != sum { fail Changed }
+  let w: U32 = read_be(xs, at: 16)
+  let h: U32 = read_be(xs, at: 20)
+  if w == 0 || h == 0 || xs[26] != 0 || xs[27] != 0 || xs[28] > 1 { fail Malformed }
+  if w > 65535 || h > 65535 { fail TooLong }
+  let depth = xs[24]
+  let kind = xs[25]
+  let small = depth == 1 || depth == 2 || depth == 4
+  let known = match kind {
+    0 -> small || depth == 8 || depth == 16
+    3 -> small || depth == 8
+    2 -> depth == 8 || depth == 16
+    4 -> depth == 8 || depth == 16
+    6 -> depth == 8 || depth == 16
+    _ -> false
+  }
+  if !known || depth < 1 || depth > 16 || kind > 6 { fail Malformed }
+  let channels: Int in 1..=4 = match kind {
+    2 -> 3
+    4 -> 2
+    6 -> 4
+    _ -> 1
+  }
+  return Head { width: w, height: h, depth, channels, kind, interlaced: xs[28] == 1 }
+}
+
+/// Reads the chunks after the head: the colours, and the packed pixels.
+fn chunks(xs: View[U8], h: Head, c: inout Colours, packed: inout Bytes) -> or PngError {
+  var at: Int in 0..=2147483647 = 33
+  while at + 12 <= xs.len {
+    let len: U32 = read_be(xs, at: at)
+    let end = at + 8 + len
+    if end + 4 > xs.len { fail Malformed }
+    let sum: U32 = read_be(xs, at: end)
+    if crc32.checksum(xs[at + 4..end]) != sum { fail Changed }
+    let name: U32 = read_be(xs, at: at + 4)
+    if name == 0x49454E44 { return }
+    if name == 0x49444154 {
+      if h.kind == 3 && c.count == 0 { fail Malformed }
+      packed.append(xs[at + 8..end]) else fail NoMemory
+    } else if name == 0x504C5445 {
+      colours(xs[at + 8..end], c)?
+    } else if name == 0x74524E53 {
+      see_through(xs[at + 8..end], h, c)?
+    }
+    at = end + 4
+  }
+  fail Malformed
+}
+
+fn colours(xs: View[U8], c: inout Colours) -> or PngError {
+  if xs.len % 3 != 0 || xs.len == 0 || xs.len > 768 { fail Malformed }
+  for i in 0..xs.len / 3 {
+    c.table_of[i] = xs[i * 3] + xs[i * 3 + 1] * 256 + xs[i * 3 + 2] * 65536 + 0xFF000000
+  }
+  c.count = xs.len / 3
+}
+
+/// Which colours are see-through.
+fn see_through(xs: View[U8], h: Head, c: inout Colours) -> or PngError {
+  if h.kind == 3 {
+    if xs.len > c.count { fail Malformed }
+    for i in 0..xs.len {
+      let solid: U32 = xs[i]
+      c.table_of[i] = (c.table_of[i] & 0xFFFFFF) + solid * 16777216
+    }
+  } else if h.kind == 0 || h.kind == 2 {
+    if xs.len != h.channels * 2 { fail Malformed }
+    for i in 0..h.channels {
+      if i < 3 { c.key[i] = xs[i * 2] * 256 + xs[i * 2 + 1] }
+    }
+    c.clear = true
+  } else {
+    fail Malformed
+  }
+}
+
+fn grid(pass: Int in 0..=6) -> Grid {
+  return match pass {
+    0 -> Grid { x: 0, y: 0, dx: 8, dy: 8 }
+    1 -> Grid { x: 4, y: 0, dx: 8, dy: 8 }
+    2 -> Grid { x: 0, y: 4, dx: 4, dy: 8 }
+    3 -> Grid { x: 2, y: 0, dx: 4, dy: 4 }
+    4 -> Grid { x: 0, y: 2, dx: 2, dy: 4 }
+    5 -> Grid { x: 1, y: 0, dx: 2, dy: 2 }
+    _ -> Grid { x: 0, y: 1, dx: 1, dy: 2 }
+  }
+}
+
+/// How many of `n` are there from `from`, one in `step`.
+fn share(n: Int in 1..=65535, from: Int in 0..=4, step: Int in 1..=8) -> Int in 0..=65535 {
+  return if n <= from { 0 } else { clamp((n - from + step - 1) / step, lo: 0, hi: 65535) }
+}
+
+fn row_size(h: Head, width: Int in 0..=65535) -> Int in 0..=524280 {
+  return (width * h.depth * h.channels + 7) / 8
+}
+
+fn pass_size(h: Head, g: Grid) -> Int in 0..=34359214335 {
+  let w = share(h.width, from: g.x, step: g.dx)
+  if w == 0 { return 0 }
+  return (row_size(h, width: w) + 1) * share(h.height, from: g.y, step: g.dy)
+}
+
+fn passes_size(h: Head) -> Int in 0..=240514500345 {
+  if !h.interlaced { return pass_size(h, g: Grid { x: 0, y: 0, dx: 1, dy: 1 }) }
+  var sum: Int in 0..=240514500345 = 0
+  for i in 0..7 { sum = min(sum + pass_size(h, g: grid(i)), 240514500345) }
+  return sum
+}
+
+fn blank(out: inout Bytes, n: Int in 0..=17179869180) -> or PngError {
+  let zeros: Array[U8, 1024] = filled(0)
+  var left = n
+  while left > 0 {
+    let some_of = min(left, 1024)
+    out.append(zeros[0..some_of]) else fail NoMemory
+    left = left - some_of
+  }
+}
+
+/// Undoes the filters of a pass and writes its pixels; gives where the next pass
+/// starts.
+fn one_pass(raw: View[U8], at: Int in 0..=2147483647, h: Head, c: Colours, g: Grid, out: inout View[U8]) -> Int in 0..=2147483647 or PngError {
+  let width = share(h.width, from: g.x, step: g.dx)
+  if width == 0 { return at }
+  let size = row_size(h, width)
+  let each = max(h.depth * h.channels / 8, 1)
+  var row: Bytes = []
+  var before: Bytes = []
+  blank(before, n: size)?
+  var from: Int in 0..=2147483647 = at
+  for i in 0..share(h.height, from: g.y, step: g.dy) {
+    let end = from + 1 + size
+    if end > raw.len { fail Malformed }
+    row.truncate(0)
+    row.append(raw[from + 1..end]) else fail NoMemory
+    unfilter(row, up: before, kind: raw[from], each)?
+    let first = ((g.y + i * g.dy) * h.width + g.x) * 4
+    if first < out.len { pixels_of(row, h, c, width, step: g.dx * 4, out: out[first..]) }
+    before.truncate(0)
+    before.append(row) else fail NoMemory
+    from = end
+  }
+  return from
+}
+
+/// Each byte was written as how it differs from the one before it, the one
+/// above, both, or whichever of three is nearest to their sum.
+fn unfilter(row: inout View[U8], up: View[U8], kind: U8, each: Int in 1..=8) -> or PngError {
+  if up.len != row.len || kind > 4 { fail Malformed }
+  for i in 0..row.len {
+    let a = if i >= each { row[i - each] } else { 0 }
+    let c = if i >= each { up[i - each] } else { 0 }
+    let guess = guessed(kind, a, b: up[i], c)
+    row[i] = (row[i] + guess) & 255
+  }
+}
+
+fn guessed(kind: U8, a: U8, b: U8, c: U8) -> U8 {
+  return match kind {
+    1 -> a
+    2 -> b
+    3 -> (a + b) / 2
+    4 -> nearest(a, b, c)
+    _ -> 0
+  }
+}
+
+/// Paeth's choice.
+fn nearest(a: U8, b: U8, c: U8) -> U8 {
+  let pa = abs(b - c)
+  let pb = abs(a - c)
+  let pc = abs(a + b - c - c)
+  if pa <= pb && pa <= pc { return a }
+  return if pb <= pc { b } else { c }
+}
+
+/// Writes a row of pixels, one every `step` bytes.
+fn pixels_of(row: View[U8], h: Head, c: Colours, width: Int in 0..=65535, step: Int in 4..=32, out: inout View[U8]) {
+  for x in 0..width {
+    let to = x * step
+    if to + 4 <= out.len { write_le(out, at: to, value: pixel(row, x, h, c)) }
+  }
+}
+
+fn pixel(row: View[U8], x: Int in 0..=65535, h: Head, c: Colours) -> U32 {
+  let n = x * h.channels
+  let first = number(row, i: n, depth: h.depth)
+  if h.kind == 3 { return c.table_of[first & 255] }
+  if h.kind == 0 || h.kind == 4 {
+    let grey = eight(first, depth: h.depth)
+    let solid: U32 = if h.kind == 4 { eight(number(row, i: n + 1, depth: h.depth), depth: h.depth) } else if c.clear && first == c.key[0] { 0 } else { 255 }
+    return grey * 65793 + solid * 16777216
+  }
+  let g = number(row, i: n + 1, depth: h.depth)
+  let b = number(row, i: n + 2, depth: h.depth)
+  var solid: U32 = 255
+  if h.kind == 6 { solid = eight(number(row, i: n + 3, depth: h.depth), depth: h.depth) }
+  if c.clear && first == c.key[0] && g == c.key[1] && b == c.key[2] { solid = 0 }
+  return eight(first, depth: h.depth) + eight(g, depth: h.depth) * 256 + eight(b, depth: h.depth) * 65536 + solid * 16777216
+}
+
+/// The i-th number of a row.
+fn number(row: View[U8], i: Int in 0..=262143, depth: Int in 1..=16) -> U16 {
+  if depth == 8 { return if i < row.len { row[i] } else { 0 } }
+  if depth == 16 { return if i * 2 + 1 < row.len { row[i * 2] * 256 + row[i * 2 + 1] } else { 0 } }
+  let bit = i * depth
+  if bit / 8 >= row.len { return 0 }
+  let left: Int in 0..=7 = clamp(8 - depth - bit % 8, lo: 0, hi: 7)
+  return (row[bit / 8] >> left) & (255 >> clamp(8 - depth, lo: 0, hi: 7))
+}
+
+/// A number of that many bits as one of eight.
+fn eight(n: U16, depth: Int in 1..=16) -> U8 {
+  return match depth {
+    1 -> (n & 1) * 255
+    2 -> (n & 3) * 85
+    4 -> (n & 15) * 17
+    8 -> n & 255
+    _ -> n >> 8
+  }
+}
+
+/// Adds a row by the filter that leaves the smallest numbers, as those pack
+/// best.
+fn best_filter(row: View[U8], up: View[U8], each: Int in 3..=4, out: inout Bytes) -> or PngError {
+  var best: U8 = 0
+  var least: U64 = 18446744073709551615
+  for kind in 0..5 {
+    var sum: Count = 0
+    for i in 0..row.len {
+      let d = (row[i] + 256 - guess_at(row, up, kind, i, each)) & 255
+      sum = sum + (if d < 128 { d } else { 256 - d })
+    }
+    if sum < least {
+      least = sum
+      best = kind
+    }
+  }
+  out.push(best) else fail NoMemory
+  for i in 0..row.len { out.push((row[i] + 256 - guess_at(row, up, kind: best, i, each)) & 255) else fail NoMemory }
+}
+
+fn guess_at(row: View[U8], up: View[U8], kind: U8, i: Int in 0..=2147483647, each: Int in 3..=4) -> U8 {
+  if i >= row.len || i >= up.len { return 0 }
+  let a = if i >= each { row[i - each] } else { 0 }
+  let c = if i >= each { up[i - each] } else { 0 }
+  return guessed(kind, a, b: up[i], c)
+}
+
+fn chunk(out: inout Bytes, name: View[U8], body: View[U8]) -> or PngError {
+  var four: Array[U8, 4] = filled(0)
+  let len: U32 = body.len
+  write_be(four, at: 0, value: len)
+  out.append(four) else fail NoMemory
+  out.append(name) else fail NoMemory
+  out.append(body) else fail NoMemory
+  write_be(four, at: 0, value: crc32.update(body, before: crc32.checksum(name)))
+  out.append(four) else fail NoMemory
+}

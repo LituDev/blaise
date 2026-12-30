@@ -1,0 +1,56 @@
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_fgets_01.c
+fn cwe121_cwe129_fgets_01_good(line: Text[max 14]) -> Int in 0..=10
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_fscanf_01.c
+fn cwe121_cwe129_fscanf_01_good(data: I32) -> Int in 0..=10
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_large_01.c
+fn cwe121_cwe129_large_01_good() -> Int in 0..=10
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_rand_01.c
+fn cwe121_cwe129_rand_01_good(seed: U32) -> Int in 0..=10
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_connect_socket_01.c
+fn cwe121_cwe129_connect_socket_01_good(packet: Bytes[max 14]) -> Int in 0..=10
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE131_loop_01.c
+fn cwe121_cwe131_loop_01_good() -> I32
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE131_memcpy_01.c
+fn cwe121_cwe131_memcpy_01_good() -> Int in 0..=10
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_cpy_01.c
+fn cwe121_cwe193_char_declare_cpy_01_good() -> Int in 0..=11
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_loop_01.c
+fn cwe121_cwe193_char_declare_loop_01_good() -> U8
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_memcpy_01.c
+fn cwe121_cwe193_char_declare_memcpy_01_good() -> Int in 0..=11
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_loop_01.c
+fn cwe121_cwe805_char_declare_loop_01_good() -> U8
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_memcpy_01.c
+fn cwe121_cwe805_char_declare_memcpy_01_good() -> Int in 0..=100
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_loop_01.c
+fn cwe121_cwe805_int_declare_loop_01_good() -> I32
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_memcpy_01.c
+fn cwe121_cwe805_int_declare_memcpy_01_good() -> Int in 0..=100
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int64_t_declare_loop_01.c
+fn cwe121_cwe805_int64_t_declare_loop_01_good() -> I64
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_loop_01.c
+fn cwe121_cwe805_struct_declare_loop_01_good() -> I32
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_memcpy_01.c
+fn cwe121_cwe805_struct_declare_memcpy_01_good() -> Int in 0..=100
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncat_01.c
+fn cwe121_cwe805_char_declare_ncat_01_good() -> Int in 0..=100
+
+/// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncpy_01.c
+fn cwe121_cwe805_char_declare_ncpy_01_good() -> Int in 0..=100

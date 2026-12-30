@@ -1,0 +1,90 @@
+/// A deadline may decide what a function gives, so two calls need not agree. Here it
+/// is reached through a function that is passed. All but steady are refused.
+///
+/// The caller passes a function by name.
+fn plain(ys: Array[U8, 1]) -> U8 {
+  if hands(1) == hands(1) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// The call itself, with a function by name.
+fn inlined(ys: Array[U8, 1]) -> U8 {
+  if once(1, f: timed) == once(1, f: timed) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// Through one more function.
+fn deeper(ys: Array[U8, 1]) -> U8 {
+  if again(1, f: timed) == again(1, f: timed) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// A literal that calls what passes one.
+fn lit(ys: Array[U8, 1]) -> U8 {
+  if once(1, f: fn(a) -> hands(a)) == once(1, f: fn(a) -> hands(a)) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// A literal that passes one.
+fn passed(ys: Array[U8, 1]) -> U8 {
+  if once(1, f: fn(a) -> once(a, f: timed)) == once(1, f: fn(a) -> once(a, f: timed)) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// A generic function.
+fn gen(ys: Array[U8, 1]) -> U8 {
+  if same(1, f: timed) == same(1, f: timed) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// With no deadline two calls agree.
+fn steady(ys: Array[U8, 1]) -> U8 {
+  if once(1, f: slow) == once(1, f: slow) {
+    return 0
+  }
+  return ys[3]
+}
+
+fn hands(n: U32) -> U32 {
+  return once(n, f: timed)
+}
+
+fn timed(n: U32) -> U32 {
+  return heavy slow(n) within: 5 else |e| code(e)
+}
+
+fn once(n: U32, f: fn(U32) -> U32) -> U32 {
+  return f(n)
+}
+
+fn again(n: U32, f: fn(U32) -> U32) -> U32 {
+  return once(n, f: f)
+}
+
+fn same[T](n: T, f: fn(T) -> U32) -> U32 {
+  return f(n)
+}
+
+fn code(e: TaskError) -> U32 {
+  return if e == Full {
+    1
+  } else {
+    2
+  }
+}
+
+fn slow(n: U32) -> U32 {
+  return n
+}

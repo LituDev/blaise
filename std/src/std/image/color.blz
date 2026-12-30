@@ -1,0 +1,27 @@
+fn to_ycc(c: Rgb) -> Ycc {
+  // The weights are those of JFIF times 65536.
+  let y = (19595 * c.r + 38470 * c.g + 7471 * c.b + 32768) / 65536
+  let cb = (8421376 + 32768 * c.b - 11056 * c.r - 21712 * c.g) / 65536
+  let cr = (8421376 + 32768 * c.r - 27440 * c.g - 5328 * c.b) / 65536
+  return Ycc { y: clamp(y, lo: 0, hi: 255), cb: clamp(cb, lo: 0, hi: 255), cr: clamp(cr, lo: 0, hi: 255) }
+}
+
+fn from_ycc(c: Ycc) -> Rgb {
+  let y = c.y * 65793
+  let cb = c.cb - 128
+  let cr = c.cr - 128
+  return Rgb { r: whole(y + 91881 * cr), g: whole(y - 22554 * cb - 46802 * cr), b: whole(y + 116130 * cb) }
+}
+
+fn from_cmyk(c: U8, m: U8, y: U8, k: U8) -> Rgb {
+  let light = 255 - k
+  return Rgb { r: (255 - c) * light / 255, g: (255 - m) * light / 255, b: (255 - y) * light / 255 }
+}
+
+fn grey(c: Rgb) -> U8 {
+  return clamp((19595 * c.r + 38470 * c.g + 7471 * c.b + 32768) / 65536, lo: 0, hi: 255)
+}
+
+fn whole(n: Int in -40000000..=40000000) -> U8 {
+  return if n < 0 { 0 } else { min(n / 65536, 255) }
+}

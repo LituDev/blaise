@@ -1,0 +1,39 @@
+test "cwe457_int_01 good" {
+  expect cwe457_int_01_good() == 5
+}
+
+test "cwe457_int64_t_01 good" {
+  expect cwe457_int64_t_01_good() == 5
+}
+
+test "cwe457_double_01 good" {
+  expect cwe457_double_01_good() == 5.0
+}
+
+test "cwe457_struct_01 good" {
+  expect cwe457_struct_01_good() == 3
+}
+
+test "cwe457_char_pointer_01 good" {
+  expect cwe457_char_pointer_01_good() == 6
+}
+
+test "cwe457_int_array_declare_no_init_01 good" {
+  expect cwe457_int_array_declare_no_init_01_good() == 9
+}
+
+test "cwe457_int_array_declare_partial_init_01 good" {
+  expect cwe457_int_array_declare_partial_init_01_good() == 9
+}
+
+test "cwe457_double_array_declare_no_init_01 good" {
+  expect cwe457_double_array_declare_no_init_01_good() == 9.0
+}
+
+test "cwe457_double_array_declare_partial_init_01 good" {
+  expect cwe457_double_array_declare_partial_init_01_good() == 9.0
+}
+
+test "cwe457_struct_array_declare_partial_init_01 good" {
+  expect cwe457_struct_array_declare_partial_init_01_good() == 9
+}

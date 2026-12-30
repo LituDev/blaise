@@ -1,0 +1,82 @@
+use input
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_fgets_01.c
+fn cwe124_cwe839_fgets_01_bad(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_fscanf_01.c
+fn cwe124_cwe839_fscanf_01_bad(data: I32) -> I32 {
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_negative_01.c
+fn cwe124_cwe839_negative_01_bad() -> I32 {
+  let data: I32 = -5
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_rand_01.c
+fn cwe124_cwe839_rand_01_bad(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_connect_socket_01.c
+fn cwe124_cwe839_connect_socket_01_bad(packet: Bytes[max 14]) -> I32 {
+  let data = input.atoi_bytes(packet)
+  var buffer: Array[I32, 10] = filled(0)
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE124_Buffer_Underwrite__char_declare_loop_01.c
+fn cwe124_char_declare_loop_01_bad() -> U8 {
+  var data_buffer: Array[U8, 100] = filled(65)
+  let source: Array[U8, 100] = filled(67)
+  // FLAW: data points 8 bytes before the buffer
+  let base: Int in -8..=0 = -8
+  for i in 0..100 {
+    data_buffer[base + i] = source[i]
+  }
+  return data_buffer[0]
+}
+
+// Juliet: CWE124_Buffer_Underwrite__char_declare_cpy_01.c
+fn cwe124_char_declare_cpy_01_bad() -> U8 {
+  var data_buffer: Array[U8, 100] = filled(65)
+  var source: Array[U8, 100] = filled(67)
+  source[99] = 0
+  // FLAW: data points 8 bytes before the buffer
+  let base: Int in -8..=0 = -8
+  var i: Int in 0..=100 = 0
+  while i < 100 && source[i] != 0 {
+    data_buffer[base + i] = source[i]
+    i = i + 1
+  }
+  return data_buffer[0]
+}

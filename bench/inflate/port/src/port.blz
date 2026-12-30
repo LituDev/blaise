@@ -1,0 +1,10 @@
+use std.compress.flate
+
+fn unpack(xs: View[U8], out: inout Bytes) -> or flate.FlateError {
+  var at: Int in 0..=2147483647 = 0
+  flate.decompress(xs, at, most: 2147483647, out)?
+}
+
+fn pack(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  flate.compress(xs, out)?
+}

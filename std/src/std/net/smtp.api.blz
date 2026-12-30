@@ -1,0 +1,52 @@
+// Hands mail to a server (RFC 5321): the one of your provider, which takes it
+// further. std.net.mail writes the addresses of its headers.
+//
+//   let server = smtp.Server { host: "mail.example.org", port: 587, line: Upgraded, user, password, ms: 30000 }
+//   smtp.send(net, clock, server, from: "a@example.org", to, message)?
+//
+// `message` is the whole mail: its header lines, an empty line, and the text.
+// A light task may send mail: it holds no thread while it waits.
+
+/// Secure: TLS from the start, mostly port 465. Upgraded: the server is asked to
+/// start it, mostly port 587, and has to. Plain: none, for a server on this
+/// machine.
+enum Line { Secure, Upgraded, Plain }
+
+/// No user: it is not signed in. `ms` is how long a mail may take in all. The
+/// address of the host is found on a thread of its own, one of `task_max`.
+type Server {
+  host:     Text[max 253]
+  port:     U16
+  line:     Line
+  user:     Text[max 256]
+  password: Text[max 256]
+  ms:       Int in 0..=3600000
+}
+
+/// Untrusted: its certificate is not good for that host. Insecure: it has no
+/// TLS, or a password would go over a line without. Denied: it does not know the
+/// user. Refused: it does not take the mail, or one of the addresses, and then
+/// nobody gets it.
+error SmtpError {
+  BadAddress
+  NoHost
+  Unreachable
+  Untrusted
+  Insecure
+  Denied
+  Refused
+  Timeout
+  CutOff
+  Malformed
+  NoMemory
+}
+
+/// Sends a mail to all of `to`, whatever its headers say.
+fn send(
+  net: Net,
+  clock: Clock,
+  server: Server,
+  from: Text[max 254],
+  to: View[Text[max 254]],
+  message: View[U8]
+) -> or SmtpError

@@ -1,0 +1,5 @@
+name       = "notes"
+kind       = "bin"
+stack_max  = 524288
+commit     = "on_use"
+[dependencies]

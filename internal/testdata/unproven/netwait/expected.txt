@@ -1,0 +1,14 @@
+src/m.blz:4:11: C001 Net has no member wait; it has listen, connect, accept, port, read, write, close and drop
+src/m.blz:5:11: C003 every wait has a deadline, and this accept has none (expected net.accept(listener, within: ms))
+src/m.blz:7:11: C003 every wait has a deadline, and this read has none (expected net.read(conn, into, within: ms))
+src/m.blz:8:11: C003 every wait has a deadline, and this write has none (expected net.write(conn, bytes, within: ms))
+src/m.blz:10:11: C003 every wait has a deadline, and this connect has none (expected net.connect(address, port, within: ms))
+src/m.blz:17:26: C027 a heavy task uses no sockets, and one calls net.accept: a light one does, or hand what you read to a channel (expected go light serve(...))
+src/m.blz:24:5: C027 c has one ready arm
+src/m.blz:26:5: C002 a ready arm waits for a Listener or a Conn, found U8
+src/m.blz:27:5: C002 an arm waits for a socket with ready, and then reads or accepts itself (expected c ready -> ...)
+src/m.blz:27:21: C030 value x is never used (expected _x if it is not used on purpose)
+src/m.blz:28:5: C002 a ready arm waits for a Listener or a Conn, found Chan[U8, max 1]
+src/m.blz:35:25: C003 every wait has a deadline, labelled within: (expected accept(within: 1000))
+src/m.blz:37:33: V001 ms has range 0..=4294967295, not proven to fit Int in 0..=3600000 (expected 0 <= ms <= 3600000)
+src/m.blz:38:3: C003 close takes 1 arguments, found 2 (expected close(socket))

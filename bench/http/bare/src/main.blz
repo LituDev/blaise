@@ -1,0 +1,107 @@
+// examples/hello without std.net.http: one light task for each client, which looks
+// for the end of a request and sends always the same bytes. What the library costs is
+// measured against it.
+//
+// PORT is the port (8080 when it is not set; 0 lets the system choose).
+
+const CR: U8 = 13
+const LF: U8 = 10
+const REPLY: Text[max 128] = "HTTP/1.1 200 OK\u{d}\nContent-Length: 13\u{d}\nContent-Type: text/plain\u{d}\nConnection: keep-alive\u{d}\n\u{d}\nHello, World!"
+
+error BareError { BadPort, Socket(NetError), Tasks(TaskError), NoRoom }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or BareError {
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    if e == Invalid { fail BadPort }
+    8080
+  }
+  let listener = sys.net.listen(port) else |e| fail Socket(e)
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(bound))
+  var clients: Tasks[max 10000] = tasks()
+  let why = welcome(sys.net, listener, clients)
+  clients.join(within: 0) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Takes clients, and gives why it ended.
+fn welcome(net: Net, listener: Listener, clients: inout Tasks[max 10000]) -> NetError {
+  while true {
+    let conn = net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light serve(net, conn) in clients else { net.drop(conn) }
+  }
+}
+
+fn serve(net: Net, conn: Conn) {
+  // The client left, or is none that speaks HTTP.
+  talk(net, conn) else { net.drop(conn) }
+  net.drop(conn)
+}
+
+/// Answers each whole request, and all that have come with one write.
+fn talk(net: Net, conn: Conn) -> or BareError {
+  var req: Bytes[max 4096] = []
+  var out: Bytes[max 16384] = []
+  while true {
+    let _ = net.read(conn, into: req, within: 60000) else |e| fail Socket(e)
+    var at: Int in 0..=4096 = 0
+    while out.len + REPLY.len <= out.cap {
+      let end = request_end(req, from: at) else break
+      put_reply(out)?
+      at = end
+    }
+    // Full, with no whole request in it.
+    if at == 0 && req.len == req.cap { fail NoRoom }
+    drop_front(req, count: at)
+    send(net, conn, xs: out)?
+    out = []
+  }
+}
+
+fn send(net: Net, conn: Conn, xs: View[U8]) -> or BareError {
+  var at: Count = 0
+  while at < xs.len {
+    let n = net.write(conn, bytes: xs[at..], within: 60000) else |e| fail Socket(e)
+    at = min(at + n, xs.len)
+  }
+}
+
+/// Where the blank line that ends the request starting at `from` ends.
+fn request_end(req: Bytes[max 4096], from: Int in 0..=4096) -> Int in 4..=4096? {
+  for i in from + 3..req.len {
+    if req[i] == LF && req[i - 1] == CR && req[i - 2] == LF && req[i - 3] == CR {
+      return some(i + 1)
+    }
+  }
+  return none
+}
+
+/// Appends the answer to `out`, all or nothing.
+fn put_reply(out: inout Bytes[max 16384]) -> or BareError {
+  if out.len + REPLY.len > out.cap { fail NoRoom }
+  for i in 0..REPLY.len {
+    out.push(REPLY[i]) else fail NoRoom
+  }
+}
+
+/// Removes the first `count` bytes of `buf`.
+fn drop_front(buf: inout Bytes[max 4096], count: Int in 0..=4096) {
+  if count >= buf.len {
+    buf = []
+    return
+  }
+  let rest: Bytes[max 4096] = copy(buf[count..buf.len])
+  buf = rest
+}

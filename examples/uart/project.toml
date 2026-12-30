@@ -1,0 +1,5 @@
+name       = "uart"
+kind       = "lib"
+os         = "none"
+stack_max  = 4096
+[dependencies]

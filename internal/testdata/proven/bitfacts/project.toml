@@ -1,0 +1,4 @@
+name       = "bitfacts"
+kind       = "lib"
+stack_max  = 65536
+[dependencies]

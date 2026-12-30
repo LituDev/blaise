@@ -1,0 +1,7 @@
+test "cwe665_char_cat_01 good" {
+  expect cwe665_char_cat_01_good() == 99
+}
+
+test "cwe665_char_ncat_01 good" {
+  expect cwe665_char_ncat_01_good() == 99
+}

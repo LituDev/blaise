@@ -1,0 +1,205 @@
+use std.crypto.aes
+use std.encoding.base64
+use std.os
+use std.os.files
+use std.slices
+use vault.keys
+use vault.pieces
+
+// Seals files for someone whose public key one has, so that not even a quantum
+// computer opens them:
+//
+//   vault new me                 makes me.key, to keep, and me.pub, to give away
+//   vault seal me.pub a.tar a.vault
+//   vault open me.key a.vault a.tar
+//
+// Nobody but its author has looked for mistakes in it.
+
+const TASKS: U32 = 8
+
+/// One file on its way to another, and the size of the one without its head.
+type Work {
+  from: Text[max 4096]
+  to:   Text[max 4096]
+  key:  aes.Key
+  seal: Bool
+  size: Int in 0..=1000000000000000
+}
+
+/// The pieces from `first` on, before `end`, of `count` in all.
+type Part {
+  first: Int in 0..=1000000000000
+  end:   Int in 0..=1000000000000
+  count: Int in 1..=1000000000000
+}
+
+enum Outcome { Fine, Broken(VaultError) }
+
+error VaultError { Usage, File(os.OsError), Files(files.FilesError), Key(keys.KeysError), Piece(pieces.PieceError), Start(TaskError), Lost(ChanError), Changed, Failed }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("vault new NAME")
+      sys.stderr.write_line("vault seal NAME.pub FILE SEALED")
+      sys.stderr.write_line("vault open NAME.key SEALED FILE")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or VaultError {
+  let what = argument(sys.args, at: 0)?
+  let name = argument(sys.args, at: 1)?
+  if what == "new" { return new_keys(sys, name) }
+  let from = argument(sys.args, at: 2)?
+  let to = argument(sys.args, at: 3)?
+  let key = read_key(sys.fs, path: name)?
+  var info = os.Info { size: 0, modified: 0, mode: 0, folder: false, link: false }
+  os.stat(sys.fs, path: from, out: info) else |e| fail File(e)
+  var size: Int in 0..=1000000000000000 = narrow(info.size) else fail Failed
+  var head: Bytes[max 1140] = []
+  if what == "seal" {
+    let own = keys.lock(sys, public: key, head) else |e| fail Key(e)
+    copy_file(sys.fs, w: Work { from, to, key: own, seal: true, size }, head)?
+  } else if what == "open" {
+    if size < keys.HEAD { fail Key(BadFile) }
+    size = size - keys.HEAD
+    let own = keys.unlock(key, head: head_of(sys.fs, path: from)?) else |e| fail Key(e)
+    copy_file(sys.fs, w: Work { from, to, key: own, seal: false, size }, head)?
+  } else {
+    fail Usage
+  }
+}
+
+fn head_of(fs: Fs, path: Text[max 4096]) -> Bytes[max 1140] or VaultError {
+  var file = os.open(fs, path) else |e| fail File(e)
+  var start: Bytes[max 65536] = []
+  let _ = os.read(file, into: start) else |e| fail File(e)
+  if start.len < keys.HEAD { fail Key(BadFile) }
+  var head: Bytes[max 1140] = []
+  head.append(start[0..keys.HEAD]) else fail Failed
+  return head
+}
+
+fn argument(args: Args, at: Int in 0..=3) -> Text[max 4096] or VaultError {
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(args, at, into: raw) else fail Usage
+  return utf8(raw) else fail Usage
+}
+
+fn new_keys(sys: System, name: Text[max 4096]) -> or VaultError {
+  let private = keys.generate(sys) else |e| fail Key(e)
+  let public = keys.public_of(private) else |e| fail Key(e)
+  // Never over a key that is there: what it opens would be lost.
+  let hidden = with_end(name, end: ".key")?
+  var file = os.create_new(sys.fs, path: hidden) else |e| fail File(e)
+  os.chmod(sys.fs, path: hidden, mode: 0b110_000_000) else |e| fail File(e)
+  var text: Bytes = []
+  base64.encode(private, out: text) else fail Failed
+  os.write(file, bytes: text) else |e| fail File(e)
+  os.close(file) else |e| fail File(e)
+  var shown: Bytes = []
+  base64.encode(public, out: shown) else fail Failed
+  files.write_file(sys.fs, path: with_end(name, end: ".pub")?, bytes: shown) else |e| fail Files(e)
+}
+
+fn with_end(name: Text[max 4096], end: Text[max 8]) -> Text[max 4096] or VaultError {
+  var t = name
+  t.append(end) else fail Usage
+  return t
+}
+
+fn read_key(fs: Fs, path: Text[max 4096]) -> Bytes[max 2048] or VaultError {
+  var text: Bytes = []
+  files.read_file(fs, path, most: 8192, out: text) else |e| fail Files(e)
+  var raw: Bytes = []
+  base64.decode(text, out: raw) else fail Key(BadKey)
+  var key: Bytes[max 2048] = []
+  key.append(raw) else fail Key(BadKey)
+  return key
+}
+
+/// Writes to a file beside `to`, which gets its name only when all is well:
+/// what is not proven to the end is never seen under it.
+fn copy_file(fs: Fs, w: Work, head: View[U8]) -> or VaultError {
+  let beside = with_end(w.to, end: ".part")?
+  var out = os.create(fs, path: beside) else |e| fail File(e)
+  os.write(out, bytes: head) else |e| fail File(e)
+  os.close(out) else |e| fail File(e)
+  let size = if w.seal { pieces.PLAIN } else { pieces.SEALED }
+  let count: Int in 0..=1000000000000 = narrow((w.size + size - 1) / size) else fail Failed
+  let said: Chan[Outcome, max 8] = chan() else |e| fail Start(e)
+  crew(fs, w, beside, count: max(count, 1), at: 0, said) else |e| {
+    os.remove(fs, path: beside) else |r| fail File(r)
+    fail e
+  }
+  os.rename(fs, path: beside, to: w.to) else |e| fail File(e)
+}
+
+/// Starts task `at` and those after it, and waits for each. Every one has its own
+/// stretch of the pieces, and its own handles of both files.
+fn crew(fs: Fs, w: Work, beside: Text[max 4096], count: Int in 1..=1000000000000, at: Int in 0..=8, said: Chan[Outcome, max 8]) -> or VaultError
+  recurses max 9 else Failed
+{
+  if at >= TASKS { return }
+  let part = Part { first: count * at / TASKS, end: count * (at + 1) / TASKS, count }
+  let file = os.open(fs, path: w.from) else |e| fail File(e)
+  let out = os.update(fs, path: beside) else |e| fail File(e)
+  let task = go heavy treat(file, out, w, part, said) else |e| fail Start(e)
+  var failed: VaultError? = none
+  crew(fs, w, beside, count, at: at + 1, said) else |e| { failed = some(e) }
+  task.join(within: 3600000) else |e| fail Start(e)
+  if failed is some(e) { fail e }
+  let o = said.recv(within: 0) else |e| fail Lost(e)
+  if o is Broken(e) { fail e }
+}
+
+/// A task: seals or opens its pieces, and says how that went.
+fn treat(file: sink os.File, out: sink os.File, w: Work, part: Part, said: Chan[Outcome, max 8]) {
+  var from = file
+  var to = out
+  var o: Outcome = Fine
+  pump(from, out: to, w, part) else |e| { o = Broken(e) }
+  // What is still in memory is written now, and may not fit on the disk.
+  os.close(to) else |e| { o = Broken(File(e)) }
+  said.send(o, within: 0) else |_e| said.close()
+}
+
+fn pump(file: inout os.File, out: inout os.File, w: Work, part: Part) -> or VaultError {
+  let size = if w.seal { pieces.PLAIN } else { pieces.SEALED }
+  let becomes = if w.seal { pieces.SEALED } else { pieces.PLAIN }
+  // The head is in front of what is sealed.
+  let skip = if w.seal { 0 } else { keys.HEAD }
+  let ahead = if w.seal { keys.HEAD } else { 0 }
+  os.seek(file, at: skip + part.first * size) else |e| fail File(e)
+  os.seek(out, at: ahead + part.first * becomes) else |e| fail File(e)
+  var buf: Bytes[max 131072] = []
+  for i in part.first..part.end {
+    let last = i + 1 == part.count
+    let n = if last { w.size - min(i * size, w.size) } else { size }
+    if n > size { fail Failed }
+    while buf.len < n { fill(file, buf)? }
+    var made: Bytes = []
+    let at = pieces.Place { number: i, last }
+    if w.seal {
+      pieces.seal(w.key, at, plain: buf[0..n], out: made) else |e| fail Piece(e)
+    } else {
+      pieces.open(w.key, at, sealed: buf[0..n], out: made) else |e| fail Piece(e)
+    }
+    os.write(out, bytes: made) else |e| fail File(e)
+    slices.delete(buf, from: 0, to: n)
+  }
+}
+
+fn fill(file: inout os.File, buf: inout Bytes[max 131072]) -> or VaultError {
+  var more: Bytes[max 65536] = []
+  let _ = os.read(file, into: more) else |e| {
+    if e == End { fail Changed }
+    fail File(e)
+  }
+  buf.append(more) else fail Failed
+}

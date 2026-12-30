@@ -1,0 +1,27 @@
+fn insert[T](t: inout Tree[T], x: T, before: fn(T, T) -> Bool) -> or Full {
+  let at = t.nodes.len
+  t.nodes.push(Node { value: copy(x), left: none, right: none })?
+  var i: U8 = 0
+  while i < at {
+    let goes_left = before(x, t.nodes[i].value)
+    let next = if goes_left { t.nodes[i].left } else { t.nodes[i].right }
+    if next is some(n) {
+      i = n
+      continue
+    }
+    if goes_left { t.nodes[i].left = some(at) } else { t.nodes[i].right = some(at) }
+    return
+  }
+}
+
+fn holds[T](t: Tree[T], x: T, before: fn(T, T) -> Bool) -> Bool {
+  var i: U8 = 0
+  while i < t.nodes.len {
+    let value = t.nodes[i].value
+    if !before(x, value) && !before(value, x) { return true }
+    let next = if before(x, value) { t.nodes[i].left } else { t.nodes[i].right }
+    let n = next else return false
+    i = n
+  }
+  return false
+}

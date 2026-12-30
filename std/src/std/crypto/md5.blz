@@ -1,0 +1,116 @@
+use std.simd
+
+const START: Array[U32, 4] = [
+  0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476,
+]
+const SINES: Array[U32, 64] = [
+  0xD76AA478, 0xE8C7B756, 0x242070DB, 0xC1BDCEEE, 0xF57C0FAF, 0x4787C62A, 0xA8304613, 0xFD469501,
+  0x698098D8, 0x8B44F7AF, 0xFFFF5BB1, 0x895CD7BE, 0x6B901122, 0xFD987193, 0xA679438E, 0x49B40821,
+  0xF61E2562, 0xC040B340, 0x265E5A51, 0xE9B6C7AA, 0xD62F105D, 0x02441453, 0xD8A1E681, 0xE7D3FBC8,
+  0x21E1CDE6, 0xC33707D6, 0xF4D50D87, 0x455A14ED, 0xA9E3E905, 0xFCEFA3F8, 0x676F02D9, 0x8D2A4C8A,
+  0xFFFA3942, 0x8771F681, 0x6D9D6122, 0xFDE5380C, 0xA4BEEA44, 0x4BDECFA9, 0xF6BB4B60, 0xBEBFBC70,
+  0x289B7EC6, 0xEAA127FA, 0xD4EF3085, 0x04881D05, 0xD9D4D039, 0xE6DB99E5, 0x1FA27CF8, 0xC4AC5665,
+  0xF4292244, 0x432AFF97, 0xAB9423A7, 0xFC93A039, 0x655B59C3, 0x8F0CCC92, 0xFFEFF47D, 0x85845DD1,
+  0x6FA87E4F, 0xFE2CE6E0, 0xA3014314, 0x4E0811A1, 0xF7537E82, 0xBD3AF235, 0x2AD7D2BB, 0xEB86D391,
+]
+
+fn new() -> Digest {
+  return Digest { h: copy(START), block: filled(0), used: 0, total: 0 }
+}
+
+fn write(d: inout Digest, xs: View[U8]) {
+  d.total = d.total + xs.len
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    if d.used == 0 && xs.len - at >= 64 {
+      let whole = (xs.len - at) / 64 * 64
+      if simd.md5_blocks(d.h, sines: SINES, xs: xs[at..at + whole]) {
+        at = at + whole
+      } else {
+        mix(d.h, xs: xs[at..at + 64])
+        at = at + 64
+      }
+    } else {
+      put(d, b: xs[at])
+      at = at + 1
+    }
+  }
+}
+
+fn sum(d: inout Digest) -> Array[U8, 16] {
+  let size: Wrap[U64] = d.total * 8
+  put(d, b: 0x80)
+  // Zeros up to the last bytes of a block, which say the size.
+  for _i in 0..64 {
+    if d.used == 56 { break }
+    put(d, b: 0)
+  }
+  write_le(d.block, at: 56, value: bits(size))
+  mix(d.h, xs: d.block)
+  var out: Array[U8, 16] = filled(0)
+  for i in 0..4 { write_le(out, at: i * 4, value: d.h[i]) }
+  d = new()
+  return out
+}
+
+fn checksum(xs: View[U8]) -> Array[U8, 16] {
+  var d = new()
+  write(d, xs)
+  return sum(d)
+}
+
+/// Adds one byte, and mixes the block it fills.
+fn put(d: inout Digest, b: U8) {
+  d.block[d.used] = b
+  if d.used == 63 {
+    mix(d.h, xs: d.block)
+    d.used = 0
+  } else {
+    d.used = d.used + 1
+  }
+}
+
+fn rot(x: Wrap[U32], by: Int in 1..=31) -> Wrap[U32] {
+  return (x << by) | (x >> (32 - by))
+}
+
+fn mix(h: inout Array[U32, 4], xs: View[U8])
+  requires xs.len >= 64
+{
+  if simd.md5_blocks(h, sines: SINES, xs: xs[0..64]) { return }
+  var w: Array[Wrap[U32], 16] = filled(0)
+  for i in 0..16 { w[i] = read_le(xs, at: i * 4) }
+  var a: Wrap[U32] = h[0]
+  var b: Wrap[U32] = h[1]
+  var c: Wrap[U32] = h[2]
+  var d: Wrap[U32] = h[3]
+  // Four rounds at a time, each with the names one place on.
+  for i in 0..4 {
+    a = b + rot(a + (d ^ (b & (c ^ d))) + SINES[i * 4] + w[4 * i % 16], by: 7)
+    d = a + rot(d + (c ^ (a & (b ^ c))) + SINES[1 + i * 4] + w[(4 * i + 1) % 16], by: 12)
+    c = d + rot(c + (b ^ (d & (a ^ b))) + SINES[2 + i * 4] + w[(4 * i + 2) % 16], by: 17)
+    b = c + rot(b + (a ^ (c & (d ^ a))) + SINES[3 + i * 4] + w[(4 * i + 3) % 16], by: 22)
+  }
+  for i in 0..4 {
+    a = b + rot(a + (c ^ (d & (b ^ c))) + SINES[16 + i * 4] + w[(20 * i + 1) % 16], by: 5)
+    d = a + rot(d + (b ^ (c & (a ^ b))) + SINES[17 + i * 4] + w[(20 * i + 6) % 16], by: 9)
+    c = d + rot(c + (a ^ (b & (d ^ a))) + SINES[18 + i * 4] + w[(20 * i + 11) % 16], by: 14)
+    b = c + rot(b + (d ^ (a & (c ^ d))) + SINES[19 + i * 4] + w[(20 * i + 16) % 16], by: 20)
+  }
+  for i in 0..4 {
+    a = b + rot(a + (b ^ c ^ d) + SINES[32 + i * 4] + w[(12 * i + 5) % 16], by: 4)
+    d = a + rot(d + (a ^ b ^ c) + SINES[33 + i * 4] + w[(12 * i + 8) % 16], by: 11)
+    c = d + rot(c + (d ^ a ^ b) + SINES[34 + i * 4] + w[(12 * i + 11) % 16], by: 16)
+    b = c + rot(b + (c ^ d ^ a) + SINES[35 + i * 4] + w[(12 * i + 14) % 16], by: 23)
+  }
+  for i in 0..4 {
+    a = b + rot(a + (c ^ (b | (d ^ 0xFFFFFFFF))) + SINES[48 + i * 4] + w[28 * i % 16], by: 6)
+    d = a + rot(d + (b ^ (a | (c ^ 0xFFFFFFFF))) + SINES[49 + i * 4] + w[(28 * i + 7) % 16], by: 10)
+    c = d + rot(c + (a ^ (d | (b ^ 0xFFFFFFFF))) + SINES[50 + i * 4] + w[(28 * i + 14) % 16], by: 15)
+    b = c + rot(b + (d ^ (c | (a ^ 0xFFFFFFFF))) + SINES[51 + i * 4] + w[(28 * i + 21) % 16], by: 21)
+  }
+  h[0] = bits(a + h[0])
+  h[1] = bits(b + h[1])
+  h[2] = bits(c + h[2])
+  h[3] = bits(d + h[3])
+}

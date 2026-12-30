@@ -1,0 +1,3 @@
+name      = "testonly"
+kind      = "lib"
+stack_max = 65536

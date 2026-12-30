@@ -1,0 +1,31 @@
+use std.mmio
+
+fn half(x: F64) -> F64 {
+  return x / 2.0
+}
+
+fn told(c: Clock) -> U64 {
+  return c.millis()
+}
+
+fn deep(n: Int in 0..=9) -> U8 or DeepError {
+  if n == 0 { return 1 }
+  return deep(n - 1)?
+}
+
+fn odd(r: mmio.Region, at: Int in 0..=4294967295) -> U32 {
+  return mmio.read32(r, at)
+}
+
+fn past(r: mmio.Region) -> U32 {
+  return mmio.read32(r, at: 32)
+}
+
+fn fine(r: mmio.Region, i: Int in 0..=7) -> U32 {
+  return mmio.read32(r, at: i * 4)
+}
+
+fn large(xs: Bytes[max 65536]) -> U8 {
+  let part = xs[0..xs.len / 2]
+  return if part.len > 0 { part[0] } else { 0 }
+}

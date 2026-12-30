@@ -1,0 +1,159 @@
+use dns.names
+use dns.zone
+
+/// The name at byte 12, where every question has its own.
+const ASKED: Array[U8, 2] = [0xC0, 12]
+
+/// Says that answers of up to 4096 bytes are fine here too.
+const OPT: Array[U8, 11] = [0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0]
+
+/// What is asked. `end` is where the question ends, and `most` how many bytes the
+/// answer may have.
+type Question {
+  name: Bytes[max 255]
+  kind: U16
+  end:  Int in 17..=65535
+  most: Int in 512..=4096
+  edns: Bool
+}
+
+/// How an answer goes: records found, and what its head says.
+type Reply {
+  answers:   Int in 0..=65535
+  authority: Int in 0..=1
+  code:      Int in 0..=15
+  cut:       Bool
+}
+
+/// The reply's code in the head of an answer.
+error Refusal { Malformed, NotKnown }
+
+fn answer(query: View[U8], out: inout Bytes[max 4096]) -> Bool {
+  out = []
+  // Less than a head, or itself an answer: two servers would never stop.
+  if query.len < 12 || query[2] >= 128 { return false }
+  let q = question(query) else |e| {
+    let no = Reply { answers: 0, authority: 0, code: if e == Malformed { 1 } else { 4 }, cut: false }
+    out.append(head(query, r: no, asked: 0, more: 0)) else return false
+    return true
+  }
+  var r = Reply { answers: 0, authority: 0, code: 0, cut: false }
+  out.append(head(query, r, asked: 1, more: 0)) else return false
+  if q.end > query.len || q.end - 12 > 4000 { return false }
+  out.append(query[12..q.end]) else return false
+  let room = if q.edns { q.most - 11 } else { q.most }
+  find(q, room, r, out)
+  if r.cut && q.end <= out.len { out.truncate(q.end) }
+  if q.edns && out.len + 11 <= 4096 {
+    out.append(OPT) else return false
+  }
+  let top = head(query, r, asked: 1, more: if q.edns { 1 } else { 0 })
+  for i in 0..min(12, out.len) { out[i] = top[i] }
+  return true
+}
+
+/// The twelve bytes an answer starts with.
+fn head(query: View[U8], r: Reply, asked: Int in 0..=1, more: Int in 0..=1) -> Array[U8, 12]
+  requires query.len >= 12
+{
+  let cut: Int in 0..=2 = if r.cut { 2 } else { 0 }
+  // An answer, by who knows, the question's kind and wish for recursion.
+  let flags = 0x84 | cut | (query[2] & 0x79)
+  let answers = if r.cut { 0 } else { r.answers }
+  let authority = if r.cut { 0 } else { r.authority }
+  return [query[0], query[1], flags, r.code, 0, asked, answers >> 8, answers & 255, 0, authority, 0, more]
+}
+
+fn question(xs: View[U8]) -> Question or Refusal
+  requires xs.len >= 12
+  ensures result.end <= xs.len
+{
+  if (xs[2] & 0x78) != 0 { fail NotKnown }
+  if xs[4] != 0 || xs[5] != 1 || xs.len > 65535 { fail Malformed }
+  let name = names.read(xs, at: 12) else fail Malformed
+  let at = 12 + name.len
+  if at + 4 > xs.len { fail Malformed }
+  let kind: U16 = read_be(xs, at: at)
+  var q = Question { name, kind, end: at + 4, most: 512, edns: false }
+  // The one thing read of what follows: how much the other side can take.
+  if xs[10] == 0 && xs[11] > 0 && xs[7] == 0 && xs[9] == 0 && at + 15 <= xs.len {
+    if xs[at + 4] == 0 && xs[at + 5] == 0 && xs[at + 6] == 41 {
+      let most: U16 = read_be(xs, at: at + 7)
+      q.most = clamp(most, lo: 512, hi: 4096)
+      q.edns = true
+    }
+  }
+  return q
+}
+
+/// Adds the records that answer, going from one name to the next where a CNAME
+/// says so.
+fn find(q: Question, room: Int in 0..=4096, r: inout Reply, out: inout Bytes[max 4096])
+  reads zone.records, zone.index
+{
+  var name = q.name
+  var owner: Bytes[max 255] = []
+  owner.append(ASKED) else return
+  for _hop in 0..8 {
+    let known = known_as(name) else {
+      no_records(name, room, r, out, code: 3)
+      return
+    }
+    var on: Bytes[max 255]? = none
+    var found = false
+    var at = zone.next(known, after: none)
+    while at is some(id) {
+      at = zone.next(known, after: at)
+      let kind = zone.kind(id)
+      let leads = kind == zone.CNAME && q.kind != zone.CNAME
+      if kind != q.kind && q.kind != 255 && !leads { continue }
+      found = true
+      if !zone.write(id, owner, most: room, out) || r.answers == 65535 {
+        r.cut = true
+        return
+      }
+      r.answers = r.answers + 1
+      if leads && q.kind != 255 { on = some(zone.target(id)) }
+    }
+    if !found { no_records(name, room, r, out, code: 0) }
+    name = on else return
+    owner = copy(name)
+  }
+}
+
+/// The name under which records are known: itself, or one with a star in place of
+/// its first parts.
+fn known_as(name: Bytes[max 255]) -> Bytes[max 255]?
+  reads zone.records, zone.index
+{
+  if zone.next(name, after: none) != none { return some(copy(name)) }
+  var at: Int in 0..=255 = 0
+  while names.parent(name, at) is some(up) {
+    at = up
+    var star: Bytes[max 255] = [1, 42]
+    if at > name.len || name.len - at > 253 { return none }
+    star.append(name[at..]) else return none
+    if zone.next(star, after: none) != none { return some(star) }
+    // A name that is there hides the stars above it.
+    if zone.next(name[at..], after: none) != none { return none }
+  }
+  return none
+}
+
+/// Says that there is nothing, and who says so; for a name in no zone of ours,
+/// that it is not ours to answer.
+fn no_records(name: Bytes[max 255], room: Int in 0..=4096, r: inout Reply, out: inout Bytes[max 4096], code: Int in 0..=15)
+  reads zone.records, zone.index
+{
+  var at: Int in 0..=255 = 0
+  while at < name.len {
+    if zone.first_of(name[at..], kind: zone.SOA) is some(i) {
+      r.code = code
+      if zone.write(i, owner: name[at..], most: room, out) { r.authority = 1 } else { r.cut = true }
+      return
+    }
+    at = names.parent(name, at) else break
+  }
+  // What a CNAME of ours leads to may be elsewhere: that is no failure.
+  if r.answers == 0 { r.code = 5 }
+}

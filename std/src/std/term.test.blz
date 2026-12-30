@@ -1,0 +1,56 @@
+fn typed_as(text: Text[max 128]) -> Press?
+  writes typed
+{
+  typed.pending = []
+  typed.pending.append(text) else return none
+  return key(true)
+}
+
+test "characters, and the keys that are one byte" {
+  expect typed_as("a") == some(bare(Char(0x61)))
+  expect typed_as("é") == some(bare(Char(0xE9)))
+  expect typed_as("😀") == some(bare(Char(0x1F600)))
+  expect typed_as("\r") == some(bare(Enter))
+  expect typed_as("\t") == some(bare(Tab))
+  expect typed_as("\u{7F}") == some(bare(Backspace))
+  expect typed_as("\u{3}") == some(Press { key: Char(0x63), ctrl: true, alt: false, shift: false })
+  expect typed_as("\u{0}") == some(Press { key: Char(0x20), ctrl: true, alt: false, shift: false })
+}
+
+test "sequences, with what was held" {
+  expect typed_as("\u{1B}[A") == some(bare(Up))
+  expect typed_as("\u{1B}OA") == some(bare(Up))
+  expect typed_as("\u{1B}[1;5C") == some(Press { key: Right, ctrl: true, alt: false, shift: false })
+  expect typed_as("\u{1B}[3~") == some(bare(Delete))
+  expect typed_as("\u{1B}[3;2~") == some(Press { key: Delete, ctrl: false, alt: false, shift: true })
+  expect typed_as("\u{1B}[Z") == some(Press { key: Tab, ctrl: false, alt: false, shift: true })
+  expect typed_as("\u{1B}OP") == some(bare(Function(1)))
+  expect typed_as("\u{1B}[24~") == some(bare(Function(12)))
+  expect typed_as("\u{1B}[[C") == some(bare(Function(3)))
+  expect typed_as("\u{1B}x") == some(Press { key: Char(0x78), ctrl: false, alt: true, shift: false })
+  expect typed_as("\u{1B}") == some(bare(Escape))
+  expect typed_as("\u{1B}[") == some(Press { key: Char(0x5B), ctrl: false, alt: true, shift: false })
+}
+
+test "a key may come in parts, and several at once" {
+  typed.pending.append("\u{1B}[1;") else fail
+  expect key(false) == none
+  typed.pending.append("5Aqé") else fail
+  expect key(false) == some(Press { key: Up, ctrl: true, alt: false, shift: false })
+  expect key(false) == some(bare(Char(0x71)))
+  expect key(false) == some(bare(Char(0xE9)))
+  expect key(false) == none
+  typed.pending = [0x1B, 0xC3]
+  expect key(false) == none
+  expect typed.pending.len == 2
+  typed.pending.push(0xA9) else fail
+  expect key(false) == some(Press { key: Char(0xE9), ctrl: false, alt: true, shift: false })
+}
+
+test "what is no key is passed over" {
+  typed.pending.append("\u{1B}[200~\u{1B}[?1;2cz") else fail
+  expect key(false) == some(bare(Char(0x7A)))
+  typed.pending = [0xFF, 0x61]
+  expect key(false) == some(bare(Char(0xFFFD)))
+  expect key(false) == some(bare(Char(0x61)))
+}

@@ -1,0 +1,261 @@
+use kv.resp
+use kv.store
+use std.strconv
+
+/// When SET is to do nothing.
+enum Only { Always, New, Old }
+
+type Conditions {
+  expires: U64
+  only:    Only
+}
+
+/// Why a command was not run; its text is the client's answer.
+error Refusal { Args, NoInt, Syntax, Unknown, Store(store.StoreError) }
+
+fn run(xs: View[U8], args: List[resp.Span, max 1024], now: U64, out: inout Bytes[max 262144]) -> Bool {
+  if args.len == 0 { return true }
+  let name = word(xs, args, at: 0)
+  let before = out.len
+  if name == "QUIT" {
+    resp.simple(out, text: "OK")
+    return false
+  }
+  dispatch(name, xs, args, now, out) else |e| {
+    if before <= out.len { out.truncate(before) }
+    refuse(e, out)
+  }
+  return true
+}
+
+fn refuse(e: Refusal, out: inout Bytes[max 262144]) {
+  match e {
+    Args        -> resp.failure(out, text: "ERR wrong number of arguments")
+    NoInt       -> resp.failure(out, text: "ERR value is not an integer or out of range")
+    Syntax      -> resp.failure(out, text: "ERR syntax error")
+    Unknown     -> resp.failure(out, text: "ERR unknown command")
+    Store(what) -> match what {
+      Full      -> resp.failure(out, text: "OOM the store is full")
+      TooLong   -> resp.failure(out, text: "ERR key or value too long")
+      NotNumber -> resp.failure(out, text: "ERR value is not an integer or out of range")
+    }
+  }
+}
+
+fn dispatch(name: Text[max 16], xs: View[U8], args: List[resp.Span, max 1024], now: U64, out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  if name == "GET" {
+    exactly(args, n: 2)?
+    value(key_of(xs, args, at: 1)?, now, out)?
+  } else if name == "SET" {
+    set_key(xs, args, now, out)?
+  } else if name == "INCR" || name == "DECR" || name == "INCRBY" || name == "DECRBY" {
+    count_up(name, xs, args, now, out)?
+  } else if name == "DEL" || name == "EXISTS" || name == "UNLINK" {
+    each_key(name, xs, args, now, out)?
+  } else if name == "MGET" {
+    if args.len < 2 { fail Args }
+    resp.list(out, len: args.len - 1)
+    for i in 1..args.len { value(key_of(xs, args, at: i)?, now, out)? }
+  } else if name == "MSET" {
+    set_keys(xs, args, out)?
+  } else if name == "EXPIRE" || name == "PEXPIRE" || name == "TTL" || name == "PTTL" || name == "PERSIST" {
+    lifetime(name, xs, args, now, out)?
+  } else {
+    server(name, xs, args, out)?
+  }
+}
+
+/// The commands that are about no key.
+fn server(name: Text[max 16], xs: View[U8], args: List[resp.Span, max 1024], out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  if name == "PING" {
+    resp.simple(out, text: "PONG")
+  } else if name == "ECHO" {
+    exactly(args, n: 2)?
+    let text = key_of(xs, args, at: 1)?
+    resp.bulk(out, len: some(text.len))
+    out.append(text) else fail Args
+    resp.end(out)
+  } else if name == "DBSIZE" {
+    resp.number(out, n: store.count())
+  } else if name == "FLUSHALL" || name == "FLUSHDB" {
+    store.clear()
+    resp.simple(out, text: "OK")
+  } else if name == "SELECT" || name == "CLIENT" {
+    resp.simple(out, text: "OK")
+  } else if name == "COMMAND" || name == "CONFIG" {
+    resp.list(out, len: 0)
+  } else {
+    fail Unknown
+  }
+}
+
+fn exactly(args: List[resp.Span, max 1024], n: U32) -> or Refusal {
+  if args.len != n { fail Args }
+}
+
+/// A command or an option in capitals; "" for what is too long to be one.
+fn word(xs: View[U8], args: List[resp.Span, max 1024], at: Int in 0..=1023) -> Text[max 16] {
+  let s = args.get(at) else return ""
+  var name: Bytes[max 16] = []
+  if s.len > 16 || s.at + s.len > xs.len { return "" }
+  for i in s.at..s.at + s.len {
+    let c = xs[i]
+    let _ = name.push(if c >= 97 && c <= 122 { c - 32 } else { c }) else return ""
+  }
+  return utf8(name) else ""
+}
+
+fn key_of(xs: View[U8], args: List[resp.Span, max 1024], at: Int in 0..=1023) -> Bytes[max 128] or Refusal {
+  let s = args.get(at) else fail Args
+  if s.at + s.len > xs.len { fail Args }
+  var key: Bytes[max 128] = []
+  key.append(xs[s.at..s.at + s.len]) else fail Store(TooLong)
+  return key
+}
+
+fn number_of(xs: View[U8], args: List[resp.Span, max 1024], at: Int in 0..=1023) -> I64 or Refusal {
+  let text = key_of(xs, args, at)?
+  return strconv.atoi(text) else fail NoInt
+}
+
+/// Answers with the value of a key.
+fn value(key: Bytes[max 128], now: U64, out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  let id = store.find(key, now) else {
+    resp.bulk(out, len: none)
+    return
+  }
+  resp.bulk(out, len: some(store.size(id)))
+  if !store.read(id, out) || out.len > 262000 { fail Store(TooLong) }
+  resp.end(out)
+}
+
+fn put(xs: View[U8], args: List[resp.Span, max 1024], at: Int in 1..=1022, expires: U64) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  let key = key_of(xs, args, at)?
+  let v = args.get(at + 1) else fail Args
+  if v.at + v.len > xs.len { fail Args }
+  store.put(key, value: xs[v.at..v.at + v.len], expires) else |e| fail Store(e)
+}
+
+fn set_key(xs: View[U8], args: List[resp.Span, max 1024], now: U64, out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  if args.len < 3 { fail Args }
+  if args.len > 3 {
+    let c = conditions(xs, args, now)?
+    let there = store.find(key_of(xs, args, at: 1)?, now) != none
+    if (c.only == New && there) || (c.only == Old && !there) {
+      resp.bulk(out, len: none)
+      return
+    }
+    put(xs, args, at: 1, expires: c.expires)?
+  } else {
+    put(xs, args, at: 1, expires: 0)?
+  }
+  resp.simple(out, text: "OK")
+}
+
+fn conditions(xs: View[U8], args: List[resp.Span, max 1024], now: U64) -> Conditions or Refusal {
+  var c = Conditions { expires: 0, only: Always }
+  var at: Int in 3..=1024 = 3
+  while at < args.len {
+    let name = word(xs, args, at)
+    at = at + 1
+    if name == "NX" {
+      c.only = New
+    } else if name == "XX" {
+      c.only = Old
+    } else if name == "EX" || name == "PX" {
+      if at >= args.len { fail Syntax }
+      c.expires = moment(number_of(xs, args, at)?, seconds: name == "EX", now)?
+      at = at + 1
+    } else {
+      fail Syntax
+    }
+  }
+  return c
+}
+
+/// The time `n` seconds or milliseconds from now.
+fn moment(n: I64, seconds: Bool, now: U64) -> U64 or Refusal {
+  if n < 1 || n > 1_000_000_000_000 || now > 1_000_000_000_000_000 { fail NoInt }
+  if seconds { return now + n * 1000 }
+  return now + n
+}
+
+fn set_keys(xs: View[U8], args: List[resp.Span, max 1024], out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  if args.len < 3 || args.len % 2 == 0 { fail Args }
+  var at: Int in 1..=1026 = 1
+  while at + 1 < args.len {
+    put(xs, args, at, expires: 0)?
+    at = at + 2
+  }
+  resp.simple(out, text: "OK")
+}
+
+fn count_up(name: Text[max 16], xs: View[U8], args: List[resp.Span, max 1024], now: U64, out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  var by: I64 = 1
+  if name == "INCRBY" || name == "DECRBY" {
+    exactly(args, n: 3)?
+    by = number_of(xs, args, at: 2)?
+  } else {
+    exactly(args, n: 2)?
+  }
+  if name == "DECR" || name == "DECRBY" { by = narrow(0 - by) else fail NoInt }
+  let n = store.add(key_of(xs, args, at: 1)?, n: by, now) else |e| fail Store(e)
+  resp.number(out, n)
+}
+
+/// Deletes the keys or counts those that are there.
+fn each_key(name: Text[max 16], xs: View[U8], args: List[resp.Span, max 1024], now: U64, out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  if args.len < 2 { fail Args }
+  var n: Int in 0..=1024 = 0
+  for i in 1..args.len {
+    let id = store.find(key_of(xs, args, at: i)?, now) else continue
+    if n < 1024 { n = n + 1 }
+    if name != "EXISTS" { store.delete(id) }
+  }
+  resp.number(out, n)
+}
+
+fn lifetime(name: Text[max 16], xs: View[U8], args: List[resp.Span, max 1024], now: U64, out: inout Bytes[max 262144]) -> or Refusal
+  writes store.entries, store.blocks, store.index
+{
+  if args.len < 2 { fail Args }
+  let asks = name == "TTL" || name == "PTTL"
+  let id = store.find(key_of(xs, args, at: 1)?, now) else {
+    resp.number(out, n: if asks { -2 } else { 0 })
+    return
+  }
+  let until = store.expires(id)
+  if asks {
+    let left: I64 = narrow(max(until, now) - now) else fail NoInt
+    if until == 0 {
+      resp.number(out, n: -1)
+    } else {
+      // Seconds are rounded up: a key that has 0 is gone.
+      let seconds = left / 1000 + min(left % 1000, 1)
+      resp.number(out, n: if name == "TTL" { seconds } else { left })
+    }
+  } else if name == "PERSIST" {
+    store.set_expires(id, at: 0)
+    resp.number(out, n: if until == 0 { 0 } else { 1 })
+  } else {
+    exactly(args, n: 3)?
+    store.set_expires(id, at: moment(number_of(xs, args, at: 2)?, seconds: name == "EXPIRE", now)?)
+    resp.number(out, n: 1)
+  }
+}

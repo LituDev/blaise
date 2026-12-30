@@ -1,0 +1,80 @@
+use std.bytes
+use std.image
+use std.image.color
+use std.image.color.palette
+use std.net.textproto
+use std.strconv
+use std.time.zone
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "zone" || op == "shown" {
+    let n = strconv.parse_int(b, base: 10) else fail Refused
+    let at: Int in -62135596800..=253402300799 = narrow(n) else fail Refused
+    if op == "shown" {
+      out.append(describe(zone.to_utc(a, shown: at) else fail Refused)) else fail Refused
+      return
+    }
+    let z = zone.find(a, at) else fail Refused
+    out.append(describe(z.offset)) else fail Refused
+    out.append(if z.summer { " summer " } else { " " }) else fail Refused
+    out.append(z.name) else fail Refused
+  } else if op == "dithers" {
+    dithers(a, b, out)?
+  } else if op == "canonical" {
+    textproto.canonical(a, out) else fail Refused
+  } else if op == "headers" {
+    headers(a, out)?
+  } else if op == "response" {
+    var at: Int in 0..=2147483647 = 0
+    var text: Bytes = []
+    let code = textproto.read_response(a, at, text) else fail Refused
+    out.append(describe(code)) else fail Refused
+    out.append(text) else fail Refused
+  } else if op == "dotted" {
+    textproto.write_dot(out, xs: a) else fail Refused
+  } else if op == "undotted" {
+    var at: Int in 0..=2147483647 = 0
+    textproto.read_dot(a, at, out) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn headers(a: View[U8], out: inout Bytes) -> or Bad {
+  var at: Int in 0..=2147483647 = 0
+  var name = bytes.Span { at: 0, len: 0 }
+  var value: Bytes = []
+  while true {
+    let more = textproto.next_header(a, at, name, value) else fail Refused
+    if !more { return }
+    if name.at + name.len > a.len { fail Refused }
+    textproto.canonical(a[name.at..name.at + name.len], out) else fail Refused
+    out.push(0x3A) else fail Refused
+    out.append(value) else fail Refused
+    out.push(10) else fail Refused
+  }
+}
+
+/// `b` is the width, the height, and which colours: 0 for web_safe, 1 for
+/// plan9, or else red, green and blue of each.
+fn dithers(a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if b.len < 3 || b[0] == 0 || b[1] == 0 { fail Refused }
+  var colours: List[color.Rgb, max 256] = []
+  if b[2] == 0 {
+    for i in 0..216 { colours.push(palette.web_safe(i)) else fail Refused }
+  } else if b[2] == 1 {
+    for i in 0..256 { colours.push(palette.plan9(i)) else fail Refused }
+  } else {
+    for i in 0..256 {
+      let at = 3 + i * 3
+      if at + 3 <= b.len { colours.push(color.Rgb { r: b[at], g: b[at + 1], b: b[at + 2] }) else fail Refused }
+    }
+  }
+  let size = image.Size { width: b[0], height: b[1] }
+  if a.len != size.width * size.height * 4 { fail Refused }
+  palette.dither(a, size, colours, out) else fail Refused
+  for c in colours {
+    let i = palette.index(colours, c: color.Rgb { r: c.g, g: c.b, b: c.r })
+    out.push(i) else fail Refused
+  }
+}

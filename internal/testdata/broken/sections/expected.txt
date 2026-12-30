@@ -1,0 +1,5 @@
+src/m.api.blz:5:4: S007 function two has a body in the .api.blz; bodies go in the .blz
+src/m.api.blz:10:1: S001 const must come before public functions (expected order: use, const, type/enum, error, table, state, functions, example)
+src/m.blz:9:1: S001 public functions must come before private functions (expected order: use, const, type/enum, error, table, state, public functions, private functions, test)
+src/m.blz:13:1: S001 state must come before public functions (expected order: use, const, type/enum, error, table, state, public functions, private functions, test)
+src/m.blz:15:1: S001 type must come before public functions (expected order: use, const, type/enum, error, table, state, public functions, private functions, test)

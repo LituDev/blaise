@@ -1,0 +1,102 @@
+use input
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_fgets_01.c
+fn cwe124_cwe839_fgets_01_good(line: Text[max 14]) -> Int in 0..=10 {
+  let data = input.atoi(line)
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_fscanf_01.c
+fn cwe124_cwe839_fscanf_01_good(data: I32) -> Int in 0..=10 {
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_negative_01.c
+fn cwe124_cwe839_negative_01_good() -> Int in 0..=10 {
+  let data: I32 = -5
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_rand_01.c
+fn cwe124_cwe839_rand_01_good(seed: U32) -> Int in 0..=10 {
+  let data = input.rand_i32(seed)
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE124_Buffer_Underwrite__CWE839_connect_socket_01.c
+fn cwe124_cwe839_connect_socket_01_good(packet: Bytes[max 14]) -> Int in 0..=10 {
+  let data = input.atoi_bytes(packet)
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE124_Buffer_Underwrite__char_declare_loop_01.c
+fn cwe124_char_declare_loop_01_good() -> U8 {
+  var data_buffer: Array[U8, 100] = filled(65)
+  let source: Array[U8, 100] = filled(67)
+  // FIX: data points at the buffer
+  let base: Int in -8..=0 = 0
+  for i in 0..100 {
+    data_buffer[base + i] = source[i]
+  }
+  return data_buffer[0]
+}
+
+// Juliet: CWE124_Buffer_Underwrite__char_declare_cpy_01.c
+fn cwe124_char_declare_cpy_01_good() -> U8 {
+  var data_buffer: Array[U8, 100] = filled(65)
+  var source: Array[U8, 100] = filled(67)
+  source[99] = 0
+  // FIX: data points at the buffer
+  let base: Int in -8..=0 = 0
+  var i: Int in 0..=100 = 0
+  while i < 100 && source[i] != 0 {
+    data_buffer[base + i] = source[i]
+    i = i + 1
+  }
+  return data_buffer[0]
+}

@@ -1,0 +1,3 @@
+name       = "falseproofs"
+kind       = "lib"
+stack_max  = 262144

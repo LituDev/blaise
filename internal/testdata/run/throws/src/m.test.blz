@@ -1,0 +1,71 @@
+use text
+
+test "nothing is thrown" {
+  let s = sum(52, b: 51) else fail
+  expect s == 7
+  let n = text.above(55) else fail
+  expect n == 2
+  text.looks(48) else fail
+  var out: Bytes[max 4] = []
+  let k = text.put(57, out: out) else fail
+  expect k == 1
+  expect out.len == 1 && out[0] == 9
+}
+
+test "an exception is the variant" {
+  let _n = text.digit(120) else |e| {
+    expect e == Threw
+    return
+  }
+  fail
+}
+
+test "an exception goes up as any failure" {
+  let _s = sum(52, b: 120) else |e| {
+    expect e == Threw
+    return
+  }
+  fail
+}
+
+test "an exception where nothing is returned" {
+  text.looks(120) else |e| {
+    expect e == Threw
+    return
+  }
+  fail
+}
+
+test "an answer that is a failure is not an exception" {
+  let _n = text.above(50) else |e| {
+    expect e == Below
+    return
+  }
+  fail
+}
+
+test "an exception before the answer is tested" {
+  let _n = text.above(120) else |e| {
+    expect e == Threw
+    return
+  }
+  fail
+}
+
+test "an exception before a list is given" {
+  var out: Bytes[max 4] = []
+  let _k = text.put(120, out: out) else |e| {
+    expect e == Threw
+    return
+  }
+  fail
+}
+
+test "the next call works" {
+  let _n = text.digit(120) else |_e| {
+    let n = text.digit(49) else fail
+    expect n == 1
+    return
+  }
+  fail
+}

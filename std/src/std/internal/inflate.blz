@@ -1,0 +1,419 @@
+use std.internal.huffman
+use std.internal.lanes
+use std.simd
+
+const ORDER: Array[Int in 0..=18, 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+
+// What one turn of the loop can write: four literals and a copy of 511, more
+// than there are, in steps of 16.
+const ROOM: Int in 640..=640 = 640
+const WIDE_ROOM: Int in 32768..=32768 = 32768
+
+/// The bits read and not used yet, the next one lowest; `was` are those
+/// before the last symbol.
+type Bits {
+  at:   Int in 0..=2147483647
+  hold: U64
+  was:  U64
+  have: Int in 0..=63
+}
+
+/// The same for `quick`. Of `have` the lowest six bits count.
+type Ahead {
+  at:   Int in 0..=2147483647
+  hold: U64
+  have: U32
+}
+
+/// The codes of a block, and whether std.internal.lanes has tables for them.
+type Block {
+  lit:  huffman.Codes
+  far:  huffman.Codes
+  wide: Bool
+}
+
+/// Where a stream is, in the input and in the output.
+type Run {
+  b: Bits
+  o: lanes.Place
+}
+
+fn raw(xs: View[U8], at: inout Int in 0..=2147483647, most: Int in 0..=2147483647, out: inout Bytes) -> or InflateError {
+  var o = lanes.Place { base: out.len, stop: out.len + most, to: out.len }
+  blocks(xs, at, o, out) else |e| {
+    out.truncate(min(o.to, out.len))
+    fail e
+  }
+  out.truncate(min(o.to, out.len))
+}
+
+fn blocks(xs: View[U8], at: inout Int in 0..=2147483647, o: inout lanes.Place, out: inout Bytes) -> or InflateError {
+  var r = Run { b: Bits { at, hold: 0, was: 0, have: 0 }, o }
+  each_block(xs, r, out) else |e| {
+    o = r.o
+    fail e
+  }
+  o = r.o
+  // Whole bytes read ahead are given back.
+  at = max(r.b.at - r.b.have / 8, 0)
+}
+
+fn each_block(xs: View[U8], r: inout Run, out: inout Bytes) -> or InflateError {
+  var c = Block { lit: huffman.none_yet(), far: huffman.none_yet(), wide: false }
+  var t: List[U64] = []
+  var tokens: List[U32] = []
+  var last = false
+  // How many bytes one of the last block stood for: from 8 on by long copies,
+  // for which one reading at a time is faster.
+  var times: Int in 0..=2147483647 = 0
+  while !last {
+    let from = r.b.at
+    let start = r.o.to
+    fill(r.b, xs)
+    let end = take(r.b, n: 1)?
+    last = end == 1
+    let kind = take(r.b, n: 2)?
+    if kind == 3 { fail Malformed }
+    if kind == 0 {
+      stored(xs, b: r.b, o: r.o, out)?
+    } else {
+      if kind == 1 { huffman.fixed(c.lit, far: c.far) else fail Malformed } else { read_codes(xs, b: r.b, lit: c.lit, far: c.far)? }
+      c.wide = false
+      if times < 8 && r.b.at + 1024 <= xs.len { c.wide = widen(t, tokens, lit: c.lit, far: c.far)? }
+      if !c.wide {
+        huffman.quicken(c.lit, kind: Literals)
+        huffman.quicken(c.far, kind: Distances)
+      }
+      packed(xs, c, r, out, t, tokens)?
+    }
+    times = max(r.o.to - start, 0) / max(r.b.at - from, 1)
+  }
+}
+
+/// Makes the tables of std.internal.lanes, and room for them the first time.
+fn widen(t: inout List[U64], tokens: inout List[U32], lit: huffman.Codes, far: huffman.Codes) -> Bool or InflateError {
+  if t.len == 0 {
+    t.push(0) else fail NoMemory
+    t.append_back(1, count: lanes.TABLE - 1) else fail NoMemory
+    tokens.push(0) else fail NoMemory
+    tokens.append_back(1, count: lanes.TOKENS - 1) else fail NoMemory
+  }
+  return t.len == lanes.TABLE && lanes.build(t, lit, far)
+}
+
+fn wide(xs: View[U8], b: inout Bits, t: List[U64], tokens: inout List[U32], o: inout lanes.Place, out: inout Bytes) {
+  if t.len != lanes.TABLE || tokens.len != lanes.TOKENS { return }
+  let bit = lanes.unpack(xs, at: max(b.at * 8 - b.have, 0), t, tokens, o, out)
+  let at = bit / 8
+  if at >= xs.len { return }
+  b = Bits { at: at + 1, hold: xs[at] >> (bit % 8), was: 0, have: 8 - bit % 8 }
+}
+
+/// Reads ahead: at least 56 bits, or all that are left.
+fn fill(b: inout Bits, xs: View[U8]) {
+  if b.at + 8 <= xs.len {
+    let next: U64 = read_le(xs, at: b.at)
+    let up: Wrap[U64] = next
+    b.hold = b.hold | bits(up << b.have)
+    b.at = b.at + ((63 - b.have) >> 3)
+    b.have = b.have | 56
+    return
+  }
+  while b.have < 56 && b.at < xs.len {
+    let up: Wrap[U64] = xs[b.at]
+    b.hold = b.hold | bits(up << b.have)
+    b.at = b.at + 1
+    b.have = b.have + 8
+  }
+}
+
+/// The next n bits.
+fn take(b: inout Bits, n: Int in 0..=16) -> Int in 0..=65535 or InflateError {
+  if n > b.have { fail Malformed }
+  let x = b.hold & 65535 & ((1 << n) - 1)
+  b.hold = b.hold >> n
+  b.have = b.have - n
+  return x
+}
+
+/// `from` and the next n bits added.
+fn plus(b: inout Bits, from: Int in 0..=65535, n: Int in 0..=16) -> Int in 0..=131070 or InflateError {
+  let x = take(b, n)?
+  return from + x
+}
+
+/// A block kept as it is, from the next whole byte on.
+fn stored(xs: View[U8], b: inout Bits, o: inout lanes.Place, out: inout Bytes) -> or InflateError {
+  let at = max(b.at - b.have / 8, 0)
+  b.have = 0
+  b.hold = 0
+  if at + 4 > xs.len { fail Malformed }
+  let n: U16 = read_le(xs, at)
+  let check: U16 = read_le(xs, at: at + 2)
+  if n + check != 65535 || at + 4 + n > xs.len { fail Malformed }
+  if o.to + n > o.stop { fail TooLong }
+  out.truncate(min(o.to, out.len))
+  out.append(xs[at + 4..at + 4 + n]) else fail NoMemory
+  o.to = out.len
+  b.at = at + 4 + n
+}
+
+/// A block of literals and copies: `quick` does what it can, and this one
+/// symbol wherever that stops.
+fn packed(xs: View[U8], c: Block, r: inout Run, out: inout Bytes, t: List[U64], tokens: inout List[U32]) -> or InflateError {
+  while true {
+    if r.o.to > r.o.stop { fail TooLong }
+    if out.len - r.o.to < (if c.wide { WIDE_ROOM } else { ROOM }) { lengthen(r.o, out)? }
+    if out.len - r.o.to < ROOM { fail NoMemory }
+    if c.wide { wide(xs, b: r.b, t, tokens, o: r.o, out) } else { quick(xs, lit: c.lit, far: c.far, b: r.b, o: r.o, out) }
+    if out.len - r.o.to < ROOM { continue }
+    fill(r.b, xs)
+    let e = entry(r.b, c: c.lit, kind: Literals)?
+    if (e & 0x300) == 0 {
+      let two: U16 = e >> 16
+      write_le(out, at: r.o.to, value: two)
+      r.o.to = r.o.to + 1 + ((e >> 14) & 1)
+      continue
+    }
+    if (e & 0x200) != 0 {
+      if (e >> 16) != 0 { fail Malformed }
+      return
+    }
+    let n = value(r.b, e)
+    let f = entry(r.b, c: c.far, kind: Distances)?
+    if (f & 0x300) != 0x100 { fail Malformed }
+    let back = value(r.b, e: f)
+    if back == 0 || back > r.o.to - r.o.base || n > 258 { fail Malformed }
+    for i in 0..n { out[r.o.to + i] = out[r.o.to - back + i] }
+    r.o.to = r.o.to + n
+  }
+}
+
+/// Unpacks while there is input and room to spare, and stops before the
+/// first symbol that is not a literal or a copy with short codes.
+fn quick(xs: View[U8], lit: huffman.Codes, far: huffman.Codes, b: inout Bits, o: inout lanes.Place, out: inout Bytes) {
+  if b.at + 32 > xs.len || o.to + ROOM > out.len { return }
+  let last = xs.len - 32
+  // Their own copies stay in registers.
+  var h = Ahead { at: b.at, hold: b.hold, have: b.have }
+  var to = o.to
+  more(h, xs)
+  var e = lit.fast[h.hold & 2047]
+  while h.at <= last && to + ROOM <= out.len {
+    // Three literals or pairs take 33 bits at most, of 56.
+    if (e & 0x8000) != 0 {
+      letters(out, to, e)
+      to = to + 1 + ((e >> 14) & 1)
+      e = after(h, e, lit)
+    }
+    if (e & 0x8000) != 0 {
+      letters(out, to, e)
+      to = to + 1 + ((e >> 14) & 1)
+      e = after(h, e, lit)
+      if (e & 0x8000) != 0 {
+        more(h, xs)
+        continue
+      }
+    }
+    let before = copy(h)
+    let n = ((e >> 16) + extra(h, e)) & 511
+    skip(h, e)
+    // A distance takes 24 at most, and the entry after it eleven.
+    if (h.have & 63) < 35 { more(h, xs) }
+    let f = far.fast[h.hold & 2047]
+    let back = ((f >> 16) + extra(h, e: f)) & 65535
+    if (e & f & 0x100) == 0 || back > to - o.base {
+      h = before
+      break
+    }
+    // Looked up before the copy and before more is read, so that it waits
+    // for neither.
+    e = after(h, e: f, lit)
+    more(h, xs)
+    copy_back(out, to, back, n)
+    to = to + n
+  }
+  b = Bits { at: h.at, hold: h.hold, was: 0, have: h.have & 63 }
+  o.to = to
+}
+
+/// Writes the one or two literals of `e`.
+fn letters(out: inout Bytes, to: Int in 0..=2147483647, e: U32)
+  requires to + 2 <= out.len
+{
+  let two: U16 = e >> 16
+  write_le(out, at: to, value: two)
+}
+
+/// Steps past `e`, and gives the entry after it.
+fn after(h: inout Ahead, e: U32, lit: huffman.Codes) -> U32
+  ensures h.at == old(h.at)
+{
+  skip(h, e)
+  return lit.fast[h.hold & 2047]
+}
+
+/// Reads ahead to 56 bits or more. What is over in `hold` is read again.
+fn more(h: inout Ahead, xs: View[U8])
+  requires h.at + 8 <= xs.len
+  ensures h.at <= old(h.at) + 7 && h.at >= old(h.at)
+{
+  let next: U64 = read_le(xs, at: h.at)
+  let up: Wrap[U64] = next
+  h.hold = h.hold | bits(up << (h.have & 63))
+  h.at = h.at + 7 - ((h.have >> 3) & 7)
+  h.have = h.have | 56
+}
+
+/// Steps past all that `e` takes. There is as much: `quick` counts.
+fn skip(h: inout Ahead, e: U32)
+  ensures h.at == old(h.at)
+{
+  let left: Wrap[U32] = h.have
+  h.hold = h.hold >> (e & 63)
+  h.have = bits(left - e)
+}
+
+/// The bits that follow the code of `e` and belong to it.
+fn extra(h: Ahead, e: U32) -> Int in 0..=65535 {
+  let one: Wrap[U64] = 1
+  return ((h.hold & bits((one << (e & 63)) - 1)) >> ((e >> 10) & 15)) & 65535
+}
+
+/// Makes room: as much as there is output, 65536 bytes to 262144.
+fn lengthen(o: lanes.Place, out: inout Bytes) -> or InflateError {
+  let more = clamp(o.to - o.base, lo: 65536, hi: 262144)
+  out.push(0) else fail NoMemory
+  out.append_back(1, count: more) else fail NoMemory
+}
+
+/// Copies n bytes from `back` before `to`, which may be fewer: they then
+/// come again and again. More are written over what follows.
+fn copy_back(out: inout Bytes, to: Int in 0..=2147483647, back: Int in 0..=65535, n: Int in 0..=511)
+  requires back <= to && to + 540 <= out.len
+{
+  if back < 16 {
+    again(out, to, back, n)
+    return
+  }
+  // Always 48 bytes: how many are needed is a branch no one can predict.
+  sixteen(out, to, back)
+  sixteen(out, to: to + 16, back)
+  sixteen(out, to: to + 32, back)
+  var i: Int in 48..=526 = 48
+  while i < n {
+    sixteen(out, to: to + i, back)
+    i = i + 16
+  }
+}
+
+/// A copy of bytes that come round within 16: the pattern, as often as it
+/// takes.
+fn again(out: inout Bytes, to: Int in 0..=2147483647, back: Int in 0..=15, n: Int in 0..=511)
+  requires back <= to && to + 540 <= out.len
+{
+  if back == 0 { return }
+  let x = simd.repeat(simd.load(out, at: to - back), n: back)
+  let step = 16 - 16 % back
+  var i: Int in 0..=526 = 0
+  while i < n {
+    simd.store(out, at: to + i, x)
+    i = i + step
+  }
+}
+
+fn sixteen(out: inout Bytes, to: Int in 0..=2147483647, back: Int in 16..=65535)
+  requires back <= to && to + 16 <= out.len
+  ensures out.len == old(out.len)
+{
+  let x = simd.load(out, at: to - back)
+  simd.store(out, at: to, x)
+}
+
+/// The codes at the start of a block, themselves packed with a third one.
+fn read_codes(xs: View[U8], b: inout Bits, lit: inout huffman.Codes, far: inout huffman.Codes) -> or InflateError {
+  fill(b, xs)
+  let lits = plus(b, from: 257, n: 5)?
+  let fars = plus(b, from: 1, n: 5)?
+  let given = plus(b, from: 4, n: 4)?
+  if lits > 286 || fars > 30 || given > 19 { fail Malformed }
+  var small: Array[Int in 0..=15, 19] = filled(0)
+  for i in 0..given {
+    fill(b, xs)
+    let n = take(b, n: 3)?
+    small[ORDER[i]] = n & 7
+  }
+  huffman.build(lit, kind: Lengths, lens: small) else fail Malformed
+  var lens: Array[Int in 0..=15, 320] = filled(0)
+  read_lengths(xs, total: lits + fars, c: lit, b, lens)?
+  if lens[256] == 0 { fail Malformed }
+  huffman.order(lit, lens: lens[0..lits]) else fail Malformed
+  huffman.order(far, lens: lens[lits..lits + fars]) else fail Malformed
+}
+
+fn read_lengths(xs: View[U8], total: Int in 0..=316, c: huffman.Codes, b: inout Bits, lens: inout Array[Int in 0..=15, 320]) -> or InflateError {
+  var i: Int in 0..=316 = 0
+  while i < total {
+    fill(b, xs)
+    let e = entry(b, c, kind: Lengths)?
+    let s = min(e >> 16, 18)
+    if s < 16 {
+      lens[i] = s
+      i = i + 1
+      continue
+    }
+    if s == 16 && i == 0 { fail Malformed }
+    let again = if s == 16 && i > 0 { lens[i - 1] } else { 0 }
+    var from: Int in 0..=32768 = 3
+    var more: Int in 2..=7 = 2
+    if s == 17 { more = 3 }
+    if s > 17 {
+      from = 11
+      more = 7
+    }
+    let times = plus(b, from, n: more)?
+    if i + times > total { fail Malformed }
+    for k in i..i + times { lens[k] = again }
+    i = i + times
+  }
+}
+
+/// The entry of the next symbol, and steps past all it takes.
+fn entry(b: inout Bits, c: huffman.Codes, kind: huffman.Kind) -> U32 or InflateError {
+  var e = c.fast[b.hold & c.mask]
+  if e == 0 {
+    let s = long_symbol(b, c)?
+    e = huffman.entry_of(kind, s, n: 0)
+  }
+  let n = e & 63
+  if n > b.have { fail Malformed }
+  b.was = b.hold
+  b.hold = b.hold >> n
+  b.have = b.have - n
+  return e
+}
+
+/// The value of the entry just read with the bits that followed it added.
+fn value(b: Bits, e: U32) -> Int in 0..=131070 {
+  let more = (b.was & ((1 << (e & 63)) - 1)) >> ((e >> 10) & 15)
+  return (e >> 16) + (more & 65535)
+}
+
+/// A bit at a time: `first` is the first code of the length reached, and
+/// `index` the place of its symbol.
+fn long_symbol(b: inout Bits, c: huffman.Codes) -> Int in 0..=319 or InflateError {
+  var code: Int in 0..=65535 = 0
+  var first: Int in 0..=65535 = 0
+  var index: Int in 0..=65535 = 0
+  for n in 1..16 {
+    let one = take(b, n: 1)?
+    code = code | one
+    let count = c.count[n]
+    let place = index + code - first
+    if code < first + count && place >= 0 && place < 320 { return c.symbol[place] }
+    index = narrow(index + count) else fail Malformed
+    first = narrow((first + count) * 2) else fail Malformed
+    code = narrow(code * 2) else fail Malformed
+  }
+  fail Malformed
+}

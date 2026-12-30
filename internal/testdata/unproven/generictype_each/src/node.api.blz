@@ -1,0 +1,21 @@
+type Box[T] {
+  x: T
+}
+
+type Pair[A, B] {
+  first:  A
+  second: B
+}
+
+/// Contain each other, but neither for every T.
+type Left[T] {
+  x: T
+  y: List[Right[U8], max 2]
+}
+
+enum Right[T] {
+  Own(T)
+  Other(Left[Bool])
+}
+
+fn unbox[T](b: Box[T]) -> T

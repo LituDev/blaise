@@ -1,0 +1,29 @@
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__int_01.c
+fn cwe457_int_01_good() -> I32
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__int64_t_01.c
+fn cwe457_int64_t_01_good() -> I64
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__double_01.c
+fn cwe457_double_01_good() -> F64
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__struct_01.c
+fn cwe457_struct_01_good() -> I64
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__char_pointer_01.c
+fn cwe457_char_pointer_01_good() -> Int in 0..=16
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__int_array_declare_no_init_01.c
+fn cwe457_int_array_declare_no_init_01_good() -> I32
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__int_array_declare_partial_init_01.c
+fn cwe457_int_array_declare_partial_init_01_good() -> I32
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__double_array_declare_no_init_01.c
+fn cwe457_double_array_declare_no_init_01_good() -> F64
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__double_array_declare_partial_init_01.c
+fn cwe457_double_array_declare_partial_init_01_good() -> F64
+
+/// Juliet: CWE457_Use_of_Uninitialized_Variable__struct_array_declare_partial_init_01.c
+fn cwe457_struct_array_declare_partial_init_01_good() -> I32

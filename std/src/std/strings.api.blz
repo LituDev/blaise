@@ -1,0 +1,36 @@
+// Text made from text: each function adds what it makes to `out`. std.bytes
+// looks through text, and cuts it. A View[U8] takes a Text or Bytes; what is
+// not UTF-8 in it is kept as it is unless said otherwise.
+
+fn to_upper(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+fn to_lower(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Whether both are the same but for case, in any script.
+fn equal_fold(a: View[U8], b: View[U8]) -> Bool
+
+/// `xs` with the first `most` of `part` replaced by `by`, none over another.
+/// An empty `part` is before each character and at the end.
+fn replace(xs: View[U8], part: View[U8], by: View[U8], most: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory
+
+fn replace_all(xs: View[U8], part: View[U8], by: View[U8], out: inout Bytes) -> or NoMemory
+
+fn repeat(xs: View[U8], count: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory
+
+/// The parts one after the other, with `sep` between them.
+fn join[max N](parts: View[Text[max N]], sep: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Each character as `to` gives it; none leaves it out.
+fn map(xs: View[U8], to: fn(Int in 0..=1114111) -> Int in 0..=1114111?, out: inout Bytes) -> or NoMemory
+
+/// `xs`, with each run of bytes that are not UTF-8 replaced by `with`.
+fn to_valid(xs: View[U8], with: View[U8], out: inout Bytes) -> or NoMemory
+
+/// `xs` with spaces added after it, or before it, up to `width` characters.
+fn pad_right(xs: View[U8], width: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory
+
+fn pad_left(xs: View[U8], width: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory
+
+example "case" {
+  expect equal_fold("Stra\u{DF}e \u{3A3}", b: "STRA\u{DF}E \u{3C2}")
+}

@@ -1,0 +1,46 @@
+use tone
+
+fn ends(xs: View[I32]) -> I64 {
+  sum.total = 0
+  tone.each(xs, f: add)
+  return sum.total
+}
+
+fn poll(n: Int in 0..=99) -> Int in 0..=1000 {
+  tone.on_event(seen)
+  tone.poll(n)
+  return log.events
+}
+
+fn play(level: F32, times: Int in 0..=99) -> F32 or ChanError {
+  levels.send(level, within: 0)?
+  return tone.play(fill, times)
+}
+
+fn add(xs: View[I32]) -> Bool
+  writes sum
+{
+  for x in xs {
+    if x <= 0 || x > 1000 { return false }
+    sum.total = clamp(min(sum.total, 1000000) + x, lo: 0, hi: 1000000)
+  }
+  sum.parts = min(sum.parts + 1, 1000)
+  return true
+}
+
+fn seen(e: tone.Event, name: Text[max 16])
+  writes log
+{
+  log.events = min(log.events + 1, 1000)
+  log.far = max(log.far, e.x)
+  log.name = name
+}
+
+/// Plays the level it was last told.
+fn fill(out: inout View[F32])
+  reads levels
+  writes synth
+{
+  if levels.take() is some(l) { synth.level = l }
+  for i in 0..out.len { out[i] = synth.level }
+}

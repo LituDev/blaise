@@ -1,0 +1,115 @@
+// std.crypto.x509: certificates, read, made and checked by OpenSSL. One is in
+// DER, which std.encoding.pem finds in a file; a chain is the PEM file itself.
+// std.crypto.tls checks those of the other side on its own.
+// OpenSSL reads some that are not quite right and that a strict reader refuses: of
+// 11,887 damaged ones that it read, Go's refused 2,208. To read one is not to trust
+// it: only verify says whose it is.
+import cpp "stdint.h" link "openssl" {
+  /// When a certificate holds, in milliseconds since 1970 as std.time has them,
+  /// and whether it may sign others.
+  type Facts = struct "bz::pki::Facts" {
+    not_before: I64
+    not_after:  I64
+    authority:  Bool
+  }
+
+  /// Untrusted: no root signed it, or what is between is missing or wrong.
+  /// WrongName: it is for another host. End: there are no more names.
+  /// Malformed: what was asked for is there and cannot be read, or it is no
+  /// certificate.
+  error CertError {
+    BadKey = -1
+    Malformed = -3
+    Untrusted = -4
+    Expired = -5
+    WrongName = -6
+    TooLong = -7
+    End = -8
+    HasNul
+    Failed = -12
+  }
+
+  /// Checks that a server's chain, its own certificate first, leads to one of
+  /// `roots`, and is for `host` at that time. Both are PEM; with no `roots`
+  /// they are the system's. It does not ask whether one was revoked.
+  fn verify(chain: View[U8], roots: View[U8], host: Text[max 253], at: I64) -> or CertError
+    = "bz::pki::check($chain.ptr, $chain.len, $roots.ptr, $roots.len, $host.cstr, $at)"
+    result nonzero -> CertError
+    nul -> CertError.HasNul
+    nothrow
+
+  /// Malformed too when an extension cannot be read: it may be the one that
+  /// says whether it is an authority.
+  fn facts(cert: View[U8], out: set Facts) -> or CertError
+    = "bz::pki::facts($cert.ptr, $cert.len, $out.ptr)"
+    result nonzero -> CertError
+    nothrow
+    never blocks from docs
+
+  /// Whose it is, as "CN=example.org,O=Example".
+  fn subject(cert: View[U8], out: set Bytes[max 4096]) -> Int in 0..=4096 or CertError
+    = "bz::pki::name_of($cert.ptr, $cert.len, false, $out.ptr, $out.cap)"
+    result negative -> CertError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Who signed it.
+  fn issuer(cert: View[U8], out: set Bytes[max 4096]) -> Int in 0..=4096 or CertError
+    = "bz::pki::name_of($cert.ptr, $cert.len, true, $out.ptr, $out.cap)"
+    result negative -> CertError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The host names it is for, from 0 on until it fails with End. One without
+  /// names gives End at 0, one whose names cannot be read Malformed.
+  fn dns_name(cert: View[U8], at: Int in 0..=65535, out: set Bytes[max 1024]) -> Int in 0..=1024 or CertError
+    = "bz::pki::dns_name($cert.ptr, $cert.len, $at, $out.ptr, $out.cap)"
+    result negative -> CertError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Its number, the highest byte first.
+  fn serial(cert: View[U8], out: set Bytes[max 256]) -> Int in 0..=256 or CertError
+    = "bz::pki::serial($cert.ptr, $cert.len, $out.ptr, $out.cap)"
+    result negative -> CertError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The key it is for, as std.crypto.rsa and its neighbours take it.
+  fn public_key(cert: View[U8], out: set Bytes[max 4096]) -> Int in 0..=4096 or CertError
+    = "bz::pki::cert_key($cert.ptr, $cert.len, $out.ptr, $out.cap)"
+    result negative -> CertError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Makes a certificate for `public`, signed with the private `key`: that of
+  /// `parent`, or its own when `parent` is empty. An authority signs others, and
+  /// `name` is what it is called; else it is for the host of that name or
+  /// address.
+  fn create(
+    name: Text[max 253],
+    public: View[U8],
+    facts: Facts,
+    parent: View[U8],
+    key: View[U8],
+    out: set Bytes[max 8192]
+  ) -> Int in 0..=8192 or CertError
+    = "bz::pki::create($name.cstr, $public.ptr, $public.len, $facts, $parent.ptr, $parent.len, $key.ptr, $key.len, $out.ptr, $out.cap)"
+    result negative -> CertError
+    sets out.len = result
+    nul -> CertError.HasNul
+    nothrow
+
+  /// What an authority is sent to have it make a certificate for `host`.
+  fn create_request(host: Text[max 253], key: View[U8], out: set Bytes[max 8192]) -> Int in 0..=8192 or CertError
+    = "bz::pki::request($host.cstr, $key.ptr, $key.len, $out.ptr, $out.cap)"
+    result negative -> CertError
+    sets out.len = result
+    nul -> CertError.HasNul
+    nothrow
+}

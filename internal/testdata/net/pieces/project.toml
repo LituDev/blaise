@@ -1,0 +1,5 @@
+name       = "pieces"
+kind       = "bin"
+stack_max  = 524288
+net_max    = 400
+light_max  = 300

@@ -1,0 +1,13 @@
+use scene
+
+fn moved(by: F32) -> scene.Camera {
+  var c = scene.new()
+  scene.move_by(c, by)
+  return c
+}
+
+fn total() -> F32 {
+  let one = scene.Vertex { at: scene.V3 { x: 1.0, y: 5.0, z: 2.0 }, color: [9, 9, 9, 1] }
+  let xs: Array[scene.Vertex, 2] = [one, one]
+  return scene.sum(xs)
+}

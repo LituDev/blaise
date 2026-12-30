@@ -1,0 +1,3 @@
+src/m.blz:2:10: C014 capabilities cannot be created outside examples and tests
+src/m.test.blz:2:23: C002 expected U64, found Text[max 4] (expected U64)
+src/m.test.blz:7:11: C003 Clock.fixed takes 1 arguments, found 0 (expected Clock.fixed(ms))

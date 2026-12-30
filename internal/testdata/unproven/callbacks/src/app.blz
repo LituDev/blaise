@@ -1,0 +1,80 @@
+use ui
+
+/// It says nothing of keys, which add writes.
+fn start() {
+  ui.on_key(key)
+  ui.each(add)
+  ui.poll()
+  ui.quiet()
+  ui.whenever(add)
+  ui.whenever(calls)
+}
+
+fn kept() -> I32 {
+  keys.n = 1
+  ui.quiet()
+  expect_one(keys.n)
+  ui.poll()
+  expect_one(keys.n)
+  return keys.n
+}
+
+/// What is known of a state is forgotten before each round of a loop too.
+fn known() -> I32 {
+  keys.n = 1
+  while keys.xs.len < 8 {
+    expect_one(keys.n)
+    ui.each(add)
+  }
+  return keys.n
+}
+
+/// A list that a callback may change is not given to C beside it.
+fn held() {
+  for x in keys.xs {
+    expect_one(x)
+  }
+  ui.change(keys.xs, f: add)
+  ui.on_key(again)
+}
+
+/// The audio's thread is at it as well.
+fn loud() {
+  sound.level = 1.0
+  ui.play(fill)
+}
+
+fn reset() {}
+
+fn expect_one(n: I32)
+  requires n == 1
+{}
+
+fn add(i: I32)
+  writes keys
+{
+  keys.n = i
+}
+
+fn key(i: I32)
+  writes keys
+{
+  keys.n = i
+}
+
+fn calls(i: I32) {
+  if i > 0 { ui.quiet() }
+}
+
+fn again(i: I32)
+  writes keys
+{
+  if i > 0 { ui.poll() }
+  keys.n = i
+}
+
+fn fill(out: inout View[F32])
+  writes sound
+{
+  for i in 0..out.len { out[i] = sound.level }
+}

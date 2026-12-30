@@ -1,0 +1,2 @@
+/// Juliet: CWE196_Unsigned_to_Signed_Conversion_Error__basic_01.c
+fn cwe196_basic_01_good(seed: U32) -> I32?

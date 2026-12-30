@@ -1,0 +1,33 @@
+import cpp "windows.h" link "kernel32" {
+  type Event = owned "HANDLE" release "CloseHandle"
+
+  error WinError {
+    Failed
+  }
+
+  /// Milliseconds since the system started.
+  fn tick_count() -> U64
+    = "GetTickCount64()"
+    nothrow
+
+  fn new_event(manual: Bool, signalled: Bool) -> Event or WinError
+    = "CreateEventW(nullptr, $manual, $signalled, nullptr)"
+    result null -> WinError.Failed
+    nothrow
+
+  fn set_event(ev: inout Event) -> or WinError
+    = "SetEvent($ev)"
+    result zero -> WinError.Failed
+    nothrow
+
+  /// 0 when the event is signalled, 258 when the wait timed out.
+  fn wait(ev: inout Event, ms: U32) -> U32
+    = "WaitForSingleObject($ev, $ms)"
+    nothrow
+
+  /// The HANDLE_FLAG_* bits of a handle.
+  fn handle_flags(ev: inout Event, flags: set U32) -> or WinError
+    = "GetHandleInformation($ev, $flags.ptr)"
+    result zero -> WinError.Failed from docs
+    nothrow from type
+}

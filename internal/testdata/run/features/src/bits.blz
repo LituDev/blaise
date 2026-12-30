@@ -1,0 +1,33 @@
+// Wide reads and writes, bit counts, modular arithmetic, filled arrays and
+// list append (added after the LZ4 port).
+
+fn both(xs: inout View[U8], ys: inout View[U8], at: Int in 0..=100) {
+  // What a call on the right of && promises is known after it, and a view
+  // that is passed on keeps its length.
+  var i: Int in 0..=200 = at
+  while i < 100 && fits(xs, i) && fits(ys, i) {
+    two(xs, i)
+    two(ys, i)
+    two(xs, i)
+    i = i + 2
+  }
+}
+
+fn fits(xs: View[U8], i: Int in 0..=200) -> Bool
+  ensures !result || i + 2 <= xs.len
+{
+  return i + 2 <= xs.len
+}
+
+fn two(xs: inout View[U8], i: Int in 0..=200)
+  requires i + 2 <= xs.len
+{
+  one(xs, i)
+  one(xs, i: i + 1)
+}
+
+fn one(xs: inout View[U8], i: Int in 0..=201)
+  requires i < xs.len
+{
+  xs[i] = 1
+}

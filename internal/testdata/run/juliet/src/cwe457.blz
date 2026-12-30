@@ -1,0 +1,86 @@
+use input
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int_01.c
+fn cwe457_int_01_good() -> I32 {
+  // FIX: initialised
+  var data: I32 = 5
+  return data
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int64_t_01.c
+fn cwe457_int64_t_01_good() -> I64 {
+  // FIX: initialised
+  var data: I64 = 5
+  return data
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__double_01.c
+fn cwe457_double_01_good() -> F64 {
+  // FIX: initialised
+  var data: F64 = 5.0
+  return data
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__struct_01.c
+fn cwe457_struct_01_good() -> I64 {
+  // FIX: initialised
+  var data = input.TwoInts { int_one: 1, int_two: 2 }
+  return data.int_one + data.int_two
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__char_pointer_01.c
+fn cwe457_char_pointer_01_good() -> Int in 0..=16 {
+  // FIX: initialised
+  var data: Text[max 16] = "string"
+  return data.len
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int_array_declare_no_init_01.c
+fn cwe457_int_array_declare_no_init_01_good() -> I32 {
+  // FIX: every element is set
+  var data: Array[I32, 10] = filled(0)
+  for i in 0..10 {
+    data[i] = i
+  }
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int_array_declare_partial_init_01.c
+fn cwe457_int_array_declare_partial_init_01_good() -> I32 {
+  // FIX: every element is set
+  var data: Array[I32, 10] = filled(0)
+  for i in 0..10 {
+    data[i] = i
+  }
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__double_array_declare_no_init_01.c
+fn cwe457_double_array_declare_no_init_01_good() -> F64 {
+  // FIX: every element is set
+  var data: Array[F64, 10] = filled(0.0)
+  for i in 0..10 {
+    data[i] = to_f64(i)
+  }
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__double_array_declare_partial_init_01.c
+fn cwe457_double_array_declare_partial_init_01_good() -> F64 {
+  // FIX: every element is set
+  var data: Array[F64, 10] = filled(0.0)
+  for i in 0..10 {
+    data[i] = to_f64(i)
+  }
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__struct_array_declare_partial_init_01.c
+fn cwe457_struct_array_declare_partial_init_01_good() -> I32 {
+  // FIX: every element is set
+  var data: Array[input.TwoInts, 10] = filled(input.TwoInts { int_one: 0, int_two: 0 })
+  for i in 0..10 {
+    data[i] = input.TwoInts { int_one: i, int_two: i }
+  }
+  return data[9].int_one
+}

@@ -1,0 +1,43 @@
+test "cwe124_cwe839_fgets_01 good" {
+  expect cwe124_cwe839_fgets_01_good("7") == 1
+  expect cwe124_cwe839_fgets_01_good("10") == 0
+  expect cwe124_cwe839_fgets_01_good("-1") == 0
+  expect cwe124_cwe839_fgets_01_good("2147483647") == 0
+  expect cwe124_cwe839_fgets_01_good("0") == 1
+}
+
+test "cwe124_cwe839_fscanf_01 good" {
+  expect cwe124_cwe839_fscanf_01_good(7) == 1
+  expect cwe124_cwe839_fscanf_01_good(10) == 0
+  expect cwe124_cwe839_fscanf_01_good(-1) == 0
+  expect cwe124_cwe839_fscanf_01_good(2147483647) == 0
+  expect cwe124_cwe839_fscanf_01_good(0) == 1
+}
+
+test "cwe124_cwe839_negative_01 good" {
+  expect cwe124_cwe839_negative_01_good() == 0
+}
+
+test "cwe124_cwe839_rand_01 good" {
+  expect cwe124_cwe839_rand_01_good(1) == 0
+  expect cwe124_cwe839_rand_01_good(2) == 0
+  expect cwe124_cwe839_rand_01_good(3) == 0
+  expect cwe124_cwe839_rand_01_good(7) == 0
+  expect cwe124_cwe839_rand_01_good(12) == 0
+}
+
+test "cwe124_cwe839_connect_socket_01 good" {
+  expect cwe124_cwe839_connect_socket_01_good([55]) == 1
+  expect cwe124_cwe839_connect_socket_01_good([49, 48]) == 0
+  expect cwe124_cwe839_connect_socket_01_good([45, 49]) == 0
+  expect cwe124_cwe839_connect_socket_01_good([50, 49, 52, 55, 52, 56, 51, 54, 52, 55]) == 0
+  expect cwe124_cwe839_connect_socket_01_good([48]) == 1
+}
+
+test "cwe124_char_declare_loop_01 good" {
+  expect cwe124_char_declare_loop_01_good() == 67
+}
+
+test "cwe124_char_declare_cpy_01 good" {
+  expect cwe124_char_declare_cpy_01_good() == 67
+}

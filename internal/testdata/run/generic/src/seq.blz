@@ -1,0 +1,56 @@
+fn find[T](xs: View[T], wanted: fn(T) -> Bool) -> T? {
+  for x in xs {
+    if wanted(x) { return some(copy(x)) }
+  }
+  return none
+}
+
+fn map[T, U](xs: View[T], out: inout List[U], f: fn(T) -> U) -> or NoMemory {
+  for i in 0..xs.len { out.push(f(xs[i]))? }
+}
+
+fn fold[T, A](xs: View[T], start: A, f: fn(A, T) -> A) -> A {
+  var sum = copy(start)
+  for x in xs { sum = f(sum, x) }
+  return sum
+}
+
+fn swap[T](a: inout T, b: inout T) {
+  let was = copy(a)
+  a = copy(b)
+  b = was
+}
+
+fn fill[T](x: T, out: set Array[T, 3]) {
+  out = filled(copy(x))
+}
+
+fn hand[T](x: sink T) -> T {
+  return pass(x)
+}
+
+fn must[T](x: T?) -> T or Lacking {
+  return x else fail Lacking
+}
+
+fn peak(f: fn(U8) -> U8, n: U8) -> U8 {
+  var most = f(0)
+  for i in 0..n { most = max(most, f(i)) }
+  return most
+}
+
+fn descend[T](xs: View[T], right: fn(T) -> Bool) -> T or Lacking {
+  if xs.len == 0 { fail Lacking }
+  if xs.len == 1 { return copy(xs[0]) }
+  let mid = xs.len / 2
+  if right(xs[mid]) { return descend(xs[mid..], right)? }
+  return descend(xs[0..mid], right)?
+}
+
+fn ends[T](rows: View[Array[T, 2]], out: inout List[T], last: fn(View[T]) -> T) -> or NoMemory {
+  for i in 0..rows.len { out.push(last(rows[i]))? }
+}
+
+fn pass[T](x: sink T) -> T {
+  return x
+}

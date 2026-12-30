@@ -1,0 +1,80 @@
+use input
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int_01.c
+fn cwe457_int_01_bad() -> I32 {
+  // FLAW: no value is given
+  var data: I32
+  return data
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int64_t_01.c
+fn cwe457_int64_t_01_bad() -> I64 {
+  // FLAW: no value is given
+  var data: I64
+  return data
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__double_01.c
+fn cwe457_double_01_bad() -> F64 {
+  // FLAW: no value is given
+  var data: F64
+  return data
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__struct_01.c
+fn cwe457_struct_01_bad() -> I64 {
+  // FLAW: no value is given
+  var data: input.TwoInts
+  return data.int_one + data.int_two
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__char_pointer_01.c
+fn cwe457_char_pointer_01_bad() -> Int in 0..=16 {
+  // FLAW: no value is given
+  var data: Text[max 16]
+  return data.len
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int_array_declare_no_init_01.c
+fn cwe457_int_array_declare_no_init_01_bad() -> I32 {
+  // FLAW: the array is never given its elements
+  var data: Array[I32, 10]
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__int_array_declare_partial_init_01.c
+fn cwe457_int_array_declare_partial_init_01_bad() -> I32 {
+  var data: Array[I32, 10]
+  // FLAW: only the first half is set
+  for i in 0..5 {
+    data[i] = i
+  }
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__double_array_declare_no_init_01.c
+fn cwe457_double_array_declare_no_init_01_bad() -> F64 {
+  // FLAW: the array is never given its elements
+  var data: Array[F64, 10]
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__double_array_declare_partial_init_01.c
+fn cwe457_double_array_declare_partial_init_01_bad() -> F64 {
+  var data: Array[F64, 10]
+  // FLAW: only the first half is set
+  for i in 0..5 {
+    data[i] = to_f64(i)
+  }
+  return data[9]
+}
+
+// Juliet: CWE457_Use_of_Uninitialized_Variable__struct_array_declare_partial_init_01.c
+fn cwe457_struct_array_declare_partial_init_01_bad() -> I32 {
+  var data: Array[input.TwoInts, 10]
+  // FLAW: only the first half is set
+  for i in 0..5 {
+    data[i] = input.TwoInts { int_one: i, int_two: i }
+  }
+  return data[9].int_one
+}

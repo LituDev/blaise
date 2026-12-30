@@ -1,0 +1,15 @@
+test "a list in an element is as long as the solver says" {
+  expect guard(0) == 0
+  expect keeps_other(0) == 0
+  expect write(0x0102) == 0
+  expect push() == 7
+  expect assign() == 3
+  expect copy(0) == 0
+  expect back(0) == 0
+  expect box(0) == 0
+  let ys: Array[U8, 1] = [5]
+  expect deep_rec(ys) == 5
+  expect promised() == 1
+  expect kept(0) == 0
+  expect stated(0) == 0
+}

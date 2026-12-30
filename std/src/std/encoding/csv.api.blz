@@ -1,0 +1,33 @@
+// Comma-separated values (RFC 4180), read a field at a time, and written.
+
+/// More: a field, and another follows on its line. Last: the last field of its
+/// line. End: there was no other line.
+enum Next { More, Last, End }
+
+/// Where the reading is, and whether it is in the middle of a line.
+type Reader {
+  at:     Int in 0..=2147483647
+  inside: Bool
+}
+
+/// Quote: a quote where none may be, or one that is not closed.
+error CsvError { Quote, NoMemory }
+
+fn new() -> Reader
+
+/// Reads the next field into `field`, in place of what that held. Lines with
+/// nothing on them are skipped, and a line end is "\n" in any field.
+fn next(r: inout Reader, xs: View[U8], comma: U8, field: inout Bytes) -> Next or CsvError
+
+/// Adds a field to `out`, in quotes when it needs them. The commas and the
+/// line ends are the caller's.
+fn write(field: View[U8], comma: U8, out: inout Bytes) -> or NoMemory
+
+example "two fields" {
+  var r = new()
+  var f: Bytes = []
+  let a = next(r, xs: "x,\"a \"\"b\"\"\"\n", comma: 0x2C, field: f) else fail
+  expect a == More && f.len == 1
+  let b = next(r, xs: "x,\"a \"\"b\"\"\"\n", comma: 0x2C, field: f) else fail
+  expect b == Last && f.len == 5
+}

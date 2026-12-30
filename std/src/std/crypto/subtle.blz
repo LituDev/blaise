@@ -1,0 +1,10 @@
+fn constant_time_compare(a: View[U8], b: View[U8]) -> Bool {
+  if a.len != b.len { return false }
+  var odd: U8 = 0
+  for i in 0..a.len { odd = odd | (a[i] ^ b[i]) }
+  return odd == 0
+}
+
+fn xor_bytes(a: inout View[U8], b: View[U8]) {
+  for i in 0..min(a.len, b.len) { a[i] = a[i] ^ b[i] }
+}

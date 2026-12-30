@@ -1,0 +1,74 @@
+// std.math.bits: counting bits. Each is one or two instructions.
+import cpp "bit" {
+  /// The zero bits below the lowest one bit; 64 when `x` is 0.
+  fn trailing_zeros(x: U64) -> Int in 0..=64
+    = "bz::trailing_zeros($x)"
+    nothrow
+    never blocks from docs
+    ensures x == 0 || result <= 63
+
+  /// The zero bits above the highest one bit; 64 when `x` is 0.
+  fn leading_zeros(x: U64) -> Int in 0..=64
+    = "bz::leading_zeros($x)"
+    nothrow
+    never blocks from docs
+    ensures x > 4294967295 || result >= 32
+
+  /// The bits in the opposite order: the lowest becomes the highest.
+  fn reverse(x: U32) -> U32
+    = "bz::reversed($x)"
+    nothrow
+    never blocks from docs
+
+  /// The bits moved n places down, those that fall out put back at the top.
+  fn rotate_right(x: U64, n: Int in 0..=63) -> U64
+    = "std::rotr(static_cast<std::uint64_t>($x), static_cast<int>($n))"
+    nothrow
+    never blocks from docs
+
+  /// `a` when `yes` holds, else `b`, both worked out: for a choice that no one
+  /// can guess, where a wrong guess costs more than the two.
+  fn pick(yes: Bool, a: U64, b: U64) -> U64
+    = "bz::pick($yes, $a, $b)"
+    nothrow
+    never blocks from docs
+    ensures !yes || result == a
+    ensures yes || result == b
+
+  /// How many bits are one.
+  fn ones_count(x: U64) -> Int in 0..=64
+    = "std::popcount(static_cast<std::uint64_t>($x))"
+    nothrow
+    never blocks from docs
+
+  /// The bits moved n places up, those that fall out put back at the bottom.
+  fn rotate_left(x: U64, n: Int in 0..=63) -> U64
+    = "std::rotl(static_cast<std::uint64_t>($x), static_cast<int>($n))"
+    nothrow
+    never blocks from docs
+
+  /// How many bits it takes to write x; 0 for 0.
+  fn len(x: U64) -> Int in 0..=64
+    = "std::bit_width(static_cast<std::uint64_t>($x))"
+    nothrow
+    never blocks from docs
+
+  /// The bytes in the opposite order.
+  fn reverse_bytes(x: U64) -> U64
+    = "__builtin_bswap64($x)"
+    nothrow
+    never blocks from docs
+
+  /// The upper 64 bits of a * b; `Wrap` gives the lower ones.
+  fn mul_high(a: U64, b: U64) -> U64
+    = "static_cast<std::uint64_t>((static_cast<unsigned __int128>($a) * static_cast<unsigned __int128>($b)) >> 64U)"
+    nothrow
+    never blocks from docs
+
+  /// (high * 2^64 + low) / by, whose remainder is low - result * by.
+  fn div_wide(high: U64, low: U64, by: U64) -> U64
+    = "static_cast<std::uint64_t>(((static_cast<unsigned __int128>($high) << 64U) | $low) / $by)"
+    nothrow
+    never blocks from docs
+    requires high < by
+}

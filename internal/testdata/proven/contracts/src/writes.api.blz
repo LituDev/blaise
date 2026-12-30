@@ -1,0 +1,40 @@
+fn set_two(buf: inout Bytes[max 16])
+  requires buf.len == 16
+  ensures buf.len == 16 && buf[0] == 1 && buf[1] == 2
+
+fn keep_other(buf: inout Bytes[max 16])
+  requires buf.len == 4
+  ensures buf[2] == old(buf[2]) && buf[0] == 9
+
+fn fill(p: inout Packet)
+  requires p.data.len == 16
+  ensures p.data.len == 16 && p.kind == 3 && p.data[1] == 2
+
+fn keep_kind(p: inout Packet)
+  requires p.data.len == 4
+  ensures p.kind == old(p.kind) && p.data.len == 4
+
+fn push_field(p: inout Packet) -> or Full
+  requires p.data.len == 4
+  ensures p.data.len == 5 && p.kind == old(p.kind)
+
+fn grow(buf: inout Bytes[max 16]) -> or Full
+  requires buf.len == 4
+  ensures buf.len == 5
+
+fn grow_field(p: inout Packet) -> or Full
+  requires p.data.len == 4
+  ensures p.data.len == 5 && p.kind == old(p.kind)
+
+fn i16_round_trip(x: I16) -> I16
+  ensures result == x
+
+fn add_text(t: inout Text[max 16], s: Text[max 4]) -> or Full
+  ensures t.len == old(t.len) + s.len
+
+fn fits(t: inout Text[max 16])
+  requires t.len <= 12
+  ensures t.len == old(t.len) + 3
+
+fn note_keeps_id(n: inout Note, s: Text[max 4]) -> or Full
+  ensures n.id == old(n.id)

@@ -1,0 +1,119 @@
+use std.bytes
+use std.unicode
+use std.unicode.utf8
+
+fn to_upper(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  return map(xs, to: fn(c) -> some(unicode.to_upper(c)), out)
+}
+
+fn to_lower(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  return map(xs, to: fn(c) -> some(unicode.to_lower(c)), out)
+}
+
+fn equal_fold(a: View[U8], b: View[U8]) -> Bool {
+  var i: Int in 0..=2147483647 = 0
+  var j: Int in 0..=2147483647 = 0
+  while i < a.len && j < b.len {
+    let x = utf8.look(a, at: i)
+    let y = utf8.look(b, at: j)
+    if x.c != y.c && unicode.fold(x.c) != unicode.fold(y.c) { return false }
+    i = i + x.size
+    j = j + y.size
+  }
+  return i == a.len && j == b.len
+}
+
+fn replace(xs: View[U8], part: View[U8], by: View[U8], most: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory {
+  if part.len == 0 { return between(xs, by, most, out) }
+  var at: Int in 0..=2147483647 = 0
+  var left = most
+  while left > 0 {
+    let i = bytes.index_from(xs, part, from: at) else break
+    if at > i || i + part.len > xs.len { break }
+    out.append(xs[at..i])?
+    out.append(by)?
+    at = i + part.len
+    left = left - 1
+  }
+  if at <= xs.len { out.append(xs[at..])? }
+}
+
+fn replace_all(xs: View[U8], part: View[U8], by: View[U8], out: inout Bytes) -> or NoMemory {
+  return replace(xs, part, by, most: 2147483647, out)
+}
+
+fn repeat(xs: View[U8], count: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory {
+  if xs.len == 0 || count == 0 { return }
+  if xs.len <= 2147483647 { out.reserve(xs.len * count)? }
+  for _i in 0..count { out.append(xs)? }
+}
+
+fn join[max N](parts: View[Text[max N]], sep: View[U8], out: inout Bytes) -> or NoMemory {
+  for i in 0..parts.len {
+    if i > 0 { out.append(sep)? }
+    out.append(parts[i])?
+  }
+}
+
+fn map(xs: View[U8], to: fn(Int in 0..=1114111) -> Int in 0..=1114111?, out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let r = utf8.look(xs, at)
+    if to(r.c) is some(c) {
+      // Half a surrogate pair is no character of UTF-8.
+      let good = if utf8.rune_len(c) == 0 { 0xFFFD } else { c }
+      utf8.append_rune(good, out) else fail NoMemory
+    }
+    at = at + r.size
+  }
+}
+
+fn to_valid(xs: View[U8], with: View[U8], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  var bad = false
+  while at < xs.len {
+    let size = utf8.size_at(xs, at)
+    if size > 0 {
+      out.append(xs[at..at + size])?
+    } else if !bad {
+      out.append(with)?
+    }
+    bad = size == 0
+    at = at + max(size, 1)
+  }
+}
+
+fn pad_right(xs: View[U8], width: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory {
+  out.append(xs)?
+  return repeat(" ", count: max(width - characters(xs), 0), out)
+}
+
+fn pad_left(xs: View[U8], width: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory {
+  repeat(" ", count: max(width - characters(xs), 0), out)?
+  out.append(xs)?
+}
+
+/// Puts `by` before each of the first `most` characters, and at the end.
+fn between(xs: View[U8], by: View[U8], most: Int in 0..=2147483647, out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  var left = most
+  while at < xs.len && left > 0 {
+    let size = utf8.look(xs, at).size
+    out.append(by)?
+    out.append(xs[at..at + size])?
+    at = at + size
+    left = left - 1
+  }
+  if at <= xs.len { out.append(xs[at..])? }
+  if left > 0 { out.append(by)? }
+}
+
+fn characters(xs: View[U8]) -> Int in 0..=2147483647 {
+  var at: Int in 0..=2147483647 = 0
+  var n: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    at = at + utf8.look(xs, at).size
+    n = min(n + 1, 2147483647)
+  }
+  return n
+}

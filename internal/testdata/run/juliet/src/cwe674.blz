@@ -1,0 +1,20 @@
+error DepthError { TooDeep }
+
+// Juliet: CWE674_Uncontrolled_Recursion__infinite_recursive_call_01.c
+fn cwe674_infinite_recursive_call_01_good() -> U32 or DepthError {
+  // FIX: the depth is declared, and going past it is a failure
+  let below = cwe674_infinite_recursive_call_01_good()?
+  return below
+}
+
+// Juliet: CWE674_Uncontrolled_Recursion__unbounded_recursive_call_01.c
+fn cwe674_unbounded_recursive_call_01_good() -> U32 or DepthError {
+  return cwe674_unbounded_recursive_call_01_helper_good(10)
+}
+
+fn cwe674_unbounded_recursive_call_01_helper_good(level: U32) -> U32 or DepthError {
+  if level == 0 { return 0 }
+  // FIX: the depth is declared, and going past it is a failure
+  let below = cwe674_unbounded_recursive_call_01_helper_good(level - 1)?
+  return below
+}

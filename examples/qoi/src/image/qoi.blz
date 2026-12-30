@@ -1,0 +1,267 @@
+const MAGIC: U32 = 0x716F_6966
+const OPAQUE: U32 = 0xFF00_0000
+const HEADER: Int in 14..=14 = 14
+const PADDING: Int in 8..=8 = 8
+
+fn encode(pixels: Bytes, desc: Desc, out: inout Bytes) -> or QoiError {
+  let size = image_size(desc)?
+  if pixels.len != size { fail BadSize }
+  // As much as noise takes: a byte more for each pixel.
+  out.reserve(HEADER + size + size / desc.channels + PADDING) else fail NoRoom
+  put_header(desc, out)?
+  // A pixel is its four bytes, red lowest. An RGB one is read with the byte
+  // after it, which its opaque alpha covers.
+  let alpha: U32 = if desc.channels == 3 { OPAQUE } else { 0 }
+  var prev: U32 = OPAQUE
+  var run: Int in 0..=61 = 0
+  var seen: Array[U32, 64] = filled(0)
+  // Output waits here: a pixel takes six bytes at most, a run's and its own.
+  var buf: Array[U8, 4096] = filled(0)
+  var n: Int in 0..=4096 = 0
+  var at: Int in 0..=2147483647 = 0
+  // Four bytes are left at every pixel but the last RGB one, so nothing is
+  // asked inside the loop: for each pixel, that cost a sixth of the time.
+  while pixels.len - at >= 4 {
+    let four: U32 = read_le(pixels, at: at)
+    let px = four | alpha
+    at = at + desc.channels
+    if px == prev && run < 61 {
+      run = run + 1
+      continue
+    }
+    if n > 4080 {
+      out.append(buf[0..n]) else fail NoRoom
+      n = 0
+    }
+    n = n + put(px, prev, run, at: n, seen, buf)
+    run = 0
+    prev = px
+  }
+  if pixels.len - at == 3 {
+    let px = pixels[at] | (pixels[at + 1] << 8) | (pixels[at + 2] << 16) | OPAQUE
+    if px == prev && run < 61 {
+      run = run + 1
+    } else {
+      if n > 4080 {
+        out.append(buf[0..n]) else fail NoRoom
+        n = 0
+      }
+      n = n + put(px, prev, run, at: n, seen, buf)
+      run = 0
+    }
+  }
+  out.append(buf[0..n]) else fail NoRoom
+  if run > 0 { out.push(0xBF + run) else fail NoRoom }
+  let tail: Bytes[max 8] = [0, 0, 0, 0, 0, 0, 0, 1]
+  out.append(tail) else fail NoRoom
+}
+
+fn decode(src: Bytes, out: inout Bytes) -> Desc or QoiError {
+  if src.len < HEADER + PADDING { fail BadHeader }
+  let desc = header(src)?
+  let size = image_size(desc)?
+  // The whole image at once, so that every pixel has its place.
+  var to: Int in 0..=2147483647 = out.len
+  out.push(0) else fail NoRoom
+  out.append_back(1, count: size - 1) else fail NoRoom
+  let end = src.len - PADDING
+  var at: Int in 0..=2147483647 = HEADER
+  var seen: Array[U32, 64] = filled(0)
+  var px: U32 = OPAQUE
+  // As in encode, four bytes are left at every pixel but the last RGB one.
+  while at < end && out.len - to >= 4 {
+    let op = src[at]
+    if op >= 0xC0 && op < 0xFE {
+      at = at + 1
+      seen[slot(px)] = px
+      if desc.channels == 4 { put_rgba(px, count: op - 0xBF, to, out) } else { put_rgb(px, count: op - 0xBF, to, out) }
+    } else {
+      px = chunk(src, at, seen, px)
+      seen[slot(px)] = px
+      write_le(out, at: to, value: px)
+      to = to + desc.channels
+    }
+  }
+  if at < end && to < out.len && (src[at] < 0xC0 || src[at] >= 0xFE) { px = chunk(src, at, seen, px) }
+  // A file that ends early repeats its last pixel.
+  while to < out.len {
+    if desc.channels == 4 { put_rgba(px, count: 1, to, out) } else { put_rgb(px, count: 1, to, out) }
+  }
+  return desc
+}
+
+/// The bytes of the image, or BadSize when it has none or too many.
+fn image_size(d: Desc) -> Int in 3..=1600000000 or QoiError {
+  if d.width == 0 || d.height == 0 { fail BadSize }
+  if d.height >= PIXELS_MAX / d.width { fail BadSize }
+  let pixels: Int in 1..=400000000 = narrow(d.width * d.height) else fail BadSize
+  return pixels * d.channels
+}
+
+fn put_header(d: Desc, out: inout Bytes) -> or QoiError {
+  var h: Array[U8, 14] = filled(0)
+  write_be(h, at: 0, value: MAGIC)
+  write_be(h, at: 4, value: d.width)
+  write_be(h, at: 8, value: d.height)
+  h[12] = d.channels
+  h[13] = d.colorspace
+  out.append(h) else fail NoRoom
+}
+
+fn header(src: Bytes) -> Desc or QoiError
+  requires src.len >= 14
+{
+  let magic: U32 = read_be(src, at: 0)
+  let width: U32 = read_be(src, at: 4)
+  let height: U32 = read_be(src, at: 8)
+  let channels = src[12]
+  let colorspace = src[13]
+  if magic != MAGIC || channels < 3 || channels > 4 || colorspace > 1 { fail BadHeader }
+  return Desc { width, height, channels, colorspace }
+}
+
+/// Where a pixel is remembered: r * 3 + g * 5 + b * 7 + a * 11, modulo 64.
+/// Its bytes are spread over a word so that one multiplication, by the four
+/// factors, leaves the sum in the top byte.
+fn slot(px: U32) -> Int in 0..=63 {
+  let twice: Wrap[U64] = px * 0x1_0000_0001
+  let spread: Wrap[U64] = twice & 0xFF00_FF00_00FF_00FF
+  return ((spread * 0x0300_0700_0005_000B) >> 56) & 63
+}
+
+/// Encodes the run before a pixel and the pixel, or a full run that the
+/// pixel ends, and says how many bytes that took.
+fn put(px: U32, prev: U32, run: Int in 0..=61, at: Int in 0..=4080, seen: inout Array[U32, 64], buf: inout Array[U8, 4096]) -> Int in 1..=6 {
+  if px == prev {
+    buf[at] = 0xFD
+    return 1
+  }
+  if run == 0 { return put_pixel(px, prev, at, seen, buf) }
+  buf[at] = 0xBF + run
+  return 1 + put_pixel(px, prev, at: at + 1, seen, buf)
+}
+
+/// Encodes a pixel other than the one before it, and says how many bytes
+/// that took.
+fn put_pixel(px: U32, prev: U32, at: Int in 0..=4081, seen: inout Array[U32, 64], buf: inout Array[U8, 4096]) -> Int in 1..=5 {
+  let i = slot(px)
+  if seen[i] == px {
+    buf[at] = i
+    return 1
+  }
+  seen[i] = px
+  return put_change(px, prev, at, buf)
+}
+
+/// Encodes a pixel as its difference from the one before, or in full, and
+/// says how many bytes that took.
+fn put_change(px: U32, prev: U32, at: Int in 0..=4081, buf: inout Array[U8, 4096]) -> Int in 1..=5 {
+  if px >> 24 != prev >> 24 {
+    buf[at] = 0xFF
+    write_le(buf, at: at + 1, value: px)
+    return 5
+  }
+  let r: Wrap[U8] = px & 255
+  let g: Wrap[U8] = (px >> 8) & 255
+  let b: Wrap[U8] = (px >> 16) & 255
+  let vr = r - (prev & 255)
+  let vg = g - ((prev >> 8) & 255)
+  let vb = b - ((prev >> 16) & 255)
+  let dr = bits(vr + 2)
+  let dg = bits(vg + 2)
+  let db = bits(vb + 2)
+  // One test for the three, and one below: in noise each would be a branch
+  // that no one can predict.
+  if (dr | dg | db) < 4 {
+    buf[at] = 0x40 + dr * 16 + dg * 4 + db
+    return 1
+  }
+  let lr = bits(vr - vg + 8)
+  let lg = bits(vg + 32)
+  let lb = bits(vb - vg + 8)
+  if (lr >> 4) + (lb >> 4) + (lg >> 6) == 0 {
+    buf[at] = 0x80 + lg
+    buf[at + 1] = lr * 16 + lb
+    return 2
+  }
+  buf[at] = 0xFE
+  write_le(buf, at: at + 1, value: px)
+  return 4
+}
+
+/// Decodes the chunk at `at`, which is not a run, and steps past it.
+fn chunk(src: Bytes, at: inout Int in 0..=2147483647, seen: Array[U32, 64], px: U32) -> U32
+  requires at + 8 < src.len
+  ensures at <= old(at) + 5
+{
+  let op = src[at]
+  if op == 0xFE {
+    let rgb = src[at + 1] | (src[at + 2] << 8) | (src[at + 3] << 16)
+    at = at + 4
+    return rgb | (px & OPAQUE)
+  }
+  if op == 0xFF {
+    let full: U32 = read_le(src, at: at + 1)
+    at = at + 5
+    return full
+  }
+  if op < 0x40 {
+    at = at + 1
+    return seen[op]
+  }
+  if op < 0x80 {
+    at = at + 1
+    return shift(px, r: (op >> 4) & 3, g: (op >> 2) & 3, b: op & 3, less: 2)
+  }
+  let two = src[at + 1]
+  let vg = op & 63
+  at = at + 2
+  return shift(px, r: vg + (two >> 4), g: vg + 8, b: vg + (two & 15), less: 40)
+}
+
+/// Adds r, g and b, each less `less`, to the colours of `px`, modulo 256.
+fn shift(px: U32, r: U8, g: U8, b: U8, less: U8) -> U32 {
+  let pr: Wrap[U8] = px & 255
+  let pg: Wrap[U8] = (px >> 8) & 255
+  let pb: Wrap[U8] = (px >> 16) & 255
+  let nr = bits(pr + r - less)
+  let ng = bits(pg + g - less)
+  let nb = bits(pb + b - less)
+  return (px & OPAQUE) | nr | (ng << 8) | (nb << 16)
+}
+
+/// Writes a pixel `count` times from `to`, or until `out` ends, and steps
+/// past them.
+fn put_rgba(px: U32, count: Int in 1..=62, to: inout Int in 0..=2147483647, out: inout Bytes)
+  requires to < out.len
+{
+  for _i in 0..count {
+    if out.len - to < 4 {
+      to = out.len
+      return
+    }
+    write_le(out, at: to, value: px)
+    to = to + 4
+  }
+}
+
+/// The same without the alpha. Four bytes are written while there is room,
+/// the last of which the next pixel covers.
+fn put_rgb(px: U32, count: Int in 1..=62, to: inout Int in 0..=2147483647, out: inout Bytes)
+  requires to < out.len
+{
+  for _i in 0..count {
+    if out.len - to >= 4 {
+      write_le(out, at: to, value: px)
+      to = to + 3
+    } else {
+      if out.len - to == 3 {
+        out[to] = px & 255
+        out[to + 1] = (px >> 8) & 255
+        out[to + 2] = (px >> 16) & 255
+      }
+      to = out.len
+      return
+    }
+  }
+}

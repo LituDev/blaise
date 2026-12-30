@@ -1,0 +1,4 @@
+name       = "bzfft"
+kind       = "lib"
+stack_max  = 1048576
+[dependencies]

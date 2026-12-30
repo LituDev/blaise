@@ -1,0 +1,107 @@
+type CharVoid {
+  char_first:  Array[U8, 16]
+  void_second: U64
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_snprintf_01.c
+fn cwe121_cwe805_char_declare_snprintf_01_good() -> Int in 0..=100 {
+  // FIX: the destination is as large as the source, and a failure is faced
+  var data: Text[max 100] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_loop_01.c
+fn cwe121_cwe806_char_declare_loop_01_good() -> U8 {
+  // FIX: the source is shorter than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Array[U8, 50] = filled(0)
+  for i in 0..data.len {
+    dest[i] = data[i]
+  }
+  return dest[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_memcpy_01.c
+fn cwe121_cwe806_char_declare_memcpy_01_good() -> Int in 0..=50 {
+  let data: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 50] = []
+  // FIX: the source holds 49 bytes
+  dest.append(data[0..49]) else return 0
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_ncat_01.c
+fn cwe121_cwe806_char_declare_ncat_01_good() -> Int in 0..=50 {
+  // FIX: the source is shorter than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest.append(data) else return 0
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_ncpy_01.c
+fn cwe121_cwe806_char_declare_ncpy_01_good() -> Int in 0..=50 {
+  // FIX: the source is shorter than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest = data
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_snprintf_01.c
+fn cwe121_cwe806_char_declare_snprintf_01_good() -> Int in 0..=50 {
+  // FIX: the source is shorter than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest.append(data) else return 0
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__char_type_overrun_memcpy_01.c
+fn cwe121_char_type_overrun_memcpy_01_good() -> U64 {
+  let source: Array[U8, 32] = filled(48)
+  var s = CharVoid { char_first: filled(0), void_second: 7 }
+  // FIX: the size of the field
+  for i in 0..s.char_first.len {
+    s.char_first[i] = source[i]
+  }
+  return s.void_second
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__dest_char_declare_cat_01.c
+fn cwe121_dest_char_declare_cat_01_good() -> Int in 0..=100 {
+  // FIX: the destination is the large buffer
+  var data: Text[max 100] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cat_01.c
+fn cwe121_src_char_declare_cat_01_good() -> Int in 0..=50 {
+  // FIX: the source is shorter than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest.append(data) else return 0
+  return dest.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__dest_char_declare_cpy_01.c
+fn cwe121_dest_char_declare_cpy_01_good() -> Int in 0..=100 {
+  // FIX: the destination is the large buffer
+  var data: Text[max 100] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data = source
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cpy_01.c
+fn cwe121_src_char_declare_cpy_01_good() -> Int in 0..=50 {
+  // FIX: the source is shorter than the destination
+  let data: Text[max 100] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  var dest: Text[max 50] = ""
+  dest = data
+  return dest.len
+}

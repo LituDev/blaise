@@ -1,0 +1,17 @@
+/// Found by blaise fuzz: an empty range was refused, but the code after it
+/// was checked with that range, and the checker divided by its bound 0.
+fn square(i: Int in 99..=0) -> I32 {
+  return i / i
+}
+
+/// Found by blaise fuzz: the run of a loop that looks for invariants takes
+/// every proof as done, so c % 0 had a range with nothing in it, and all that
+/// came after was proven from that.
+fn rest(xs: Array[U8, 4]) -> U8 {
+  var last: U8 = 0
+  for c in 0..256 {
+    let at = c * 7 % 0
+    last = xs[at + 9]
+  }
+  return last
+}

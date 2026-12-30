@@ -1,0 +1,15 @@
+/// Found by blaise fuzz: a type that contains itself sent the checker into
+/// endless recursion (holdsTask) before it was refused, and an enum that
+/// contains itself was not refused at all.
+type Node {
+  next: Node
+  kids: List[Node, max 3]
+}
+
+enum Tree { Leaf, Pair(Tree), More(List[Tree, max 2]) }
+
+error Oops { Again(Oops) }
+
+fn f(_n: Node, _t: Tree) -> U8 {
+  return 0
+}

@@ -1,0 +1,13 @@
+src/main.blz:8:29: C022 b is not this function's to give away, and an owned handle is never copied; take it as sink
+src/main.blz:10:41: C022 b is not this function's to give away, and an owned handle is never copied; take it as sink
+src/main.blz:12:39: C022 b is not this function's to give away, and an owned handle is never copied; take it as sink
+src/main.blz:15:11: C022 b is not this function's to give away, and an owned handle is never copied; take it as sink
+src/main.blz:19:47: C022 b is not this function's to give away, and an owned handle is never copied; take it as sink
+src/main.blz:21:57: C022 b is not this function's to give away, and an owned handle is never copied; take it as sink
+src/main.blz:23:79: C022 b is not this function's to give away, and an owned handle is never copied; take it as sink
+src/main.blz:26:33: C022 b is lent by the pattern that names it, and an owned handle is never copied; to own it, write let b = ... else ...
+src/main.blz:31:21: C022 b is lent by the pattern that names it, and an owned handle is never copied; to own it, write let b = ... else ...
+src/main.blz:40:11: C022 o was moved; an owned handle has one owner and cannot be copied
+src/main.blz:48:11: C022 o was moved; a growable list has one owner
+src/main.blz:54:17: C024 an owned handle has one owner and cannot be copied
+src/main.blz:59:17: C002 copying a growable list can fail for want of memory; append it to a new list (expected other.append(o) else ...)

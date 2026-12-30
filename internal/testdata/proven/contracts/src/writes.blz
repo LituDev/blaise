@@ -1,0 +1,61 @@
+// Writing one element or field keeps what is known about the rest of the
+// value: its length, its other fields and its other elements.
+
+type Packet {
+  kind: U8
+  data: Bytes[max 16]
+}
+
+type Note {
+  id:   U8
+  body: Text[max 16]
+}
+
+fn set_two(buf: inout Bytes[max 16]) {
+  buf[0] = 1
+  buf[1] = 2
+}
+
+fn keep_other(buf: inout Bytes[max 16]) {
+  buf[0] = 9
+}
+
+fn fill(p: inout Packet) {
+  p.data[0] = 1
+  p.kind = 3
+  p.data[1] = 2
+}
+
+fn keep_kind(p: inout Packet) {
+  p.data[3] = 0
+}
+
+fn push_field(p: inout Packet) -> or Full {
+  p.data.push(7)?
+}
+
+fn grow(buf: inout Bytes[max 16]) -> or Full {
+  buf.push(1)?
+}
+
+fn grow_field(p: inout Packet) -> or Full {
+  grow(p.data)?
+}
+
+fn i16_round_trip(x: I16) -> I16 {
+  return from_bits(bits(x))
+}
+
+fn add_text(t: inout Text[max 16], s: Text[max 4]) -> or Full {
+  t.append(s)?
+}
+
+fn fits(t: inout Text[max 16]) {
+  // The Full branch is unreachable: its facts contradict the precondition,
+  // so the postcondition holds there too.
+  t.append("abc") else |_e| { return }
+}
+
+fn note_keeps_id(n: inout Note, s: Text[max 4]) -> or Full {
+  n.body.append(s)?
+}

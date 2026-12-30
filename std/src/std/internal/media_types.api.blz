@@ -1,0 +1,7 @@
+// What kind of file a name or the first bytes tell, for std.mime.
+
+/// By the end of a name, in any case; empty when it is not known.
+fn by_name(extension: View[U8]) -> Text[max 80]
+
+/// By the first bytes, as https://mimesniff.spec.whatwg.org says.
+fn by_bytes(xs: View[U8]) -> Text[max 80]

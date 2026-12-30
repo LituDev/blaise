@@ -1,0 +1,4 @@
+name       = "seals"
+kind       = "bin"
+stack_max  = 1048576
+[dependencies]

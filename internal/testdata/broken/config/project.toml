@@ -1,0 +1,4 @@
+name       = "config"
+kind       = "lib"
+optimise   = true
+[dependencies]

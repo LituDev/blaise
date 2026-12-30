@@ -1,0 +1,39 @@
+// What is asked: "by .service of .ms where .status >= 500".
+
+use tally.groups
+use tally.line
+
+enum How { Equal, Differs, Less, AtMost, More, AtLeast }
+
+/// A condition on the value of a path. Against a number it is one of numbers, and
+/// else only Equal and Differs mean something.
+type Test {
+  path:      Int in 0..=5
+  how:       How
+  text:      Bytes[max 64]
+  number:    F64
+  is_number: Bool
+}
+
+/// `paths` has the group's path first, and then the one that is measured, if any.
+type Query {
+  paths:    List[line.Path, max 6]
+  measured: Bool
+  tests:    List[Test, max 4]
+}
+
+/// Lines counted, and lines left out because they are not JSON objects.
+type Seen {
+  lines: Count
+  wrong: Count
+}
+
+error QueryError { Usage }
+
+/// Reads the words after the name of the file.
+fn parse(words: List[Bytes[max 256], max 20]) -> Query or QueryError
+
+/// Adds the line from `from` to `to` to its group when it fulfils every condition.
+/// A line without a value to group or measure by is not counted.
+fn take(q: Query, xs: View[U8], from: Int in 0..=2147483647, to: Int in 0..=2147483647, all: inout groups.Groups, seen: inout Seen) -> or groups.GroupsError
+  requires from <= to && to + 16 <= xs.len

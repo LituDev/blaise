@@ -1,0 +1,6 @@
+/// a where b is true.
+fn pick(b: Bool, a: U8) -> U8
+  ensures !b || result == a
+
+/// An argument that is no name, and a proof after it.
+fn use_it(n: U8) -> Int in 0..=9

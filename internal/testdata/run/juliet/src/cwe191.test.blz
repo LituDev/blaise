@@ -1,0 +1,105 @@
+test "cwe191_int_fgets_sub_01 good" {
+  expect cwe191_int_fgets_sub_01_good("5") == some(4)
+  expect cwe191_int_fgets_sub_01_good("-2147483648") == none
+  expect cwe191_int_fgets_sub_01_good("-2147483647") == some(-2147483648)
+  expect cwe191_int_fgets_sub_01_good("-3") == some(-4)
+}
+
+test "cwe191_int_fscanf_multiply_01 good" {
+  expect cwe191_int_fscanf_multiply_01_good(5) == none
+  expect cwe191_int_fscanf_multiply_01_good(2147483647) == none
+  expect cwe191_int_fscanf_multiply_01_good(1073741823) == none
+  expect cwe191_int_fscanf_multiply_01_good(1073741822) == none
+  expect cwe191_int_fscanf_multiply_01_good(-5) == some(-10)
+  expect cwe191_int_fscanf_multiply_01_good(-2147483648) == none
+  expect cwe191_int_fscanf_multiply_01_good(-1073741824) == none
+  expect cwe191_int_fscanf_multiply_01_good(-1073741823) == some(-2147483646)
+}
+
+test "cwe191_int_min_postdec_01 good" {
+  expect cwe191_int_min_postdec_01_good() == none
+}
+
+test "cwe191_int_rand_predec_01 good" {
+  expect cwe191_int_rand_predec_01_good(1) == some(1103527589)
+  expect cwe191_int_rand_predec_01_good(2) == some(-2087924462)
+  expect cwe191_int_rand_predec_01_good(3) == some(-984409217)
+  expect cwe191_int_rand_predec_01_good(7) == some(-865315533)
+  expect cwe191_int_rand_predec_01_good(12) == some(357293396)
+}
+
+test "cwe191_int_connect_socket_sub_01 good" {
+  expect cwe191_int_connect_socket_sub_01_good([53]) == some(4)
+  expect cwe191_int_connect_socket_sub_01_good([45, 50, 49, 52, 55, 52, 56, 51, 54, 52, 56]) == none
+  expect cwe191_int_connect_socket_sub_01_good([45, 50, 49, 52, 55, 52, 56, 51, 54, 52, 55]) == some(-2147483648)
+  expect cwe191_int_connect_socket_sub_01_good([45, 51]) == some(-4)
+}
+
+test "cwe191_char_min_sub_01 good" {
+  expect cwe191_char_min_sub_01_good() == none
+}
+
+test "cwe191_char_rand_multiply_01 good" {
+  expect cwe191_char_rand_multiply_01_good(1) == none
+  expect cwe191_char_rand_multiply_01_good(2) == none
+  expect cwe191_char_rand_multiply_01_good(3) == none
+  expect cwe191_char_rand_multiply_01_good(7) == none
+  expect cwe191_char_rand_multiply_01_good(12) == none
+}
+
+test "cwe191_char_fscanf_postdec_01 good" {
+  expect cwe191_char_fscanf_postdec_01_good(5) == some(4)
+  expect cwe191_char_fscanf_postdec_01_good(-128) == none
+  expect cwe191_char_fscanf_postdec_01_good(-127) == some(-128)
+  expect cwe191_char_fscanf_postdec_01_good(-3) == some(-4)
+}
+
+test "cwe191_short_fscanf_sub_01 good" {
+  expect cwe191_short_fscanf_sub_01_good(5) == some(4)
+  expect cwe191_short_fscanf_sub_01_good(-32768) == none
+  expect cwe191_short_fscanf_sub_01_good(-32767) == some(-32768)
+  expect cwe191_short_fscanf_sub_01_good(-3) == some(-4)
+}
+
+test "cwe191_short_min_multiply_01 good" {
+  expect cwe191_short_min_multiply_01_good() == none
+}
+
+test "cwe191_short_rand_predec_01 good" {
+  expect cwe191_short_rand_predec_01_good(1) == some(32421)
+  expect cwe191_short_rand_predec_01_good(2) == some(-13038)
+  expect cwe191_short_rand_predec_01_good(3) == some(7039)
+  expect cwe191_short_rand_predec_01_good(7) == some(21811)
+  expect cwe191_short_rand_predec_01_good(12) == some(-8876)
+}
+
+test "cwe191_int64_t_min_sub_01 good" {
+  expect cwe191_int64_t_min_sub_01_good() == none
+}
+
+test "cwe191_int64_t_rand_multiply_01 good" {
+  expect cwe191_int64_t_rand_multiply_01_good(1) == none
+  expect cwe191_int64_t_rand_multiply_01_good(2) == none
+  expect cwe191_int64_t_rand_multiply_01_good(3) == some(-8456010776963787814)
+  expect cwe191_int64_t_rand_multiply_01_good(7) == some(-7433003820845283518)
+  expect cwe191_int64_t_rand_multiply_01_good(12) == none
+}
+
+test "cwe191_int64_t_fscanf_predec_01 good" {
+  expect cwe191_int64_t_fscanf_predec_01_good(5) == some(4)
+  expect cwe191_int64_t_fscanf_predec_01_good(-9223372036854775808) == none
+  expect cwe191_int64_t_fscanf_predec_01_good(-9223372036854775807) == some(-9223372036854775808)
+  expect cwe191_int64_t_fscanf_predec_01_good(-3) == some(-4)
+}
+
+test "cwe191_unsigned_int_min_sub_01 good" {
+  expect cwe191_unsigned_int_min_sub_01_good() == none
+}
+
+test "cwe191_unsigned_int_rand_postdec_01 good" {
+  expect cwe191_unsigned_int_rand_postdec_01_good(1) == some(1103527589)
+  expect cwe191_unsigned_int_rand_postdec_01_good(2) == some(2207042834)
+  expect cwe191_unsigned_int_rand_postdec_01_good(3) == some(3310558079)
+  expect cwe191_unsigned_int_rand_postdec_01_good(7) == some(3429651763)
+  expect cwe191_unsigned_int_rand_postdec_01_good(12) == some(357293396)
+}

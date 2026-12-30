@@ -1,0 +1,8 @@
+test "two fields after a header" {
+  let v = two_fields([0, 0, 0, 0, 1, 2]) else fail
+  expect v == 258
+  expect quarter(1000) == 250
+  var c: Int in 0..=100 = 5
+  inc_twice(c)
+  expect c == 7
+}

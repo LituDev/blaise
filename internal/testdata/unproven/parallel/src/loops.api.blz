@@ -1,0 +1,109 @@
+use world
+
+type Counts {
+  lost: U32
+  kept: Array[U32, 8]
+}
+
+table rows: Row[max 8] {
+  n: U32
+}
+
+state log: Counts = Counts { lost: 0, kept: filled(0) }
+
+fn writes_local() -> U32
+
+fn writes_state()
+  writes log
+
+fn writes_through()
+  writes world.world
+
+fn writes_table() -> or Full
+  writes rows
+
+fn fills_outside(xs: inout List[U32, max 64]) -> or Full
+
+fn sees_whole(xs: inout View[U32]) -> U32
+
+fn second_sees_whole(xs: inout View[U32]) -> U32
+
+fn split_twice(xs: inout View[U32])
+
+fn unequal(xs: inout View[U32], ys: View[U32])
+
+fn no_size(xs: inout View[U32], size: U32)
+
+fn past_its_part(xs: inout View[U32])
+
+fn asks(c: Chan[U32, max 4])
+
+fn receives(c: Chan[U32, max 4]) -> or ChanError
+
+fn polls(c: Chan[U32, max 4])
+
+fn starts() -> or TaskError
+
+fn heaps() -> or NoMemory
+
+fn heaps_here()
+
+fn calls_c()
+
+fn prints(out: Out)
+
+fn reads_clock(clock: Clock) -> U64
+
+fn leaves() -> U32
+
+fn breaks()
+
+fn goes_on()
+
+fn second_leaves() -> U32
+
+fn second_breaks()
+
+fn second_changes_state()
+  writes world.world
+
+fn second_changes_field()
+  writes log
+
+fn second_changes_local() -> U64
+
+fn second_waits(c: Chan[U32, max 4])
+
+fn second_starts() -> or TaskError
+
+fn second_changes_table() -> or Full
+  writes rows
+
+fn state_split_and_read()
+  reads log
+  writes log
+
+fn state_split_and_changed()
+  writes log
+
+fn gives_nothing()
+
+fn gives_a_view(xs: View[U8])
+
+fn gives_a_literal()
+
+fn no_such_list(xs: View[U8])
+
+fn part_as_a_value(xs: View[U8])
+
+fn part_named_twice(xs: View[U8])
+
+fn list_and_range(xs: View[U8])
+
+fn same_name(at: View[U8])
+
+fn not_a_list(t: U32)
+
+fn no_name()
+
+fn changes_a_let()

@@ -1,0 +1,38 @@
+// A library, some of which a light task may call.
+import cpp "cstdlib" {
+  /// Its release is soon done.
+  type Quick = owned "int*" release "std::free" never blocks from docs
+
+  type Slow = owned "int*" release "std::free"
+
+  callback Each(n: U32) = "void (*)(unsigned)"
+    during call
+
+  error Failed { NoMemory }
+
+  fn twice(n: U16) -> U32
+    = "$n * 2"
+    nothrow
+    never blocks from docs
+
+  fn waits(n: U16) -> U32
+    = "$n * 3"
+    nothrow
+
+  fn quick() -> Quick or Failed
+    = "static_cast<int*>(std::malloc(4))"
+    result null -> Failed.NoMemory
+    never blocks
+    nothrow
+
+  fn slow() -> Slow or Failed
+    = "static_cast<int*>(std::malloc(4))"
+    result null -> Failed.NoMemory
+    nothrow
+    never blocks
+
+  fn each(f: Each)
+    = "$f(1)"
+    nothrow
+    never blocks
+}

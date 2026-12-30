@@ -1,0 +1,17 @@
+test "cwe674_infinite_recursive_call_01 good" {
+  let _ = cwe674_infinite_recursive_call_01_good() else |e| {
+    expect e == TooDeep
+    return
+  }
+  fail
+}
+
+test "cwe674_unbounded_recursive_call_01 good" {
+  let r = cwe674_unbounded_recursive_call_01_good() else fail
+  expect r == 0
+  let _ = cwe674_unbounded_recursive_call_01_helper_good(4294967295) else |e| {
+    expect e == TooDeep
+    return
+  }
+  fail
+}

@@ -1,0 +1,223 @@
+use std.bytes
+use std.strconv
+
+const HEX: Text[max 16] = "0123456789abcdef"
+
+/// Groups of 0 that are written as ::.
+type Zeros {
+  at:  Int in 0..=8
+  len: Int in 0..=8
+}
+
+/// Eight groups of sixteen bits, as they are read.
+type Groups {
+  of: List[U16, max 8]
+  /// How many stood before ::, or none without it.
+  gap: Int in 0..=8?
+}
+
+fn v4(a: U8, b: U8, c: U8, d: U8) -> Addr {
+  return Addr { bytes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, a, b, c, d], v4: true }
+}
+
+fn parse(xs: View[U8]) -> Addr or IpError {
+  if bytes.index_byte(xs, b: 0x3A) == none {
+    let n = four(xs)?
+    return v4(n >> 24, b: (n >> 16) & 255, c: (n >> 8) & 255, d: n & 255)
+  }
+  let g = groups(xs)?
+  var out: Array[U8, 16] = filled(0)
+  let gap = g.gap else 8
+  if (g.gap == none && g.of.len != 8) || (g.gap != none && g.of.len == 8) || gap > g.of.len && g.gap != none { fail Malformed }
+  for i in 0..g.of.len {
+    let at = if i < gap { i } else { 8 - g.of.len + i }
+    if at >= 0 && at < 8 { write_be(out, at: at * 2, value: g.of[i]) }
+  }
+  return Addr { bytes: out, v4: false }
+}
+
+fn format(a: Addr) -> Text[max 39] {
+  var out: Bytes[max 39] = []
+  if a.v4 {
+    dots(a, out)
+    return utf8(out) else ""
+  }
+  // ::ffff:1.2.3.4 is written with dots.
+  if mapped(a) {
+    put("::ffff:", out)
+    dots(a, out)
+    return utf8(out) else ""
+  }
+  let zeros = longest(a)
+  var i: Int in 0..=8 = 0
+  while i < 8 {
+    if zeros.len > 1 && i == zeros.at {
+      put("::", out)
+      i = min(i + zeros.len, 8)
+      if i == 8 { break }
+    } else if i > 0 {
+      put(":", out)
+    }
+    group(read_be(a.bytes, at: i * 2), out)
+    i = i + 1
+  }
+  return utf8(out) else ""
+}
+
+fn to_u32(a: Addr) -> U32? {
+  if !a.v4 { return none }
+  return some(read_be(a.bytes, at: 12))
+}
+
+fn parse_prefix(xs: View[U8]) -> Prefix or IpError {
+  let slash = bytes.last_index_byte(xs, b: 0x2F) else fail Malformed
+  let addr = parse(xs[0..slash])?
+  let digits = xs.len - slash - 1
+  if digits == 0 || digits > 3 || (digits > 1 && xs[slash + 1] == 0x30) { fail Malformed }
+  let n = strconv.parse_uint(xs[slash + 1..], base: 10) else fail Malformed
+  if n > (if addr.v4 { 32 } else { 128 }) { fail Malformed }
+  return Prefix { addr, bits: n }
+}
+
+fn contains(p: Prefix, a: Addr) -> Bool {
+  if p.addr.v4 != a.v4 { return false }
+  let first: Int in 0..=96 = if a.v4 { 96 } else { 0 }
+  let bits = p.bits + first
+  for i in 0..16 {
+    let left = clamp(bits - i * 8, lo: 0, hi: 8)
+    let mask = (0xFF00 >> left) & 255
+    if ((p.addr.bytes[i] ^ a.bytes[i]) & mask) != 0 { return false }
+  }
+  return true
+}
+
+fn is_loopback(a: Addr) -> Bool {
+  if a.v4 { return a.bytes[12] == 127 }
+  for i in 0..15 {
+    if a.bytes[i] != 0 { return false }
+  }
+  return a.bytes[15] == 1
+}
+
+fn is_private(a: Addr) -> Bool {
+  if !a.v4 { return (a.bytes[0] & 0xFE) == 0xFC }
+  let x = a.bytes[12]
+  let y = a.bytes[13]
+  return x == 10 || (x == 172 && (y & 0xF0) == 16) || (x == 192 && y == 168)
+}
+
+fn is_multicast(a: Addr) -> Bool {
+  return if a.v4 { (a.bytes[12] & 0xF0) == 0xE0 } else { a.bytes[0] == 255 }
+}
+
+/// Four numbers with dots between them.
+fn four(xs: View[U8]) -> U32 or IpError {
+  var n: Wrap[U32] = 0
+  var part: Int in 0..=2559 = 0
+  var digits: Int in 0..=3 = 0
+  var dots_seen: Int in 0..=3 = 0
+  for c in xs {
+    if c == 0x2E {
+      if digits == 0 || dots_seen == 3 { fail Malformed }
+      dots_seen = dots_seen + 1
+      n = n * 256 + part
+      part = 0
+      digits = 0
+    } else {
+      // No zeros in front: some read those as octal.
+      if c < 0x30 || c > 0x39 || digits == 3 || (digits > 0 && part == 0) || part > 255 { fail Malformed }
+      part = part * 10 + (c - 0x30)
+      if part > 255 { fail Malformed }
+      digits = digits + 1
+    }
+  }
+  if digits == 0 || dots_seen != 3 { fail Malformed }
+  return bits(n * 256 + part)
+}
+
+fn groups(xs: View[U8]) -> Groups or IpError {
+  var g = Groups { of: [], gap: none }
+  var at: Int in 0..=2147483647 = 0
+  if bytes.has_prefix(xs, part: "::") {
+    g.gap = some(0)
+    at = 2
+  }
+  while at < xs.len {
+    let from = at
+    var n: Int in 0..=1048575 = 0
+    while at < xs.len && digit(xs[at]) < 16 {
+      n = (n & 0xFFFF) * 16 + digit(xs[at])
+      at = at + 1
+      if at > from + 4 || n > 65535 { fail Malformed }
+    }
+    if at == from || at < from { fail Malformed }
+    if at < xs.len && xs[at] == 0x2E {
+      let last = four(xs[from..])?
+      g.of.push(last >> 16) else fail Malformed
+      g.of.push(last & 0xFFFF) else fail Malformed
+      return g
+    }
+    if n > 65535 { fail Malformed }
+    g.of.push(n) else fail Malformed
+    if at == xs.len { return g }
+    at = colon(xs, at, g)?
+  }
+  return g
+}
+
+/// Steps over the : or :: between two groups.
+fn colon(xs: View[U8], at: Int in 0..=2147483647, g: inout Groups) -> Int in 0..=2147483647 or IpError
+  requires at < xs.len
+{
+  if xs[at] != 0x3A || at + 1 >= xs.len { fail Malformed }
+  if xs[at + 1] != 0x3A { return at + 1 }
+  if g.gap != none { fail Malformed }
+  g.gap = some(g.of.len)
+  return at + 2
+}
+
+fn digit(c: U8) -> Int in 0..=16 {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  let low = c | 32
+  return if low >= 0x61 && low <= 0x66 { low - 0x57 } else { 16 }
+}
+
+fn put(xs: View[U8], out: inout Bytes[max 39]) {
+  if out.len + xs.len <= 39 { out.append(xs) else return }
+}
+
+fn dots(a: Addr, out: inout Bytes[max 39]) {
+  for i in 12..16 {
+    if i > 12 { put(".", out) }
+    put(describe(a.bytes[i]), out)
+  }
+}
+
+fn mapped(a: Addr) -> Bool {
+  for i in 0..12 {
+    if a.bytes[i] != (if i < 10 { 0 } else { 255 }) { return false }
+  }
+  return true
+}
+
+fn group(n: U16, out: inout Bytes[max 39]) {
+  for i in 0..4 {
+    let by = 12 - i * 4
+    if i == 3 || (n >> by) != 0 {
+      let one: Array[U8, 1] = [HEX[(n >> by) & 15]]
+      put(one, out)
+    }
+  }
+}
+
+/// The first of the longest runs of groups that are 0.
+fn longest(a: Addr) -> Zeros {
+  var best = Zeros { at: 0, len: 0 }
+  var run: Int in 0..=8 = 0
+  for i in 0..8 {
+    let n: U16 = read_be(a.bytes, at: i * 2)
+    run = if n == 0 { min(run + 1, 8) } else { 0 }
+    if run > best.len { best = Zeros { at: max(i + 1 - run, 0), len: run } }
+  }
+  return best
+}

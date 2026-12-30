@@ -1,0 +1,53 @@
+// UTF-8 a character at a time. `utf8(bytes)`, which needs no `use`, tells
+// whether bytes are UTF-8 at all.
+
+/// A character and how many bytes it takes.
+type Rune {
+  c:    Int in 0..=1114111
+  size: Int in 1..=4
+}
+
+error Utf8Error { Malformed, NoMemory }
+
+/// Whether all of it is UTF-8.
+fn valid(xs: View[U8]) -> Bool
+
+/// The character at `at`. Where the bytes are not UTF-8 it is U+FFFD, of one
+/// byte.
+fn look(xs: View[U8], at: Int in 0..=2147483647) -> Rune
+  requires at < xs.len
+  ensures at + result.size <= xs.len
+
+/// The character at `at`, which moves past it. Malformed when the bytes are
+/// not UTF-8 there, and `at` stays.
+fn decode_rune(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1114111 or Utf8Error
+  requires at < xs.len
+  ensures at <= xs.len
+
+/// The character that ends at `end`, which moves back over it.
+fn decode_last_rune(xs: View[U8], end: inout Int in 0..=2147483647) -> Int in 0..=1114111 or Utf8Error
+  requires end <= xs.len
+  ensures end <= xs.len
+
+/// How many bytes the character at `at` takes; 0 when they are not UTF-8.
+fn size_at(xs: View[U8], at: Int in 0..=2147483647) -> Int in 0..=4
+  requires at < xs.len
+  ensures at + result <= xs.len
+
+/// Whether `xs` starts with a whole character, or with what no more bytes can
+/// make one.
+fn full_rune(xs: View[U8]) -> Bool
+
+/// How many bytes a character takes; 0 for half a surrogate pair.
+fn rune_len(c: Int in 0..=1114111) -> Int in 0..=4
+
+/// Adds a character to `out`. Malformed for half a surrogate pair.
+fn append_rune(c: Int in 0..=1114111, out: inout Bytes) -> or Utf8Error
+
+/// How many characters there are.
+fn rune_count(xs: View[U8]) -> Int in 0..=2147483647 or Utf8Error
+
+example "an accent is one character of two bytes" {
+  let n = rune_count("h\u{E9}") else fail
+  expect n == 2
+}

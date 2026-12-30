@@ -1,0 +1,26 @@
+/// Juliet: CWE127_Buffer_Underread__CWE839_fgets_01.c
+fn cwe127_cwe839_fgets_01_good(line: Text[max 14]) -> I32
+
+/// Juliet: CWE127_Buffer_Underread__CWE839_fscanf_01.c
+fn cwe127_cwe839_fscanf_01_good(data: I32) -> I32
+
+/// Juliet: CWE127_Buffer_Underread__CWE839_negative_01.c
+fn cwe127_cwe839_negative_01_good() -> I32
+
+/// Juliet: CWE127_Buffer_Underread__CWE839_rand_01.c
+fn cwe127_cwe839_rand_01_good(seed: U32) -> I32
+
+/// Juliet: CWE127_Buffer_Underread__CWE839_connect_socket_01.c
+fn cwe127_cwe839_connect_socket_01_good(packet: Bytes[max 14]) -> I32
+
+/// Juliet: CWE127_Buffer_Underread__char_declare_loop_01.c
+fn cwe127_char_declare_loop_01_good() -> U8
+
+/// Juliet: CWE127_Buffer_Underread__char_declare_cpy_01.c
+fn cwe127_char_declare_cpy_01_good() -> U8
+
+/// Juliet: CWE127_Buffer_Underread__char_declare_memcpy_01.c
+fn cwe127_char_declare_memcpy_01_good() -> Int in 0..=100
+
+/// Juliet: CWE127_Buffer_Underread__char_declare_ncpy_01.c
+fn cwe127_char_declare_ncpy_01_good() -> Int in 0..=100

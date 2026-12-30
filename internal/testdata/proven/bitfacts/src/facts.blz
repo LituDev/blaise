@@ -1,0 +1,28 @@
+const DIGITS: Array[U8, 16] = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+
+fn joined(a: U32, b: U32, xs: List[U8, max 64]) -> U8 {
+  let either = a | b
+  let one = a ^ b
+  return if either > one { xs[either] } else { xs[one] }
+}
+
+fn masked(a: U32, b: U32, xs: List[U8, max 64]) -> U8 {
+  return xs[a & b]
+}
+
+fn rest(a: Int in -1000..=1000, b: Int in 1..=64, xs: Array[U8, 128]) -> U8 {
+  let r = a % b
+  return xs[r + 63]
+}
+
+fn middle(xs: View[U8], low: Int in 0..=2147483647, high: Int in 0..=2147483647) -> U8 {
+  return xs[low + (high - low) / 2]
+}
+
+fn halves(a: Int in -9..=9) -> Int in -4..=4 {
+  return a / 2
+}
+
+fn digits(b: U8) -> Array[U8, 2] {
+  return [DIGITS[b >> 4], DIGITS[b & 15]]
+}

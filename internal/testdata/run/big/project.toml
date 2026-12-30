@@ -1,0 +1,3 @@
+name       = "big"
+kind       = "lib"
+stack_max  = 65536

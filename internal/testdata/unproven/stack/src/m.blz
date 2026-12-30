@@ -1,0 +1,29 @@
+fn big_variable() -> Count {
+  var buf: Bytes[max 1000000] = []
+  buf.push(1) else return 0
+  return sum(buf)
+}
+
+fn deep(n: Int in 0..=100000) -> Count or Deep {
+  if n == 0 { return 0 }
+  let below = deep(n - 1)?
+  return below + 1
+}
+
+fn wide(n: Int in 0..=8) -> Count or Deep {
+  if n == 0 { return sum([1, 2, 3]) }
+  return wide(n - 1)?
+}
+
+fn fits() -> Count {
+  let small: Bytes[max 4] = [1, 2]
+  return sum(small) + sum([3])
+}
+
+fn sum(buf: Bytes[max 1000000]) -> Count {
+  var total: Count = 0
+  for b in buf {
+    total = total + b
+  }
+  return total
+}

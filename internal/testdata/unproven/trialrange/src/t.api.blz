@@ -1,0 +1,1 @@
+fn f(buf: Bytes[max 4096]) -> U64

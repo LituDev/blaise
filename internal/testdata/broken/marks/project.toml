@@ -1,0 +1,3 @@
+name      = "marks"
+kind      = "lib"
+stack_max = 65536

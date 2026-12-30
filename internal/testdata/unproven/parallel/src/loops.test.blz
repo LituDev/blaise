@@ -1,0 +1,6 @@
+test "the first block does not end the test" {
+  parallel for part in split(0..4, size: 1) {
+    expect part.at < 4
+    if part.at == 3 { fail }
+  }
+}

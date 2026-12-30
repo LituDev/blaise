@@ -1,0 +1,8 @@
+name       = "kv"
+kind       = "bin"
+stack_max  = 2097152
+net_max    = 520
+light_max  = 513
+chan_max   = 512
+commit     = "on_use"
+[dependencies]

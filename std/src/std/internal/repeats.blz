@@ -1,0 +1,148 @@
+use std.math.bits
+
+fn next(xs: View[U8], from: Int in 0..=2147483647, until: Int in 0..=2147483647, last: Int in 0..=32768, short: inout View[U32], long: inout View[U64]) -> Match {
+  var at = from
+  while at < until && at + 12 <= xs.len {
+    let first = look(xs, at, last, short, long)
+    if first.len > 0 {
+      let m = back(xs, m: longer(xs, m: first, long), from)
+      remember(xs, from: at + 1, end: m.at + m.len, short, long)
+      if m.at < until { return m }
+      return Match { at: until, len: 0, far: 0 }
+    }
+    // Where nothing was found for long, not every place is worth a look.
+    at = min(at + 1 + (at - from) / 128, until)
+  }
+  return Match { at: until, len: 0, far: 0 }
+}
+
+/// The longest match at `at`, or one byte on.
+fn look(xs: View[U8], at: Int in 0..=2147483647, last: Int in 0..=32768, short: inout View[U32], long: inout View[U64]) -> Match
+  requires short.len > 0 && long.len > 0 && at + 12 <= xs.len
+  ensures result.at >= at && result.at + result.len <= xs.len
+{
+  let v: U64 = read_le(xs, at)
+  let h = hash4(v, size: short.len)
+  let g = hash7(v, size: long.len)
+  let near = short[h]
+  let two = long[g]
+  short[h] = at + 1
+  long[g] = ((two & 0xFFFFFFFF) << 32) | (at + 1)
+  let none_yet = Match { at, len: 0, far: 0 }
+  let best = better(xs, m: better(xs, m: none_yet, at, seen: two & 0xFFFFFFFF), at, seen: two >> 32)
+  if best.len > 0 { return best }
+  let one = better(xs, m: best, at, seen: near)
+  if one.len == 0 { return one }
+  // Is there a longer one a byte on, as far back as the last or in the table?
+  if last > 0 && last <= at {
+    let more = better(xs, m: one, at: at + 1, seen: at + 2 - last)
+    if more.at > at { return more }
+  }
+  let then = long[hash7(v >> 8, size: long.len)]
+  return better(xs, m: better(xs, m: one, at: at + 1, seen: then & 0xFFFFFFFF), at: at + 1, seen: then >> 32)
+}
+
+/// The longer of m and the match at `at` with the place `seen`, counted from 1.
+fn better(xs: View[U8], m: Match, at: Int in 0..=2147483647, seen: U64) -> Match
+  requires at + 8 <= xs.len && m.at + m.len <= xs.len && m.at <= at
+  ensures result.at >= m.at && result.at <= at && result.at + result.len <= xs.len
+{
+  if seen == 0 || seen > at { return m }
+  let far = at + 1 - seen
+  if far > 32768 { return m }
+  let mine: U32 = read_le(xs, at)
+  let its: U32 = read_le(xs, at: at - far)
+  if mine != its { return m }
+  let len = same(xs, a: at - far, b: at, most: min(258, xs.len - at))
+  return if len > m.len { Match { at, len, far } } else { m }
+}
+
+/// What follows a match was seen as well, and what is before that may be a longer
+/// match than m. Its first two bytes may be others.
+fn longer(xs: View[U8], m: Match, long: View[U64]) -> Match
+  requires long.len > 0 && m.at + m.len <= xs.len
+  ensures result.at >= m.at && result.at + result.len <= xs.len
+{
+  let end = m.at + m.len
+  if end + 8 > xs.len || m.len < 4 { return m }
+  let v: U64 = read_le(xs, at: end)
+  let two = long[hash7(v, size: long.len)]
+  let skip = m.len - 2
+  let a = two & 0xFFFFFFFF
+  let b = two >> 32
+  var best = m
+  if a > skip { best = better(xs, m: best, at: m.at + 2, seen: a - skip) }
+  if b > skip && best.at <= m.at + 2 { best = better(xs, m: best, at: m.at + 2, seen: b - skip) }
+  return best
+}
+
+/// The match with the bytes before it that are the same too, down to `from`.
+fn back(xs: View[U8], m: Match, from: Int in 0..=2147483647) -> Match
+  requires m.at >= from && m.at + m.len <= xs.len
+  ensures result.at >= from && result.at + result.len <= xs.len
+{
+  var at = m.at
+  var len = m.len
+  while at > from && len < 258 && at > m.far && at + len <= xs.len {
+    if xs[at - 1] != xs[at - 1 - m.far] { break }
+    at = at - 1
+    len = len + 1
+  }
+  if at + len > xs.len { return m }
+  return Match { at, len, far: m.far }
+}
+
+/// Every place goes into the long table and every second one into the short.
+fn remember(xs: View[U8], from: Int in 0..=2147483647, end: Int in 0..=2147483647, short: inout View[U32], long: inout View[U64])
+  requires short.len > 0 && long.len > 0 && end <= xs.len
+{
+  var at = from
+  while at < end && at + 8 <= xs.len {
+    let v: U64 = read_le(xs, at)
+    short[hash4(v, size: short.len)] = at + 1
+    let g = hash7(v, size: long.len)
+    long[g] = ((long[g] & 0xFFFFFFFF) << 32) | (at + 1)
+    let k = hash7(v >> 8, size: long.len)
+    long[k] = ((long[k] & 0xFFFFFFFF) << 32) | (at + 2)
+    at = at + 2
+  }
+}
+
+/// Of the first four bytes of v, for a table of `size`.
+fn hash4(v: U64, size: Int in 1..=2147483647) -> Int in 0..=2147483646
+  ensures result < size
+{
+  let x: Wrap[U64] = v
+  return place((x << 32) * 0x9E3779B185EBCA87, size)
+}
+
+/// Of the first seven.
+fn hash7(v: U64, size: Int in 1..=2147483647) -> Int in 0..=2147483646
+  ensures result < size
+{
+  let x: Wrap[U64] = v
+  return place((x << 8) * 0x9E3779B185EBCA87, size)
+}
+
+/// As many bits as `size` has, 15 at most, from near the top, which hang on all others.
+fn place(mixed: Wrap[U64], size: Int in 1..=2147483647) -> Int in 0..=2147483646
+  ensures result < size
+{
+  return (bits(mixed) >> 49) & (size - 1)
+}
+
+/// How many bytes from `a` and from `b` on are the same, `most` at most.
+fn same(xs: View[U8], a: Int in 0..=2147483647, b: Int in 0..=2147483647, most: Int in 0..=258) -> Int in 0..=258
+  requires a < b && b + most <= xs.len
+  ensures result <= most
+{
+  var n: Int in 0..=258 = 0
+  while n + 8 <= most {
+    let x: U64 = read_le(xs, at: a + n)
+    let y: U64 = read_le(xs, at: b + n)
+    if x != y { return min(n + bits.trailing_zeros(x ^ y) / 8, most) }
+    n = n + 8
+  }
+  while n < most && xs[a + n] == xs[b + n] { n = n + 1 }
+  return n
+}

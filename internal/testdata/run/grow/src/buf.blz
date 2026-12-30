@@ -1,0 +1,42 @@
+fn count(n: Int in 0..=100000) -> List[U32] or BufError {
+  var xs: List[U32] = []
+  for i in 0..n {
+    xs.push(i) else fail NoMemory
+  }
+  return xs
+}
+
+fn twice(text: Bytes[max 64], out: inout Bytes) -> or BufError {
+  out.append(text) else fail NoMemory
+  out.append(text) else fail NoMemory
+}
+
+fn total(xs: List[U32]) -> U64 {
+  var sum: U64 = 0
+  for x in xs {
+    sum = sum + x
+  }
+  return sum
+}
+
+fn extend(xs: sink List[U32], with value: U32) -> List[U32] or BufError {
+  var mine = xs
+  mine.push(value) else fail NoMemory
+  return mine
+}
+
+fn head(from: Bytes, n: Int in 0..=64, out: set Bytes) -> or BufError {
+  out = []
+  if n > from.len { fail Short }
+  out.append(from[0..n]) else fail NoMemory
+}
+
+fn fill() -> Int in 0..=2147483647 {
+  var xs: List[U64] = []
+  while true {
+    xs.push(7) else |e| {
+      let _ = describe(e)
+      return xs.len
+    }
+  }
+}

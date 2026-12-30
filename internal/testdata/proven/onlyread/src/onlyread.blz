@@ -1,0 +1,45 @@
+/// What a turn of a loop only reads stays known, also where it is given to a function.
+fn element(n: U32) -> Int in 0..=3 {
+  var xs: Array[U8, 4] = [0, 0, 0, 0]
+  xs[1] = 3
+  var sum: U64 = 0
+  for _i in 0..n { sum = max(sum, total(xs)) }
+  if sum > 1000 { return 0 }
+  return xs[1]
+}
+
+fn field(n: U32) -> Int in 0..=3 {
+  var p: Pair = Pair { a: 3, b: 9 }
+  var i: U32 = 0
+  while i < n {
+    i += 1
+    if both(p) > 100 { break }
+  }
+  return p.a
+}
+
+/// A growable list may be read while it is walked, and is not copied for it.
+fn walked(n: U32) -> U64 or NoMemory {
+  var xs: List[U8] = []
+  for _i in 0..min(n, 8) { xs.push(2)? }
+  var sum: U64 = 0
+  for x in xs { sum = min(sum, 1000) + x + min(total(xs), 1000) }
+  return sum
+}
+
+/// So may the list whose part is walked.
+fn part(n: U8) -> U64 {
+  var xs: List[U8, max 4] = [1, 2, 3, 4]
+  xs[0] = n
+  var sum: U64 = 0
+  for x in xs[1..] { sum = min(sum, 1000) + x + min(total(xs), 1000) }
+  return sum
+}
+
+fn total(xs: View[U8]) -> U64 {
+  var sum: U64 = 0
+  for x in xs { sum = min(sum, 100000) + x }
+  return sum
+}
+
+fn both(p: Pair) -> U64 { return p.a + p.b }

@@ -1,0 +1,19 @@
+fn add(value: I32, left: NodeId?, right: NodeId?) -> NodeId or Full {
+  return nodes.insert(Node { value, left, right })
+}
+
+fn sum(id: NodeId) -> I64 or TreeError {
+  let n = nodes.get(id) else fail StaleNode
+
+  let l = match n.left {
+    some(c) -> sum(c)?
+    none    -> 0
+  }
+  let r = match n.right {
+    some(c) -> sum(c)?
+    none    -> 0
+  }
+
+  let children: I64 = narrow(l + r) else fail Overflow
+  return narrow(children + n.value) else fail Overflow
+}

@@ -1,0 +1,15 @@
+/// assert_above.
+fn assert_above(data: I32) -> I32
+  requires data > 5
+
+/// Juliet: CWE617_Reachable_Assertion__fgets_01.c
+fn cwe617_fgets_01_good(line: Text[max 14]) -> I32?
+
+/// Juliet: CWE617_Reachable_Assertion__fscanf_01.c
+fn cwe617_fscanf_01_good(data: I32) -> I32?
+
+/// Juliet: CWE617_Reachable_Assertion__rand_01.c
+fn cwe617_rand_01_good(seed: U32) -> I32?
+
+/// Juliet: CWE617_Reachable_Assertion__fixed_01.c
+fn cwe617_fixed_01_good() -> I32?

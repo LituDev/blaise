@@ -1,0 +1,177 @@
+use chess.attacks
+use std.math.bits
+
+/// The square of the lowest bit.
+fn first(x: U64) -> Int in 0..=63 {
+  return min(bits.trailing_zeros(x), 63)
+}
+
+fn reach(kind: Int in 1..=4, square: Int in 0..=63, full: U64) -> U64
+  reads attacks.tables
+{
+  if kind == KNIGHT { return attacks.knight(square) }
+  if kind == BISHOP { return attacks.bishop(square, full) }
+  if kind == ROOK { return attacks.rook(square, full) }
+  return attacks.rook(square, full) | attacks.bishop(square, full)
+}
+
+/// The pieces of a side that could take on `square`.
+fn hits(b: Board, square: Int in 0..=63, full: U64, by: Int in 0..=1) -> U64
+  reads attacks.tables
+{
+  let queens = b.kinds[QUEEN]
+  let straight = attacks.rook(square, full) & (b.kinds[ROOK] | queens)
+  let slanted = attacks.bishop(square, full) & (b.kinds[BISHOP] | queens)
+  let near = (attacks.knight(square) & b.kinds[KNIGHT]) | (attacks.king(square) & b.kinds[KING])
+  // A pawn of theirs hits this square from where one of ours on it would hit.
+  let pawns = attacks.pawn(1 - by, square) & b.kinds[PAWN]
+  return (straight | slanted | near | pawns) & b.sides[by]
+}
+
+fn look(b: Board) -> Eye
+  reads attacks.tables
+{
+  let us = b.turn
+  let own = b.sides[us]
+  let foe = b.sides[1 - us]
+  let king = first(b.kinds[KING] & own)
+  let full = own | foe
+  let checkers = hits(b, square: king, full, by: 1 - us)
+  var goal = ALL
+  if checkers != 0 { goal = checkers | attacks.between(king, b: first(checkers)) }
+  let queens = b.kinds[QUEEN]
+  var far: U64 = attacks.rook(king, full: foe) & (b.kinds[ROOK] | queens) & foe
+  far = far | (attacks.bishop(king, full: foe) & (b.kinds[BISHOP] | queens) & foe)
+  var pinned: U64 = 0
+  while far != 0 {
+    let on = attacks.between(king, b: first(far)) & own
+    if on != 0 && (on & (on - 1)) == 0 { pinned = pinned | on }
+    far = far & (far - 1)
+  }
+  return Eye { own, foe, full, king, goal, pinned, checks: bits.ones_count(checkers) }
+}
+
+/// Where a piece may go without leaving its king in check.
+fn free(e: Eye, from: Int in 0..=63) -> U64
+  reads attacks.tables
+{
+  if (e.pinned & attacks.bit(from)) == 0 { return ALL }
+  return attacks.line(e.king, b: from)
+}
+
+fn add(out: inout List[Move, max 256], m: Move) {
+  // No position has more than 218 moves.
+  if out.len < 256 { out.push(m) else return }
+}
+
+fn add_all(from: Int in 0..=63, kind: Int in 0..=5, to: U64, out: inout List[Move, max 256]) {
+  var left: U64 = to
+  while left != 0 {
+    add(out, m: Move { from, to: first(left), kind, into: PAWN })
+    left = left & (left - 1)
+  }
+}
+
+fn king_moves(b: Board, e: Eye, takes_only: Bool, out: inout List[Move, max 256])
+  reads attacks.tables
+{
+  var left: U64 = attacks.king(e.king) & (e.own ^ ALL)
+  if takes_only { left = left & e.foe }
+  // The king does not hide the squares behind it from who checks it.
+  let full = e.full ^ attacks.bit(e.king)
+  while left != 0 {
+    let to = first(left)
+    left = left & (left - 1)
+    if hits(b, square: to, full, by: 1 - b.turn) == 0 { add(out, m: Move { from: e.king, to, kind: KING, into: PAWN }) }
+  }
+}
+
+fn pawn_moves(b: Board, e: Eye, takes_only: Bool, out: inout List[Move, max 256])
+  reads attacks.tables
+{
+  var left: U64 = b.kinds[PAWN] & e.own
+  let last: Int in 1..=6 = if b.turn == 0 { 6 } else { 1 }
+  let home: Int in 1..=6 = if b.turn == 0 { 1 } else { 6 }
+  let empty = e.full ^ ALL
+  while left != 0 {
+    let from = first(left)
+    left = left & (left - 1)
+    if from < 8 || from > 55 { continue }
+    let ahead = if b.turn == 0 { from + 8 } else { from - 8 }
+    var to: U64 = attacks.pawn(b.turn, square: from) & e.foe
+    if !takes_only || from / 8 == last {
+      let one = attacks.bit(ahead) & empty
+      to = to | one
+      if one != 0 && from / 8 == home { to = to | (attacks.bit(clamp(ahead * 2 - from, lo: 0, hi: 63)) & empty) }
+    }
+    to = to & e.goal & free(e, from)
+    if from / 8 == last {
+      become(from, to, takes_only, out)
+    } else {
+      add_all(from, kind: PAWN, to, out)
+    }
+  }
+}
+
+fn become(from: Int in 0..=63, to: U64, takes_only: Bool, out: inout List[Move, max 256]) {
+  var left: U64 = to
+  while left != 0 {
+    let square = first(left)
+    left = left & (left - 1)
+    add(out, m: Move { from, to: square, kind: PAWN, into: QUEEN })
+    if takes_only { continue }
+    for into in KNIGHT..=ROOK { add(out, m: Move { from, to: square, kind: PAWN, into }) }
+  }
+}
+
+/// A pawn that has just jumped over a square can be taken as if it had not. Two
+/// pawns leave their row then, so the king is looked at anew.
+fn jumped_moves(b: Board, e: Eye, out: inout List[Move, max 256])
+  reads attacks.tables
+{
+  let to = min(b.jumped, 63)
+  let taken = attacks.bit(to ^ 8)
+  var left: U64 = attacks.pawn(1 - b.turn, square: to) & b.kinds[PAWN] & e.own
+  while left != 0 {
+    let from = first(left)
+    left = left & (left - 1)
+    var n = b
+    n.sides[1 - b.turn] = n.sides[1 - b.turn] & (taken ^ ALL)
+    let full = (e.full ^ attacks.bit(from) ^ taken) | attacks.bit(to)
+    if hits(n, square: e.king, full, by: 1 - b.turn) == 0 { add(out, m: Move { from, to, kind: PAWN, into: PAWN }) }
+  }
+}
+
+fn castle(b: Board, e: Eye, out: inout List[Move, max 256])
+  reads attacks.tables
+{
+  let rights = if b.turn == 0 { b.castling & 3 } else { b.castling >> 2 }
+  let row: Int in 0..=56 = if b.turn == 0 { 0 } else { 56 }
+  if e.king != row + 4 { return }
+  let there = (e.full >> row) & 255
+  let foe = 1 - b.turn
+  if (rights & 1) != 0 && (there & 0x60) == 0 {
+    if hits(b, square: e.king + 1, full: e.full, by: foe) == 0 && hits(b, square: e.king + 2, full: e.full, by: foe) == 0 {
+      add(out, m: Move { from: e.king, to: e.king + 2, kind: KING, into: PAWN })
+    }
+  }
+  if (rights & 2) != 0 && (there & 0x0E) == 0 {
+    if hits(b, square: e.king - 1, full: e.full, by: foe) == 0 && hits(b, square: e.king - 2, full: e.full, by: foe) == 0 {
+      add(out, m: Move { from: e.king, to: e.king - 2, kind: KING, into: PAWN })
+    }
+  }
+}
+
+fn count(b: Board, depth: Int in 0..=10) -> U64 or DepthError
+  reads attacks.tables
+  recurses max 11 else TooDeep
+{
+  let all = moves(b, takes_only: false)
+  if depth <= 1 { return all.len }
+  var sum: U64 = 0
+  for m in all {
+    let n = count(after(b, m), depth: depth - 1)?
+    sum = narrow(sum + n) else fail TooDeep
+  }
+  return sum
+}

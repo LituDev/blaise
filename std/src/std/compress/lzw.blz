@@ -1,0 +1,183 @@
+/// What a code stands for: the text of the code before, and one byte more.
+type Entry {
+  before: U16
+  last:   U8
+  first:  U8
+  len:    U16
+}
+
+/// Which code each code followed by a byte has, looked for from a place made of
+/// both; a key is one up, and 0 for none.
+type Codes {
+  keys:  Array[U32, 8192]
+  codes: Array[U16, 8192]
+  /// The last code made, and the bits that one is written in.
+  top:  Int in 0..=4096
+  size: Int in 3..=12
+}
+
+type Bits {
+  waiting: U32
+  have:    Int in 0..=31
+}
+
+fn compress(xs: View[U8], order: Order, width: Int in 2..=8, out: inout Bytes) -> or LzwError {
+  let clear = power(width)
+  var w = Bits { waiting: 0, have: 0 }
+  var t = Codes { keys: filled(0), codes: filled(0), top: clear + 1, size: width + 1 }
+  put(w, code: clear, size: t.size, order, out)?
+  var now: Int in 0..=4096 = 4096
+  for x in xs {
+    if x >= clear { fail Malformed }
+    if now == 4096 {
+      now = x
+      continue
+    }
+    let key: Int in 1..=1048832 = now * 256 + x + 1
+    let at = place(t, key)
+    if t.keys[at] == key {
+      now = min(t.codes[at], 4095)
+      continue
+    }
+    put(w, code: min(now, 4095), size: t.size, order, out)?
+    now = x
+    let made = another(t, w, order, width, out)?
+    if made {
+      t.keys[at] = key
+      t.codes[at] = t.top
+    }
+  }
+  if now != 4096 {
+    put(w, code: min(now, 4095), size: t.size, order, out)?
+    let _ = another(t, w, order, width, out)?
+  }
+  put(w, code: clear + 1, size: t.size, order, out)?
+  if w.have > 0 { put(w, code: 0, size: 8 - min(w.have, 7), order, out)? }
+}
+
+fn decompress(xs: View[U8], order: Order, width: Int in 2..=8, most: Int in 0..=2147483647, out: inout Bytes) -> or LzwError {
+  let clear = power(width)
+  var entries: Array[Entry, 4096] = filled(Entry { before: 0, last: 0, first: 0, len: 1 })
+  for i in 0..clear {
+    entries[i].last = min(i, 255)
+    entries[i].first = min(i, 255)
+  }
+  let limit = out.len + most
+  var at: Int in 0..=17179869176 = 0
+  var size: Int in 3..=12 = width + 1
+  var top: Int in 0..=4096 = clear + 1
+  var last: Int in 0..=4096 = 4096
+  while true {
+    let code = next(xs, at, size, order)?
+    at = min(at + size, 17179869176)
+    if code == clear {
+      size = width + 1
+      top = clear + 1
+      last = 4096
+      continue
+    }
+    if code == clear + 1 { return }
+    if code > top { fail Malformed }
+    if last < 4096 && top < 4096 {
+      // The code may be the one that is made right now: the last text, and its
+      // own first byte again.
+      let before = entries[last]
+      let first = if code == top { before.first } else { entries[code].first }
+      entries[top] = Entry { before: last, last: first, first: before.first, len: min(before.len + 1, 65535) }
+    }
+    text(entries, code, limit, out)?
+    last = code
+    top = min(top + 1, 4096)
+    if top >= power(size) {
+      if size < 12 {
+        size = size + 1
+      } else {
+        // All codes are made, and go on being used.
+        top = 4095
+        last = 4096
+      }
+    }
+  }
+}
+
+fn power(n: Int in 2..=12) -> Int in 4..=4096
+  ensures n > 8 || result <= 256
+{
+  var x: Int in 4..=4096 = 4
+  for _i in 2..n { x = min(x * 2, 4096) }
+  return if n > 8 { x } else { min(x, 256) }
+}
+
+/// Where a key is, or where it belongs. There is always room: 4,095 are put in.
+fn place(t: Codes, key: U32) -> Int in 0..=8191 {
+  var at: Int in 0..=8191 = ((key >> 12) ^ key) & 8191
+  for _i in 0..8192 {
+    if t.keys[at] == 0 || t.keys[at] == key { break }
+    at = (at + 1) & 8191
+  }
+  return at
+}
+
+/// Makes the next code; false when there is none left and all start again.
+fn another(t: inout Codes, w: inout Bits, order: Order, width: Int in 2..=8, out: inout Bytes) -> Bool or LzwError {
+  t.top = min(t.top + 1, 4096)
+  if t.top >= power(t.size) && t.size < 12 { t.size = t.size + 1 }
+  if t.top < 4095 { return true }
+  let clear = power(width)
+  put(w, code: clear, size: t.size, order, out)?
+  t.keys = filled(0)
+  t.top = clear + 1
+  t.size = width + 1
+  return false
+}
+
+fn put(w: inout Bits, code: Int in 0..=4095, size: Int in 1..=12, order: Order, out: inout Bytes) -> or LzwError {
+  if order == Lsb {
+    let c: Wrap[U32] = code
+    w.waiting = w.waiting | bits(c << w.have)
+    w.have = min(w.have + size, 31)
+    while w.have >= 8 {
+      out.push(w.waiting & 255) else fail NoMemory
+      w.waiting = w.waiting >> 8
+      w.have = w.have - 8
+    }
+    return
+  }
+  let was: Wrap[U32] = w.waiting
+  w.waiting = bits(was << size) | code
+  w.have = min(w.have + size, 31)
+  while w.have >= 8 {
+    let left: Int in 0..=23 = w.have - 8
+    out.push((w.waiting >> left) & 255) else fail NoMemory
+    w.have = left
+  }
+}
+
+/// The code of `size` bits that starts at bit `at`.
+fn next(xs: View[U8], at: Int in 0..=17179869176, size: Int in 3..=12, order: Order) -> Int in 0..=4095 or LzwError {
+  let from = at / 8
+  let skip = at % 8
+  if at + size > xs.len * 8 { fail Malformed }
+  let a: U32 = if from < xs.len { xs[from] } else { 0 }
+  let b: U32 = if from + 1 < xs.len { xs[from + 1] } else { 0 }
+  let c: U32 = if from + 2 < xs.len { xs[from + 2] } else { 0 }
+  let word: U32 = if order == Lsb { a + b * 256 + c * 65536 } else { a * 65536 + b * 256 + c }
+  let down: Int in 0..=31 = clamp(24 - skip - size, lo: 0, hi: 31)
+  let moved = if order == Lsb { word >> skip } else { word >> down }
+  return moved & (4095 >> (12 - size))
+}
+
+/// Adds the text of a code, from its end.
+fn text(entries: Array[Entry, 4096], code: Int in 0..=4095, limit: U64, out: inout Bytes) -> or LzwError {
+  let len = entries[code].len
+  let from = out.len
+  if from + len > limit { fail TooLong }
+  for _i in 0..len { out.push(0) else fail NoMemory }
+  var at = code
+  for back in 0..len {
+    let e = entries[at]
+    let i = from + len - 1 - back
+    if i >= 0 && i < out.len { out[i] = e.last }
+    at = min(e.before, 4095)
+  }
+}

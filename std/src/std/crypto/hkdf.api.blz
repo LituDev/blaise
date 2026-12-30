@@ -1,0 +1,8 @@
+// HKDF (RFC 5869) with HMAC-SHA-256: keys from a secret that is random enough
+// but not evenly so.
+
+fn extract(secret: View[U8], salt: View[U8]) -> Array[U8, 32]
+
+/// Fills `key`, of at most 8160 bytes, for the use that `info` names.
+fn expand(prk: View[U8], info: View[U8], key: inout View[U8]) -> or NoMemory
+  requires key.len <= 8160

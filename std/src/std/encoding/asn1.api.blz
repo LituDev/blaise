@@ -1,0 +1,67 @@
+// ASN.1 in DER, as certificates and keys have it: things in one another, each
+// with a tag and a length. Only the one right form of each is read.
+
+use std.bytes
+
+const BOOLEAN: Int in 0..=30 = 1
+const INTEGER: Int in 0..=30 = 2
+const BIT_STRING: Int in 0..=30 = 3
+const OCTET_STRING: Int in 0..=30 = 4
+const NULL: Int in 0..=30 = 5
+const OBJECT_ID: Int in 0..=30 = 6
+const UTF8_STRING: Int in 0..=30 = 12
+const SEQUENCE: Int in 0..=30 = 16
+const SET_OF: Int in 0..=30 = 17
+const PRINTABLE_STRING: Int in 0..=30 = 19
+const UTC_TIME: Int in 0..=30 = 23
+const GENERALIZED_TIME: Int in 0..=30 = 24
+
+/// What says how a tag is meant. Universal has those below.
+enum Class { Universal, Application, Context, Private }
+
+type Element {
+  class: Class
+  tag:   Int in 0..=2147483647
+  /// Whether `body` is other elements.
+  holds: Bool
+  body:  bytes.Span
+}
+
+/// OutOfRange: a number that is no I64.
+error Asn1Error { Malformed, OutOfRange, NoMemory }
+
+/// Reads the element at `at`, which goes past it; what is in one is read the
+/// same way, from its body.
+fn next(xs: View[U8], at: inout Int in 0..=2147483647) -> Element or Asn1Error
+  ensures result.body.at + result.body.len <= xs.len
+
+/// The number in the body of an INTEGER. For the long ones of keys take the
+/// bytes themselves.
+fn int(body: View[U8]) -> I64 or Asn1Error
+
+fn boolean(body: View[U8]) -> Bool or Asn1Error
+
+/// Adds the body of an OBJECT_ID as "1.2.840.113549".
+fn object_id(body: View[U8], out: inout Bytes) -> or Asn1Error
+
+/// Adds an element.
+fn write(out: inout Bytes, class: Class, tag: Int in 0..=2147483647, holds: Bool, body: View[U8]) -> or NoMemory
+
+fn write_int(out: inout Bytes, n: I64) -> or NoMemory
+
+/// Adds the one that "1.2.840.113549" is.
+fn write_object_id(out: inout Bytes, id: View[U8]) -> or Asn1Error
+
+example "a number in a sequence" {
+  var one: Bytes = []
+  write_int(one, n: 300) else fail
+  var all: Bytes = []
+  write(all, class: Universal, tag: SEQUENCE, holds: true, body: one) else fail
+  var at: Int in 0..=2147483647 = 0
+  let s = next(all, at) else fail
+  expect s.tag == SEQUENCE && s.holds && at == all.len
+  var inner = s.body.at
+  let i = next(all, at: inner) else fail
+  let n = int(all[i.body.at..i.body.at + i.body.len]) else fail
+  expect n == 300
+}

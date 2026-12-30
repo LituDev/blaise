@@ -1,0 +1,16 @@
+test "the refill is capped at the bucket size" {
+  let a = admit(9, cost: 100, now_us: 0) else fail
+  expect a
+  let b = admit(9, cost: 100, now_us: 60_000_000) else fail
+  expect b
+  let c = admit(9, cost: 1, now_us: 60_000_000) else fail
+  expect !c
+}
+
+test "idle clients are forgotten" {
+  let _ = admit(1, cost: 1, now_us: 0) else fail
+  let _ = admit(2, cost: 1, now_us: 5_000) else fail
+  let gone = forget_idle(10_000, idle_us: 7_000)
+  expect gone == 1
+  expect clients.len == 1
+}

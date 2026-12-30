@@ -1,0 +1,50 @@
+// A list of at most N values linked both ways: one can be put in or taken out
+// anywhere in the same short time, and keeps its place while others move.
+
+type Link[T] {
+  value: T
+  /// The places before and after it, counted from 1; 0 for none.
+  before: U32
+  after:  U32
+  /// How often the place was used: an old name for it is known by that.
+  turn: U32
+  used: Bool
+}
+
+type Links[T, max N] {
+  links: List[Link[T], max N]
+  first: U32
+  last:  U32
+  free:  U32
+  len:   U32
+}
+
+/// The name of a value in the list, until that is taken out.
+type Place {
+  at:   U32
+  turn: U32
+}
+
+fn new[T, max N]() -> Links[T, max N]
+
+fn push_front[T, max N](l: inout Links[T, max N], x: T) -> Place or Full
+
+fn push_back[T, max N](l: inout Links[T, max N], x: T) -> Place or Full
+
+/// The first and the last, and those beside one: to go through the list.
+fn front[T, max N](l: Links[T, max N]) -> Place?
+
+fn back[T, max N](l: Links[T, max N]) -> Place?
+
+fn next[T, max N](l: Links[T, max N], p: Place) -> Place?
+
+fn prev[T, max N](l: Links[T, max N], p: Place) -> Place?
+
+/// None once it was taken out.
+fn get[T, max N](l: Links[T, max N], p: Place) -> T?
+
+/// Takes it out, and gives what it was.
+fn remove[T, max N](l: inout Links[T, max N], p: Place) -> T?
+
+/// Makes it the first, and says whether it was there.
+fn move_to_front[T, max N](l: inout Links[T, max N], p: Place) -> Bool

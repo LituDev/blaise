@@ -1,0 +1,3 @@
+src/s.blz:4:6: C016 type Node contains itself
+src/s.blz:9:6: C016 type Tree contains itself
+src/s.blz:11:7: C016 type Oops contains itself

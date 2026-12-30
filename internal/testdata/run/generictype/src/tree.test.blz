@@ -1,0 +1,12 @@
+fn less(a: I64, b: I64) -> Bool {
+  return a < b
+}
+
+test "a tree of numbers" {
+  var t: Tree[I64] = Tree { nodes: [] }
+  let xs: Array[I64, 6] = [5, 2, 8, 1, 9, 3]
+  for x in xs { insert(t, x, before: less) else fail }
+  expect t.nodes.len == 6
+  for x in xs { expect holds(t, x, before: less) }
+  expect !holds(t, x: 4, before: less)
+}

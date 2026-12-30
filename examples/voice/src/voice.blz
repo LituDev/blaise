@@ -1,0 +1,15 @@
+use opus
+
+fn roundtrip(pcm: List[I16, max 2880]) -> Int in 0..=5760 or opus.OpusError {
+  var enc = opus.new_encoder(48000, channels: 1)?
+  var dec = opus.new_decoder(48000, channels: 1)?
+  var packet: Bytes[max 1275]
+  let _ = opus.encode(enc, pcm, frame: 960, packet)?
+  var out: List[I16, max 5760]
+  let _ = opus.decode(dec, data: packet, pcm: out)?
+  var loud: Int in 0..=5760 = 0
+  for s in out {
+    if s != 0 { loud += 1 }
+  }
+  return loud
+}

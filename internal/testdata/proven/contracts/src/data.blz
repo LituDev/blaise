@@ -1,0 +1,69 @@
+// Stage 4 corpus: true contracts from realistic code. The checker must prove
+// every one of them (TestCheckClean); internal/testdata/unproven/contracts holds false ones.
+
+type Span {
+  next: Int in 0..=64
+}
+
+type Piece {
+  at:  Int in 0..=64
+  len: Int in 0..=64
+}
+
+error SpanError { Empty }
+
+fn first(xs: Bytes[max 64]) -> U8 {
+  return xs[0]
+}
+
+fn push_two(l: inout List[U8, max 8], a: U8, b: U8) -> or Full {
+  l.push(a)?
+  l.push(b)?
+}
+
+fn longer(a: Bytes[max 64], b: Bytes[max 64]) -> Int in 0..=64 {
+  if a.len > b.len { return a.len }
+  return b.len
+}
+
+fn larger(a: I64, b: I64) -> I64 {
+  if a > b { return a }
+  return b
+}
+
+fn find_byte(xs: Bytes[max 64], v: U8) -> U8? {
+  for i in 0..xs.len {
+    if xs[i] == v { return some(i) }
+  }
+  return none
+}
+
+fn span(xs: Bytes[max 64], from: Int in 0..=64) -> Span or SpanError {
+  if from == xs.len { fail Empty }
+  return Span { next: from + 1 }
+}
+
+// What is known of a record result's fields survives the else that handles
+// it, and the join of an if whose branches both give a record.
+fn after_span(xs: Bytes[max 64]) -> Int in 0..=64 or SpanError {
+  let a = span(xs, from: 0) else fail Empty
+  let b = if a.next < xs.len { span(xs, from: a.next)? } else { a }
+  return b.next
+}
+
+fn piece(xs: Bytes[max 64], from: Int in 0..=64) -> Piece? {
+  if from >= xs.len { return none }
+  let p = Piece { at: from, len: xs.len - from }
+  return some(p)
+}
+
+fn halves(xs: Bytes[max 64]) -> Int in 0..=32 {
+  return xs.len / 2
+}
+
+fn second_half(xs: Bytes[max 64]) -> U8 {
+  let p = piece(xs, from: halves(xs)) else return 0
+  var sum: U8 = 0
+  for x in xs[p.at..p.at + p.len] { sum = sum ^ x }
+  return sum
+}

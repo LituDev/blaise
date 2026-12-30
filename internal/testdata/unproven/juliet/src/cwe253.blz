@@ -1,0 +1,35 @@
+use stdio
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_fgets_01.c
+fn cwe253_char_fgets_01_bad() -> Int in 0..=1
+  writes stdio.console
+{
+  // FLAW: the result is compared with a value that does not mean failure
+  if stdio.fgets() == "" { return 0 }
+  return 1
+}
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_fputs_01.c
+fn cwe253_char_fputs_01_bad() -> Int in 0..=1
+  writes stdio.console
+{
+  // FLAW: the result is compared with a value that does not mean failure
+  if stdio.fputs("string") == 0 { return 0 }
+  return 1
+}
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_rename_01.c
+fn cwe253_char_rename_01_bad() -> Int in 0..=1
+  writes stdio.files
+{
+  // FLAW: the result is compared with a value that does not mean failure
+  if stdio.rename("oldbadfilename.txt", to: "newbadfilename.txt") == 0 { return 0 }
+  return 1
+}
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_sscanf_01.c
+fn cwe253_char_sscanf_01_bad() -> Int in 0..=1 {
+  // FLAW: the result is compared with a value that does not mean failure
+  if stdio.sscanf_int("x") == 0 { return 0 }
+  return 1
+}

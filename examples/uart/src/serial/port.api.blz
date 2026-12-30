@@ -1,0 +1,30 @@
+// A driver for the 16550 serial port, with its registers 4 bytes apart.
+//
+// The code around it maps the registers, routes the interrupt to
+// `interrupt`, and keeps two calls from running at once.
+
+error PortError { NoDevice, Timeout, NotOpen }
+
+/// Finds the device at `base` and sets it to 8 bits, no parity, `divisor`
+/// (the clock over 16 times the baud rate), with interrupts for received bytes.
+fn open(base: Int in 0..=0xFFFFFFFEFFFFFFFF, divisor: Int in 1..=65535) -> or PortError
+  reads port
+  writes port
+
+/// Sends the bytes, waiting for room before each.
+fn send(data: View[U8]) -> or PortError
+  reads port
+
+/// Takes in what the device received; true if there was anything. Bytes that
+/// find no room are counted in `lost`.
+fn interrupt() -> Bool
+  reads port
+  writes port
+
+/// The oldest byte received.
+fn receive() -> U8?
+  reads port
+  writes port
+
+fn lost() -> U64
+  reads port

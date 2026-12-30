@@ -1,0 +1,91 @@
+use std.bytes
+use std.crypto.mldsa
+use std.crypto.mlkem
+use std.hash.maphash
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "kemkey" {
+    if a.len != 64 { fail Refused }
+    let seed: Array[U8, 64] = seed_of(a)
+    var made: Bytes[max 1568] = []
+    let _ = mlkem.public_key(seed, size: if b == "768" { 768 } else { 1024 }, out: made) else fail Refused
+    out.append(made) else fail Refused
+  } else if op == "kemopen" {
+    if a.len < 64 { fail Refused }
+    let seed: Array[U8, 64] = seed_of(a)
+    var secret: Array[U8, 32] = filled(0)
+    mlkem.decapsulate(seed, sent: a[64..], secret) else fail Refused
+    out.append(secret) else fail Refused
+  } else if op == "sip" {
+    if a.len < 16 { fail Refused }
+    let k: U64 = read_le(a, at: 0)
+    let l: U64 = read_le(a, at: 8)
+    out.append(describe(maphash.sum64(maphash.Seed { a: k, b: l }, xs: a[16..]))) else fail Refused
+  } else {
+    signs(op, a, b, out)?
+  }
+}
+
+fn signs(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "dsaverify" {
+    let public = part(a, n: 0)?
+    let what = part(a, n: 1)?
+    let purpose = part(a, n: 2)?
+    let sig = part(a, n: 3)?
+    if purpose.len > 255 { fail Refused }
+    mldsa.verify(
+      a[public.at..public.at + public.len],
+      message: a[what.at..what.at + what.len],
+      purpose: a[purpose.at..purpose.at + purpose.len],
+      signature: a[sig.at..sig.at + sig.len],
+    ) else fail Refused
+    out.append("good") else fail Refused
+    return
+  }
+  let level = if b == "44" { 44 } else if b == "65" { 65 } else { 87 }
+  if op == "dsakey" {
+    if a.len != 32 { fail Refused }
+    var made: Bytes[max 2592] = []
+    let _ = mldsa.public_key(small_seed(a), level, out: made) else fail Refused
+    out.append(made) else fail Refused
+  } else if op == "dsasign" {
+    let key = part(a, n: 0)?
+    let what = part(a, n: 1)?
+    let purpose = part(a, n: 2)?
+    if purpose.len > 255 { fail Refused }
+    let seed = small_seed(a[key.at..key.at + key.len])
+    var made: Bytes[max 4627] = []
+    let _ = mldsa.sign(seed, level, message: a[what.at..what.at + what.len], purpose: a[purpose.at..purpose.at + purpose.len], out: made) else fail Refused
+    out.append(made) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn seed_of(xs: View[U8]) -> Array[U8, 64] {
+  var seed: Array[U8, 64] = filled(0)
+  for i in 0..min(xs.len, 64) { seed[i] = xs[i] }
+  return seed
+}
+
+fn small_seed(xs: View[U8]) -> Array[U8, 32] {
+  var seed: Array[U8, 32] = filled(0)
+  for i in 0..min(xs.len, 32) { seed[i] = xs[i] }
+  return seed
+}
+
+/// Where part `n` of `a` is: each has its length before it, in two bytes.
+fn part(a: View[U8], n: Int in 0..=9) -> bytes.Span or Bad
+  ensures result.at + result.len <= a.len
+{
+  var at: Int in 0..=2147483647 = 0
+  for i in 0..=n {
+    if at + 2 > a.len { fail Refused }
+    let len = a[at] + a[at + 1] * 256
+    let from = at + 2
+    if from + len > a.len { fail Refused }
+    if i == n { return bytes.Span { at: from, len } }
+    at = narrow(from + len) else fail Refused
+  }
+  fail Refused
+}

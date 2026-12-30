@@ -1,0 +1,322 @@
+use std.bytes
+use std.internal.reclass
+use std.internal.reprog
+use std.unicode
+use std.unicode.utf8
+
+/// What (?i), (?m), (?s) and (?U) turn on.
+type Flags {
+  fold:  Bool
+  lines: Bool
+  dot:   Bool
+  lazy:  Bool
+}
+
+/// A group that is being read: the ways before the last |, what stands before
+/// the last piece in this one, and that piece, which * may be about.
+type Open {
+  alt:  Int in 0..=2147483647?
+  cat:  Int in 0..=2147483647?
+  last: Int in 0..=2147483647?
+  /// 0 for one that is not remembered.
+  group: Int in 0..=9
+  flags: Flags
+  /// The last piece is a repeat: a second * after it means nothing.
+  done: Bool
+}
+
+fn parse(pattern: View[U8], p: inout reprog.Program, nodes: inout List[Node], names: inout List[Name, max 9]) -> Int in 0..=2147483647 or RegexpError {
+  if !utf8.valid(pattern) || pattern.len > 65535 { fail Malformed }
+  var above: List[Open, max 64] = []
+  var o = opened(0, flags: Flags { fold: false, lines: false, dot: false, lazy: false })
+  var quoted = false
+  var at: Int in 0..=2147483647 = 0
+  while at < pattern.len {
+    let c = pattern[at]
+    let next: U8 = if at + 1 < pattern.len { pattern[at + 1] } else { 0 }
+    if c == 0x5C && next == (if quoted { 0x45 } else { 0x51 }) {
+      // Between \Q and \E every character is itself.
+      quoted = !quoted
+      at = at + 2
+    } else if quoted {
+      let r = utf8.look(pattern, at)
+      at = at + r.size
+      put(o, node: itself(r.c, flags: o.flags), nodes)?
+    } else if c == 0x28 {
+      head(pattern, at, o, above, p, names)?
+    } else if c == 0x29 {
+      at = at + 1
+      close(o, above, nodes)?
+    } else if c == 0x7C {
+      at = at + 1
+      o.alt = some(whole(o, nodes)?)
+      o.cat = none
+      o.last = none
+      o.done = false
+    } else if c == 0x2A || c == 0x2B || c == 0x3F || (c == 0x7B && counts(pattern, at)) {
+      again(pattern, at, o, nodes)?
+    } else {
+      let node = one(pattern, at, p, flags: o.flags)?
+      put(o, node, nodes)?
+    }
+  }
+  if above.len > 0 { fail Malformed }
+  return whole(o, nodes)
+}
+
+fn opened(group: Int in 0..=9, flags: Flags) -> Open {
+  return Open { alt: none, cat: none, last: none, group, flags: copy(flags), done: false }
+}
+
+fn plain(kind: Kind, a: Int in 0..=2147483647, b: Int in 0..=2147483647, empty: Bool) -> Node {
+  return Node { kind, op: Match, x: 0, y: 0, a, b, least: 0, most: 0, lazy: false, empty }
+}
+
+fn single(op: reprog.Op, x: Int in 0..=1114111, y: Int in 0..=511, empty: Bool) -> Node {
+  return Node { kind: One, op, x, y, a: 0, b: 0, least: 0, most: 0, lazy: false, empty }
+}
+
+fn itself(c: Int in 0..=1114111, flags: Flags) -> Node {
+  if flags.fold { return single(Folded, x: unicode.fold(c), y: 0, empty: false) }
+  return single(Char, x: c, y: 0, empty: false)
+}
+
+fn add(nodes: inout List[Node], node: Node) -> Int in 0..=2147483647 or RegexpError {
+  let i = nodes.len
+  nodes.push(copy(node)) else fail TooBig
+  return i
+}
+
+fn empty_at(nodes: List[Node], i: Int in 0..=2147483647) -> Bool {
+  return i >= nodes.len || nodes[i].empty
+}
+
+/// Makes `node` the last piece of the group.
+fn put(o: inout Open, node: Node, nodes: inout List[Node]) -> or RegexpError {
+  if o.last != none { o.cat = some(joined(o, nodes)?) }
+  o.last = some(add(nodes, node)?)
+  o.done = false
+}
+
+/// The pieces so far, as one.
+fn joined(o: Open, nodes: inout List[Node]) -> Int in 0..=2147483647 or RegexpError {
+  let last = o.last else return add(nodes, node: plain(Empty, a: 0, b: 0, empty: true))
+  let cat = o.cat else return last
+  let empty = empty_at(nodes, i: cat) && empty_at(nodes, i: last)
+  return add(nodes, node: plain(Cat, a: cat, b: last, empty))
+}
+
+/// The whole of a group, all its ways.
+fn whole(o: Open, nodes: inout List[Node]) -> Int in 0..=2147483647 or RegexpError {
+  let body = joined(o, nodes)?
+  let alt = o.alt else return body
+  let empty = empty_at(nodes, i: alt) || empty_at(nodes, i: body)
+  return add(nodes, node: plain(Alt, a: alt, b: body, empty))
+}
+
+fn close(o: inout Open, above: inout List[Open, max 64], nodes: inout List[Node]) -> or RegexpError {
+  let body = whole(o, nodes)?
+  var node = plain(Group, a: body, b: 0, empty: empty_at(nodes, i: body))
+  node.x = o.group
+  o = above.pop() else fail Malformed
+  put(o, node, nodes)?
+}
+
+/// Reads what a ( starts: a group, (?:, (?P<name>, or flags such as (?i).
+fn head(pattern: View[U8], at: inout Int in 0..=2147483647, o: inout Open, above: inout List[Open, max 64], p: inout reprog.Program, names: inout List[Name, max 9]) -> or RegexpError {
+  if at >= pattern.len { fail Malformed }
+  let rest = pattern.len - at
+  var from: Int in 0..=2147483647 = at + 1
+  var group: Int in 0..=9 = 0
+  var flags = copy(o.flags)
+  let asks = rest >= 2 && pattern[at + 1] == 0x3F
+  let long = rest > 3 && asks && pattern[at + 2] == 0x50
+  let named = rest > 3 && asks && (pattern[at + 2] == 0x3C || (long && pattern[at + 3] == 0x3C))
+  if !asks || named {
+    if p.groups >= 10 { fail TooBig }
+    group = p.groups
+    p.groups = p.groups + 1
+  }
+  if named {
+    from = name_of(pattern, from: at + (if long { 4 } else { 3 }), group, names)?
+  } else if asks {
+    from = at + 2
+    let opens = flags_of(pattern, at: from, flags)?
+    if !opens {
+      at = from
+      o.flags = flags
+      o.done = false
+      return
+    }
+  }
+  at = from
+  above.push(copy(o)) else fail TooBig
+  o = opened(group, flags)
+}
+
+/// Reads a name up to its >, and gives what is after it.
+fn name_of(pattern: View[U8], from: Int in 0..=2147483647, group: Int in 0..=9, names: inout List[Name, max 9]) -> Int in 0..=2147483647 or RegexpError {
+  var end: Int in 0..=2147483647 = from
+  while end < pattern.len && pattern[end] != 0x3E {
+    let c = pattern[end]
+    let low = c | 32
+    if c != 0x5F && !(c >= 0x30 && c <= 0x39) && !(low >= 0x61 && low <= 0x7A) { fail Malformed }
+    end = end + 1
+  }
+  if end >= pattern.len || end <= from || group == 0 { fail Malformed }
+  for n in names {
+    if n.at + n.len <= pattern.len && bytes.equal(pattern[n.at..n.at + n.len], b: pattern[from..end]) { fail Malformed }
+  }
+  let name = Name { at: narrow(from) else fail TooBig, len: narrow(end - from) else fail TooBig, group: max(group, 1) }
+  names.push(name) else fail TooBig
+  return end + 1
+}
+
+/// Reads i, m, s and U, and after a - those to turn off. True when they end in
+/// : and a group follows.
+fn flags_of(pattern: View[U8], at: inout Int in 0..=2147483647, flags: inout Flags) -> Bool or RegexpError {
+  var on = true
+  var some_seen = false
+  while at < pattern.len {
+    let c = pattern[at]
+    at = at + 1
+    if c == 0x3A || c == 0x29 {
+      if !on && !some_seen { fail Malformed }
+      return c == 0x3A
+    }
+    if c == 0x2D {
+      if !on { fail Malformed }
+      on = false
+      some_seen = false
+      continue
+    }
+    match c {
+      0x69 -> { flags.fold = on }
+      0x6D -> { flags.lines = on }
+      0x73 -> { flags.dot = on }
+      0x55 -> { flags.lazy = on }
+      _    -> { fail Malformed }
+    }
+    some_seen = true
+  }
+  fail Malformed
+}
+
+/// Whether a { starts {2}, {2,} or {2,5}; else it is itself.
+fn counts(pattern: View[U8], at: Int in 0..=2147483647) -> Bool {
+  if at >= pattern.len { return false }
+  var p: Int in 0..=2147483647 = at + 1
+  let least = number(pattern, at: p)
+  if least == none { return false }
+  if p < pattern.len && pattern[p] == 0x2C {
+    p = p + 1
+    if p < pattern.len && pattern[p] == 0x7D { return true }
+    if number(pattern, at: p) == none { return false }
+  }
+  return p < pattern.len && pattern[p] == 0x7D
+}
+
+/// A number with no 0 in front, 1001 for all above 1000.
+fn number(pattern: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1001? {
+  let from = at
+  var n: Int in 0..=1001 = 0
+  while at < pattern.len && pattern[at] >= 0x30 && pattern[at] <= 0x39 {
+    n = min(n * 10 + (pattern[at] - 0x30), 1001)
+    at = at + 1
+  }
+  if at == from || (at > from + 1 && from < pattern.len && pattern[from] == 0x30) { return none }
+  return some(n)
+}
+
+/// Reads *, +, ? or {2,5}, and the ? after it that takes as little as it can.
+fn again(pattern: View[U8], at: inout Int in 0..=2147483647, o: inout Open, nodes: inout List[Node]) -> or RegexpError
+  requires at < pattern.len
+{
+  let body = o.last else fail Malformed
+  if o.done { fail Malformed }
+  let c = pattern[at]
+  var least: Int in 0..=1001 = if c == 0x2B { 1 } else { 0 }
+  var most: Int in 0..=1001 = if c == 0x3F { 1 } else { 1001 }
+  at = at + 1
+  if c == 0x7B {
+    least = number(pattern, at) else fail Malformed
+    most = least
+    if at < pattern.len && pattern[at] == 0x2C {
+      at = at + 1
+      most = number(pattern, at) else 1001
+      if at < pattern.len && pattern[at] != 0x7D { fail Malformed }
+      if most == 1001 && at > 0 && at <= pattern.len && pattern[at - 1] != 0x2C { fail Malformed }
+    }
+    if least == 1001 || most < least || at >= pattern.len { fail Malformed }
+    at = at + 1
+  }
+  var lazy = o.flags.lazy
+  if at < pattern.len && pattern[at] == 0x3F {
+    at = at + 1
+    lazy = !lazy
+  }
+  var node = plain(Repeat, a: body, b: 0, empty: least == 0 || empty_at(nodes, i: body))
+  node.least = least
+  node.most = most
+  node.lazy = lazy
+  o.last = some(add(nodes, node)?)
+  o.done = true
+}
+
+/// Reads a piece that is one instruction.
+fn one(pattern: View[U8], at: inout Int in 0..=2147483647, p: inout reprog.Program, flags: Flags) -> Node or RegexpError
+  requires at < pattern.len
+{
+  let c = pattern[at]
+  if c == 0x5B {
+    let from = p.ranges.len
+    let others = reclass.class(pattern, at, p) else |e| { fail trouble(e) }
+    return ranges(p, from, others, fold: flags.fold)
+  }
+  if c == 0x5C {
+    at = at + 1
+    return escaped(pattern, at, p, flags)
+  }
+  if c == 0x2E || c == 0x5E || c == 0x24 {
+    at = at + 1
+    if c == 0x2E { return single(if flags.dot { Any } else { AnyInLine }, x: 0, y: 0, empty: false) }
+    if c == 0x5E { return single(if flags.lines { LineBegin } else { Begin }, x: 0, y: 0, empty: true) }
+    return single(if flags.lines { LineEnd } else { End }, x: 0, y: 0, empty: true)
+  }
+  let r = utf8.look(pattern, at)
+  at = at + r.size
+  return itself(r.c, flags)
+}
+
+fn escaped(pattern: View[U8], at: inout Int in 0..=2147483647, p: inout reprog.Program, flags: Flags) -> Node or RegexpError {
+  if at >= pattern.len { fail Malformed }
+  let edge: reprog.Op = match pattern[at] {
+    0x41 -> Begin
+    0x7A -> End
+    0x62 -> Edge
+    0x42 -> NoEdge
+    _    -> Match
+  }
+  if edge != Match {
+    at = at + 1
+    return single(edge, x: 0, y: 0, empty: true)
+  }
+  let from = p.ranges.len
+  let known = reclass.letter(pattern[at], p) else |e| { fail trouble(e) }
+  if known {
+    at = at + 1
+    return ranges(p, from, others: false, fold: false)
+  }
+  let c = reclass.escape(pattern, at) else |e| { fail trouble(e) }
+  return itself(c, flags)
+}
+
+fn ranges(p: reprog.Program, from: Int in 0..=512, others: Bool, fold: Bool) -> Node or RegexpError {
+  let n: Int in 0..=511 = narrow(p.ranges.len - from) else fail TooBig
+  let op: reprog.Op = if fold { if others { NotInFolded } else { InFolded } } else { if others { NotIn } else { In } }
+  return single(op, x: from, y: n, empty: false)
+}
+
+fn trouble(e: reclass.ClassError) -> RegexpError {
+  return if e == TooBig { TooBig } else { Malformed }
+}

@@ -1,0 +1,2 @@
+/// Groups of tasks used wrongly.
+fn all(c: Chan[U8, max 1]) -> or TaskError

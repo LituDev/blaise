@@ -1,0 +1,28 @@
+// JPEG pictures, to and from the pixels that std.image has.
+
+use std.image
+
+/// Unsupported: twelve bits for a colour, or a form that hardly any program
+/// writes. TooLong: more pixels than were asked for.
+error JpegError { Malformed, Unsupported, TooLong, NoMemory }
+
+/// How big the picture is.
+fn size(xs: View[U8]) -> image.Size or JpegError
+
+/// Adds the pixels to `out`, for a picture of `most` pixels at the most. Both
+/// plain and progressive files are read, grey, in colour, and for four inks.
+fn decode(xs: View[U8], most: Int in 0..=33554431, out: inout Bytes) -> image.Size or JpegError
+
+/// Adds a picture to `out`, better and longer the higher `quality` is: 75 is
+/// usual. How solid a pixel is gets lost. Malformed when `pixels` is not width *
+/// height * 4 bytes.
+fn encode(pixels: View[U8], size: image.Size, quality: Int in 1..=100, out: inout Bytes) -> or JpegError
+
+example "a grey square" {
+  let grey: Array[U8, 256] = filled(128)
+  var file: Bytes = []
+  encode(grey, size: image.Size { width: 8, height: 8 }, quality: 90, out: file) else fail
+  var pixels: Bytes = []
+  let s = decode(file, most: 64, out: pixels) else fail
+  expect s.width == 8 && s.height == 8 && pixels.len == 256 && pixels[0] == 128 && pixels[3] == 255
+}

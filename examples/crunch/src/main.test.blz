@@ -1,0 +1,11 @@
+test "one task sums the squares of the odd numbers" {
+  let totals: Chan[Total, max 2] = chan() else fail
+  let t = go heavy crunch(1, totals) else fail
+  let got = totals.recv(within: 10000) else |e| {
+    expect e == Timeout
+    Total { sum: 0, count: 0 }
+  }
+  t.join(within: 1000) else fail
+  expect got.count == 50000
+  expect got.sum == 166666666650000
+}

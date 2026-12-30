@@ -1,0 +1,15 @@
+use std.encoding.hex
+
+fn bytes(n: Int in 0..=5000) -> Bytes[max 5000] {
+  var xs: Bytes[max 5000] = []
+  for i in 0..n { xs.push((i * 7 + i / 251) % 256) else break }
+  return xs
+}
+
+fn digits(xs: View[U8]) -> Bytes[max 5000] or Full {
+  var out: Bytes = []
+  hex.encode(xs, out) else fail Full
+  var held: Bytes[max 5000] = []
+  held.append(out)?
+  return held
+}

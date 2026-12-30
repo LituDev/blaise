@@ -1,0 +1,26 @@
+// Base64 with the alphabet of RFC 4648 and its = padding.
+
+use std.bytes
+
+/// Std ends in = padding and has + and /. Url has - and _ in their place, for
+/// links and file names. The Raw ones have no padding.
+enum Alphabet { Std, Url, RawStd, RawUrl }
+
+error Base64Error { Malformed, NoMemory }
+
+/// Adds the text of `xs` to `out`.
+fn encode(xs: View[U8], out: inout Bytes) -> or Base64Error
+
+/// Adds the bytes `xs` stands for to `out`.
+fn decode(xs: View[U8], out: inout Bytes) -> or Base64Error
+
+/// The same in another alphabet.
+fn encode_as(alphabet: Alphabet, xs: View[U8], out: inout Bytes) -> or Base64Error
+
+fn decode_as(alphabet: Alphabet, xs: View[U8], out: inout Bytes) -> or Base64Error
+
+example "there and back" {
+  var text: Bytes = []
+  encode("any carnal pleas", out: text) else fail
+  expect bytes.equal(text, b: "YW55IGNhcm5hbCBwbGVhcw==")
+}

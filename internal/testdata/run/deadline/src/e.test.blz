@@ -1,0 +1,4 @@
+test "the deadline of heavy runs after its arguments" {
+  let k = heavily() else fail
+  expect k == 3
+}

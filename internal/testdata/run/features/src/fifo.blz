@@ -1,0 +1,12 @@
+fn drain(q: inout Queue[U16, max 4]) -> Count {
+  var s: Count = 0
+  while q.pop() is some(v) {
+    s = s + v
+  }
+  return s
+}
+
+fn front(q: Queue[U16, max 8]) -> U16? {
+  var c = q
+  return c.pop()
+}

@@ -1,0 +1,101 @@
+type Holds {
+  g: Tasks[max 2]
+}
+
+fn all(c: Chan[U8, max 1]) -> or TaskError {
+  forgets(c)?
+  leaves(c)?
+  again()?
+  many(c)?
+  wrong(c)?
+  lent(c)?
+  twice()?
+  kept()?
+  c.close()
+}
+
+fn idle(c: Chan[U8, max 1]) {
+  c.close()
+}
+
+fn forgets(c: Chan[U8, max 1]) -> or TaskError {
+  var g: Tasks[max 2] = tasks()
+  go light idle(c) in g?
+}
+
+fn leaves(c: Chan[U8, max 1]) -> or TaskError {
+  var g: Tasks[max 2] = tasks()
+  if c.closed() { return }
+  g.join(within: 10)?
+}
+
+fn again() -> or TaskError {
+  var g: Tasks[max 2] = tasks()
+  g = tasks()
+  g.join(within: 10)?
+}
+
+fn many(c: Chan[U8, max 1]) -> or TaskError {
+  var a: Tasks[max 101] = tasks()
+  var b: Tasks[max 5] = tasks()
+  let started = go light idle(c) in a
+  let more = go heavy idle(c) in b
+  a.join(within: 10)?
+  b.join(within: 10)?
+  started?
+  more?
+}
+
+fn wrong(c: Chan[U8, max 1]) -> or TaskError {
+  let g: Tasks[max 2] = tasks()
+  let t = go light idle(c) in g
+  let u = go light idle(c) in c
+  let n = tasks()
+  g.join(within: 10)?
+  t?
+  u?
+}
+
+fn fills(g: inout Tasks[max 2], c: Chan[U8, max 1]) -> or TaskError {
+  go light idle(c) in g?
+  g.join(within: 10)?
+}
+
+fn looks(g: Tasks[max 2], c: Chan[U8, max 1]) -> or TaskError {
+  go light idle(c) in g?
+}
+
+fn lent(c: Chan[U8, max 1]) -> or TaskError {
+  var g: Tasks[max 2] = tasks()
+  let a = fills(g, c)
+  let b = looks(g, c)
+  g.join(within: 10)?
+  a?
+  b?
+}
+
+fn twice() -> or TaskError {
+  let g: Tasks[max 2] = tasks()
+  g.join(within: 10)?
+  g.join(within: 10)?
+}
+
+fn kept() -> or TaskError {
+  var _never: Tasks[max 2]
+  let gs: List[Tasks[max 2], max 2] = []
+  let g: Tasks[max 2] = tasks()
+  let h = copy(g)
+  let none_at_all: Tasks[max 0] = tasks()
+  h.join(within: 10)?
+  none_at_all.join(within: 10)?
+  gs.join(within: 10)?
+}
+
+fn swaps(g: inout Tasks[max 2]) {
+  g = tasks()
+}
+
+fn gives(g: inout Tasks[max 2]) -> or TaskError {
+  let mine = g
+  mine.join(within: 10)?
+}

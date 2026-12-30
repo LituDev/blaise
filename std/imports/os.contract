@@ -1,0 +1,228 @@
+// std.os: files, read and written a piece or a line at a time, and
+// directories, made, removed and looked through; the program's arguments,
+// and what is known of files. std.os.files does more with whole ones.
+//
+// Opening one takes the program's Fs, so a function that is given no Fs opens
+// none. A file is closed when its owner goes out of scope; `close` says
+// whether everything written reached it. Paths are relative to the working
+// directory.
+import cpp "stdio.h" {
+  /// An open file.
+  type File = owned "std::FILE*" release "std::fclose"
+
+  /// A directory being looked through.
+  type Dir = owned "DIR*" release "::closedir"
+
+  /// What the system knows of a file: `modified` in milliseconds since 1970,
+  /// and who may do what as Unix writes it, 0o644.
+  type Info = struct "bz::file::Info" {
+    size:     I64
+    modified: I64
+    mode:     U32
+    folder:   Bool
+    link:     Bool
+  }
+
+  error OsError {
+    NotFound = 2, Denied = 13, Exists = 17, End = -1, TooLong = -2, HasNul = -3, Failed
+  }
+
+  /// Opens a file to read it.
+  fn open(fs: FsRead, path: Text[max 4096]) -> File or OsError
+    = "std::fopen($path.cstr, \"rb\")"
+    result null -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Opens a file to write it, empty: what it held is lost.
+  fn create(fs: Fs, path: Text[max 4096]) -> File or OsError
+    = "std::fopen($path.cstr, \"wb\")"
+    result null -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Makes a file that is not there yet, to write it. `Exists` when it is.
+  fn create_new(fs: Fs, path: Text[max 4096]) -> File or OsError
+    = "std::fopen($path.cstr, \"wbx\")"
+    result null -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Opens a file to write after what it holds; makes it when there is none.
+  fn append(fs: Fs, path: Text[max 4096]) -> File or OsError
+    = "std::fopen($path.cstr, \"ab\")"
+    result null -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Opens a file that is there, to read and to write it, from its start. What
+  /// is not written over stays. Between a read and a write there has to be a seek.
+  fn update(fs: Fs, path: Text[max 4096]) -> File or OsError
+    = "std::fopen($path.cstr, \"r+b\")"
+    result null -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// The next bytes, as many as there are up to 65536. `End` after the last.
+  fn read(f: inout File, into: set Bytes[max 65536]) -> Int in 0..=65536 or OsError
+    = "bz::file::read($f, $into.ptr, $into.cap)"
+    result negative -> OsError
+    sets into.len = result
+    nothrow
+
+  /// The next line, without its "\n" or "\r\n". `End` after the last;
+  /// `TooLong` for a line over 4096 bytes, which is skipped.
+  fn read_line(f: inout File, into: set Bytes[max 4096]) -> Int in 0..=4096 or OsError
+    = "bz::file::read_line($f, $into.ptr, $into.cap)"
+    result negative -> OsError
+    sets into.len = result
+    nothrow
+
+  /// Writes all of `bytes`. They may stay in memory until the file is closed.
+  fn write(f: inout File, bytes: View[U8]) -> or OsError
+    = "bz::file::write($f, $bytes.ptr, $bytes.len)"
+    result nonzero -> OsError
+    nothrow
+
+  /// Goes to the byte `at`, for the next read or write.
+  fn seek(f: inout File, at: Int in 0..=9223372036854775807) -> or OsError
+    = "bz::file::seek($f, $at)"
+    result nonzero -> OsError
+    nothrow
+
+  /// Closes the file. A failure means that some of what was written is lost.
+  fn close(f: sink File) -> or OsError
+    = "bz::file::status(std::fclose($f))"
+    result nonzero -> OsError
+    nothrow
+
+  /// Deletes a file.
+  fn remove(fs: Fs, path: Text[max 4096]) -> or OsError
+    = "bz::file::status(std::remove($path.cstr))"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Gives a file another name. Whether it replaces one that has that name
+  /// already is the system's choice: Unix does, Windows does not.
+  fn rename(fs: Fs, path: Text[max 4096], to: Text[max 4096]) -> or OsError
+    = "bz::file::status(std::rename($path.cstr, $to.cstr))"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  fn mkdir(fs: Fs, path: Text[max 4096]) -> or OsError
+    = "bz::dir::make($path.cstr)"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Removes an empty directory.
+  fn remove_dir(fs: Fs, path: Text[max 4096]) -> or OsError
+    = "bz::dir::remove($path.cstr)"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Starts to look through a directory.
+  fn open_dir(fs: FsRead, path: Text[max 4096]) -> Dir or OsError
+    = "::opendir($path.cstr)"
+    result null -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// The next name in it, in the system's order, without "." and "..".
+  /// Bytes, because a system may hold names that are not UTF-8. `End` after
+  /// the last.
+  fn next_name(d: inout Dir, into: set Bytes[max 1024]) -> Int in 0..=1024 or OsError
+    = "bz::dir::next($d, $into.ptr, $into.cap)"
+    result negative -> OsError
+    sets into.len = result
+    nothrow
+
+  /// The same, with what the directory says of it, which costs nothing: 1 for a
+  /// file, 2 for a directory, 3 for a link, 4 for a device and the like, and 0
+  /// where it does not say. On Windows it never does; `lstat` knows.
+  fn next_entry(d: inout Dir, into: set Bytes[max 1024], kind: set Int in 0..=4) -> Int in 0..=1024 or OsError
+    = "bz::dir::next($d, $into.ptr, $into.cap, $kind.ptr)"
+    result negative -> OsError
+    sets into.len = result
+    nothrow
+
+  /// What is known of a file or a directory; of the one a link leads to.
+  fn stat(fs: FsRead, path: Text[max 4096], out: set Info) -> or OsError
+    = "bz::file::info($path.cstr, true, $out.ptr)"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// The same of a file that is open.
+  fn info(f: inout File, out: set Info) -> or OsError
+    = "bz::file::info_of($f, $out.ptr)"
+    result nonzero -> OsError
+    nothrow
+
+  /// The same, but of a link itself.
+  fn lstat(fs: FsRead, path: Text[max 4096], out: set Info) -> or OsError
+    = "bz::file::info($path.cstr, false, $out.ptr)"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Says who may read, write and run a file: 0b110_100_100 is 0o644. Windows
+  /// only knows whether its owner may write.
+  fn chmod(fs: Fs, path: Text[max 4096], mode: Int in 0..=4095) -> or OsError
+    = "bz::file::chmod($path.cstr, static_cast<unsigned>($mode))"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Makes `path` a link that leads to `to`. Not on Windows.
+  fn symlink(fs: Fs, to: Text[max 4096], path: Text[max 4096]) -> or OsError
+    = "bz::file::symlink($to.cstr, $path.cstr)"
+    result nonzero -> OsError
+    nul -> OsError.HasNul
+    nothrow
+
+  /// Where a link leads, as it is written in it.
+  fn read_link(fs: FsRead, path: Text[max 4096], into: set Bytes[max 4096]) -> Int in 0..=4096 or OsError
+    = "bz::file::read_link($path.cstr, $into.ptr, $into.cap)"
+    result negative -> OsError
+    sets into.len = result
+    nul -> OsError.HasNul
+    nothrow
+
+  /// The working directory.
+  fn getwd(fs: FsRead, into: set Bytes[max 4096]) -> Int in 0..=4096 or OsError
+    = "bz::file::working($into.ptr, $into.cap)"
+    result negative -> OsError
+    sets into.len = result
+    nothrow
+
+  /// The name of the machine.
+  fn hostname(sys: System, into: set Bytes[max 256]) -> Int in 0..=256 or OsError
+    = "bz::file::host($into.ptr, $into.cap)"
+    result negative -> OsError
+    sets into.len = result
+    nothrow
+
+  /// The number of this process.
+  fn getpid() -> Int in 0..=4294967295
+    = "bz::file::pid()"
+    nothrow
+    never blocks from docs
+
+  /// How many arguments the program was started with, its name left out.
+  fn arg_count(args: Args) -> Int in 0..=2147483647
+    = "bz::args::count($args)"
+    nothrow
+    never blocks from docs
+
+  /// The argument `at`, the first being 0. `End` when there are not so many.
+  fn arg(args: Args, at: Int in 0..=2147483647, into: set Bytes[max 4096]) -> Int in 0..=4096 or OsError
+    = "bz::args::get($args, $at, $into.ptr, $into.cap)"
+    result negative -> OsError
+    sets into.len = result
+    nothrow
+    never blocks from docs
+}

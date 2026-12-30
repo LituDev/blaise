@@ -1,0 +1,40 @@
+fn speed(d: Meters, t: Millis, floor: U32) -> U32 or Slow {
+  if t.raw == 0 {
+    fail Stopped
+  }
+  let v: U32 = d.raw / t.raw
+  if v < floor {
+    fail TooSlow
+  }
+  return v
+}
+
+fn total(ds: List[Meters, max 8]) -> Meters {
+  var sum: U32 = 0
+  for d in ds {
+    if d.raw > 1_000_000 - sum {
+      return Meters { raw: 1_000_000 }
+    }
+    sum += d.raw
+  }
+  return Meters { raw: sum }
+}
+
+fn first(c: Chan[U32, max 4], fallback: U32) -> Meters {
+  let v = c.recv(within: 0) else {
+    var got = fallback
+    select within: 10 {
+      c -> |x| {
+        got = x
+      }
+      c closed -> {
+        got = fallback
+      }
+      timeout -> {
+        got = fallback
+      }
+    }
+    return Meters { raw: got }
+  }
+  return Meters { raw: v }
+}

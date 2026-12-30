@@ -1,0 +1,245 @@
+use brc.stations
+use std.bytes
+use std.math.rand
+use std.os
+use std.slices
+use std.strconv
+
+/// Ends a last line that has no end, and stands behind it for add_lines.
+const END: Text[max 129] = "\n................................................................................................................................"
+
+const SYLLABLES: Array[Text[max 8], 32] = [
+  "ham", "burg", "os", "lo", "ber", "gen", "li", "ma", "to", "kyo", "de", "troit", "na", "poli", "ca", "iro",
+  "pal", "er", "mo", "se", "oul", "ran", "goon", "du", "bai", "bo", "go", "ta", "lis", "boa", "zur", "ich",
+]
+
+/// The file, and among how many tasks it is split.
+type Plan {
+  path:  Text[max 4096]
+  size:  Int in 0..=9223372036854775807
+  tasks: Int in 1..=64
+}
+
+/// The part of the file that is one task's: the lines that start in it.
+type Part {
+  from: Int in 0..=9223372036854775807
+  to:   Int in 0..=9223372036854775807
+}
+
+/// What a task sends: each station it found, then that it is done, or what
+/// went wrong.
+enum Reply {
+  Found(stations.Station)
+  Done
+  Broken(BrcError)
+}
+
+error BrcError { Usage, File(os.OsError), Line(stations.StationsError), Start(TaskError), Lost(ChanError), TooDeep }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("brc FILE [TASKS]        the least, mean and most of each station")
+      sys.stderr.write_line("brc make FILE LINES     a file to try it on")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or BrcError {
+  let first = argument(sys.args, at: 0)?
+  if first == "make" {
+    let path = argument(sys.args, at: 1)?
+    let lines = number(argument(sys.args, at: 2)?)?
+    make(sys.fs, path, lines)?
+    return
+  }
+  var tasks: Int in 1..=64 = 8
+  if os.arg_count(sys.args) > 1 {
+    let n = number(argument(sys.args, at: 1)?)?
+    if n < 1 || n > 64 { fail Usage }
+    tasks = n
+  }
+  var info = os.Info { size: 0, modified: 0, mode: 0, folder: false, link: false }
+  os.stat(sys.fs, path: first, out: info) else |e| fail File(e)
+  let replies: Chan[Reply, max 4096] = chan() else |e| fail Start(e)
+  var all = stations.none_yet()
+  if info.size < 1 { fail Usage }
+  crew(sys.fs, plan: Plan { path: first, size: info.size, tasks }, at: 0, replies, all)?
+  print(all, out: sys.stdout)?
+}
+
+fn argument(args: Args, at: Int in 0..=8) -> Text[max 4096] or BrcError {
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(args, at, into: raw) else fail Usage
+  return utf8(raw) else fail Usage
+}
+
+fn number(t: Text[max 4096]) -> I64 or BrcError {
+  let n = strconv.atoi(t) else fail Usage
+  return n
+}
+
+/// Starts task `at` and those after it, puts together what all of them find,
+/// and waits for each on the way back.
+fn crew(fs: Fs, plan: Plan, at: Int in 0..=64, replies: Chan[Reply, max 4096], all: inout stations.Stations) -> or BrcError
+  recurses max 65 else TooDeep
+{
+  if at >= plan.tasks {
+    collect(replies, tasks: plan.tasks, all) else |e| {
+      replies.close()
+      fail e
+    }
+    return
+  }
+  let share = plan.size / plan.tasks
+  let from: Int in 0..=9223372036854775807 = narrow(share * at) else fail TooDeep
+  var to = plan.size
+  if at + 1 < plan.tasks { to = narrow(share * (at + 1)) else fail TooDeep }
+  let file = os.open(fs, path: plan.path) else |e| fail File(e)
+  let task = go heavy measure(file, part: Part { from, to }, replies) else |e| fail Start(e)
+  var failed: BrcError? = none
+  crew(fs, plan, at: at + 1, replies, all) else |e| { failed = some(e) }
+  task.join(within: 60000) else |e| fail Start(e)
+  if failed is some(e) { fail e }
+}
+
+fn collect(replies: Chan[Reply, max 4096], tasks: Int in 1..=64, all: inout stations.Stations) -> or BrcError {
+  var done: Int in 0..=64 = 0
+  while done < tasks {
+    let r = replies.recv(within: 3600000) else |e| fail Lost(e)
+    match r {
+      Found(s)  -> stations.merge(all, one: s) else |e| fail Line(e)
+      Done      -> { done = done + 1 }
+      Broken(e) -> fail e
+    }
+  }
+}
+
+/// A task: finds the stations of its part, and sends them.
+fn measure(file: sink os.File, part: Part, replies: Chan[Reply, max 4096]) {
+  var all = stations.none_yet()
+  var f = file
+  var last: Reply = Done
+  lines_of(f, part, all) else |e| { last = Broken(e) }
+  for i in 0..all.names.len {
+    let s = stations.station(all, at: i)
+    replies.send(Found(s), within: 60000) else |_e| {
+      replies.close()
+      return
+    }
+  }
+  replies.send(last, within: 60000) else |_e| replies.close()
+}
+
+/// Reads the part.
+fn lines_of(file: inout os.File, part: Part, all: inout stations.Stations) -> or BrcError {
+  // One byte sooner, to see whether a line starts right at `from`.
+  var base = part.from
+  if base > 0 { base = base - 1 }
+  os.seek(file, at: base) else |e| fail File(e)
+  var buf: Bytes[max 66048] = []
+  var piece: Bytes[max 65536] = []
+  var skipping = part.from > 0
+  var ended = false
+  while !ended && base < part.to {
+    let _ = os.read(file, into: piece) else |e| {
+      if e != End { fail File(e) }
+      ended = true
+      0
+    }
+    if ended {
+      buf.append(END) else fail Line(Malformed)
+    } else {
+      buf.append(piece) else fail Line(Malformed)
+    }
+    if buf.len < 256 && !ended { continue }
+    var at: Int in 0..=66048 = 0
+    if skipping {
+      at = bytes.index_byte(buf, b: 10) else fail Line(Malformed)
+      at = at + 1
+      skipping = false
+    }
+    let used = whole_lines(buf, at, left: part.to - base, all) else |e| fail Line(e)
+    base = narrow(base + used) else fail Line(Malformed)
+    if used > buf.len { fail Line(Malformed) }
+    slices.delete(buf, from: 0, to: used)
+  }
+}
+
+/// Adds the lines that start at or after `at`, before the last 128 bytes and
+/// in the first `left`. Says where the first line that is not added starts.
+fn whole_lines(buf: Bytes[max 66048], at: Int in 0..=66048, left: Int in 1..=9223372036854775807, all: inout stations.Stations) -> Int in 0..=2147483647 or stations.StationsError {
+  if buf.len < 128 { return at }
+  let upto = min(buf.len - 128, left)
+  if at >= upto { return at }
+  let n = stations.add_lines(all, xs: buf[at..], upto: upto - at)?
+  if n > 66048 { fail Malformed }
+  return at + n
+}
+
+fn print(all: stations.Stations, out: Out) -> or BrcError {
+  let order = stations.sorted(all)
+  for i in order {
+    if i >= all.names.len { fail TooDeep }
+    let s = stations.station(all, at: i)
+    var line: Bytes[max 256] = []
+    line.append(s.name) else fail TooDeep
+    line.push(61) else fail TooDeep
+    tenths(s.least, line)?
+    line.push(47) else fail TooDeep
+    if s.count > 0 {
+      // Halves go up, as Java's Math.round does it.
+      let mean: I64 = to_int(floor(to_f64(s.sum) / to_f64(s.count) + 0.5)) else fail TooDeep
+      tenths(mean, line)?
+    }
+    line.push(47) else fail TooDeep
+    tenths(s.most, line)?
+    let text = utf8(line) else fail Line(Malformed)
+    out.write_line(text)
+  }
+}
+
+fn tenths(n: I64, line: inout Bytes[max 256]) -> or BrcError {
+  let size = abs(n)
+  if n < 0 { line.push(45) else fail TooDeep }
+  line.append(describe(size / 10)) else fail TooDeep
+  line.push(46) else fail TooDeep
+  line.push(48 + size % 10) else fail TooDeep
+}
+
+/// Writes `lines` lines of 413 stations, the same each time.
+fn make(fs: Fs, path: Text[max 4096], lines: I64) -> or BrcError {
+  var r = rand.new(413)
+  var names: List[Text[max 32], max 413] = []
+  while names.len < 413 {
+    var name: Text[max 32] = ""
+    for i in 0..2 + rand.int_n(r, n: 3) {
+      let part = SYLLABLES[rand.int_n(r, n: 4294967295) % 32]
+      if i > 3 { break }
+      name.append(part) else fail TooDeep
+    }
+    if !slices.contains(names, x: name) { names.push(name) else fail TooDeep }
+  }
+  var file = os.create(fs, path) else |e| fail File(e)
+  var buf: Bytes[max 65536] = []
+  for _i in 0..lines {
+    let at = rand.int_n(r, n: 4294967295) % 413
+    if at >= names.len { fail TooDeep }
+    var line: Bytes[max 256] = []
+    line.append(names[at]) else fail TooDeep
+    line.push(59) else fail TooDeep
+    tenths(clamp(at % 400 - 50 + rand.int_n(r, n: 400), lo: -999, hi: 999), line)?
+    line.push(10) else fail TooDeep
+    if buf.len > 65280 {
+      os.write(file, bytes: buf) else |e| fail File(e)
+      buf.truncate(0)
+    }
+    buf.append(line) else fail TooDeep
+  }
+  os.write(file, bytes: buf) else |e| fail File(e)
+  os.close(file) else |e| fail File(e)
+}

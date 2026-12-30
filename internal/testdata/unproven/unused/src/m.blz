@@ -1,0 +1,19 @@
+use unit
+
+fn head(xs: Bytes[max 8], hint: U8) -> U8 or ParseError {
+  if xs.len == 0 { fail Empty }
+  return xs[0]
+}
+
+fn twice(x: Int in 0..=100, spare: U8) -> Int in 0..=200 {
+  let doubled = x + x
+  let _kept = doubled
+  for i in 0..2 {
+    var unread: U8 = 0
+  }
+  return x + x
+}
+
+fn grams(w: unit.Weight) -> U8 {
+  return w.grams
+}

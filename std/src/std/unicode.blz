@@ -1,0 +1,115 @@
+use std.internal.runes
+
+fn category(c: Int in 0..=1114111) -> Category {
+  return match runes.kind(c) {
+    1  -> Upper
+    2  -> Lower
+    3  -> Title
+    4  -> Modifier
+    5  -> OtherLetter
+    6  -> Nonspacing
+    7  -> SpacingMark
+    8  -> Enclosing
+    9  -> Decimal
+    10 -> LetterNumber
+    11 -> OtherNumber
+    12 -> Connector
+    13 -> Dash
+    14 -> Open
+    15 -> Close
+    16 -> InitialQuote
+    17 -> FinalQuote
+    18 -> OtherPunct
+    19 -> MathSymbol
+    20 -> Currency
+    21 -> ModifierSymbol
+    22 -> OtherSymbol
+    23 -> SpaceSeparator
+    24 -> LineSeparator
+    25 -> ParagraphSeparator
+    26 -> Control
+    27 -> Format
+    28 -> Private
+    29 -> Surrogate
+    _  -> Unassigned
+  }
+}
+
+fn is_letter(c: Int in 0..=1114111) -> Bool {
+  let k = runes.kind(c)
+  return k >= 1 && k <= 5
+}
+
+fn is_upper(c: Int in 0..=1114111) -> Bool {
+  return runes.kind(c) == 1
+}
+
+fn is_lower(c: Int in 0..=1114111) -> Bool {
+  return runes.kind(c) == 2
+}
+
+fn is_title(c: Int in 0..=1114111) -> Bool {
+  return runes.kind(c) == 3
+}
+
+fn is_digit(c: Int in 0..=1114111) -> Bool {
+  return runes.kind(c) == 9
+}
+
+fn is_number(c: Int in 0..=1114111) -> Bool {
+  let k = runes.kind(c)
+  return k >= 9 && k <= 11
+}
+
+fn is_mark(c: Int in 0..=1114111) -> Bool {
+  let k = runes.kind(c)
+  return k >= 6 && k <= 8
+}
+
+fn is_punct(c: Int in 0..=1114111) -> Bool {
+  let k = runes.kind(c)
+  return k >= 12 && k <= 18
+}
+
+fn is_symbol(c: Int in 0..=1114111) -> Bool {
+  let k = runes.kind(c)
+  return k >= 19 && k <= 22
+}
+
+fn is_space(c: Int in 0..=1114111) -> Bool {
+  if c < 0x80 { return c == 32 || (c >= 9 && c <= 13) }
+  let k = runes.kind(c)
+  return c == 0x85 || (k >= 23 && k <= 25)
+}
+
+fn is_control(c: Int in 0..=1114111) -> Bool {
+  return runes.kind(c) == 26
+}
+
+fn is_print(c: Int in 0..=1114111) -> Bool {
+  let k = runes.kind(c)
+  return c == 32 || (k >= 1 && k <= 22)
+}
+
+fn is_graphic(c: Int in 0..=1114111) -> Bool {
+  let k = runes.kind(c)
+  return k >= 1 && k <= 23
+}
+
+fn to_upper(c: Int in 0..=1114111) -> Int in 0..=1114111 {
+  if c < 0x80 { return if c >= 0x61 && c <= 0x7A { c - 32 } else { c } }
+  return runes.changed(c, upper: true)
+}
+
+fn to_lower(c: Int in 0..=1114111) -> Int in 0..=1114111 {
+  if c < 0x80 { return if c >= 0x41 && c <= 0x5A { c + 32 } else { c } }
+  return runes.changed(c, upper: false)
+}
+
+fn fold(c: Int in 0..=1114111) -> Int in 0..=1114111 {
+  // These have a fellow that upper case and then lower case do not lead to.
+  if c == 0x390 || c == 0x1FD3 { return 0x390 }
+  if c == 0x3B0 || c == 0x1FE3 { return 0x3B0 }
+  if c == 0xFB05 || c == 0xFB06 { return 0xFB05 }
+  return to_lower(to_upper(c))
+}

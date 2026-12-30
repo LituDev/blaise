@@ -1,0 +1,103 @@
+use input
+
+// Juliet: CWE127_Buffer_Underread__CWE839_fgets_01.c
+fn cwe127_cwe839_fgets_01_bad(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE127_Buffer_Underread__CWE839_fscanf_01.c
+fn cwe127_cwe839_fscanf_01_bad(data: I32) -> I32 {
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE127_Buffer_Underread__CWE839_negative_01.c
+fn cwe127_cwe839_negative_01_bad() -> I32 {
+  let data: I32 = -5
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE127_Buffer_Underread__CWE839_rand_01.c
+fn cwe127_cwe839_rand_01_bad(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE127_Buffer_Underread__CWE839_connect_socket_01.c
+fn cwe127_cwe839_connect_socket_01_bad(packet: Bytes[max 14]) -> I32 {
+  let data = input.atoi_bytes(packet)
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FLAW: the lower bound is not checked
+  if data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE127_Buffer_Underread__char_declare_loop_01.c
+fn cwe127_char_declare_loop_01_bad() -> U8 {
+  var data_buffer: Array[U8, 100] = filled(65)
+  data_buffer[99] = 0
+  var dest: Array[U8, 100] = filled(67)
+  // FLAW: data points 8 bytes before the buffer
+  let base: Int in -8..=0 = -8
+  for i in 0..100 {
+    dest[i] = data_buffer[base + i]
+  }
+  return dest[0]
+}
+
+// Juliet: CWE127_Buffer_Underread__char_declare_cpy_01.c
+fn cwe127_char_declare_cpy_01_bad() -> U8 {
+  var data_buffer: Array[U8, 100] = filled(65)
+  data_buffer[99] = 0
+  var dest: Array[U8, 100] = filled(67)
+  // FLAW: data points 8 bytes before the buffer
+  let base: Int in -8..=0 = -8
+  var i: Int in 0..=100 = 0
+  while i < 100 && data_buffer[base + i] != 0 {
+    dest[i] = data_buffer[base + i]
+    i = i + 1
+  }
+  return dest[0]
+}
+
+// Juliet: CWE127_Buffer_Underread__char_declare_memcpy_01.c
+fn cwe127_char_declare_memcpy_01_bad() -> Int in 0..=100 {
+  let data_buffer: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  // FLAW: data points 8 bytes before the buffer
+  let base: Int in -8..=0 = -8
+  dest.append(data_buffer[base..base + 100]) else return 0
+  return dest.len
+}
+
+// Juliet: CWE127_Buffer_Underread__char_declare_ncpy_01.c
+fn cwe127_char_declare_ncpy_01_bad() -> Int in 0..=100 {
+  let data_buffer: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  // FLAW: data points 8 bytes before the buffer
+  let base: Int in -8..=0 = -8
+  dest.append(data_buffer[base..base + 99]) else return 0
+  return dest.len
+}

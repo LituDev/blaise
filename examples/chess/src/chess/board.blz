@@ -1,0 +1,185 @@
+use chess.attacks
+use std.math.bits
+
+const ALL: U64 = 0xFFFF_FFFF_FFFF_FFFF
+
+/// Castling that is still possible once something moved from or to each square.
+const KEEPS: Array[U8, 64] = [
+  13, 15, 15, 15, 12, 15, 15, 14, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+  15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 7, 15, 15, 15, 3, 15, 15, 11,
+]
+
+/// What decides which moves of the side to move are allowed.
+type Eye {
+  own:  U64
+  foe:  U64
+  full: U64
+  king: Int in 0..=63
+  /// Where a piece may go: anywhere, or where it ends a check.
+  goal: U64
+  /// Own pieces that may only move along the line through the king.
+  pinned: U64
+  checks: Int in 0..=64
+}
+
+fn parse(fen: View[U8]) -> Board or FenError {
+  var b = Board { kinds: filled(0), sides: filled(0), turn: 0, castling: 0, jumped: 64, quiet: 0 }
+  var at: Int in 0..=2147483647 = 0
+  var x: Int in 0..=8 = 0
+  var y: Int in 0..=7 = 7
+  while at < fen.len && fen[at] != 32 {
+    let c = fen[at]
+    at = narrow(at + 1) else fail Malformed
+    if c == 47 {
+      if x != 8 || y == 0 { fail Malformed }
+      x = 0
+      y = y - 1
+    } else if c >= 49 && c <= 56 {
+      x = narrow(x + (c - 48)) else fail Malformed
+    } else {
+      if x > 7 { fail Malformed }
+      put(b, square: y * 8 + x, letter: c)?
+      x = x + 1
+    }
+  }
+  if y != 0 || x != 8 { fail Malformed }
+  if bits.ones_count(b.kinds[KING] & b.sides[0]) != 1 || bits.ones_count(b.kinds[KING] & b.sides[1]) != 1 { fail Malformed }
+  rest(b, xs: fen[at..])?
+  return b
+}
+
+fn initial() -> Board {
+  return Board {
+    kinds: [0x00FF_0000_0000_FF00, 0x4200_0000_0000_0042, 0x2400_0000_0000_0024, 0x8100_0000_0000_0081, 0x0800_0000_0000_0008, 0x1000_0000_0000_0010],
+    sides: [0xFFFF, 0xFFFF_0000_0000_0000],
+    turn: 0,
+    castling: 15,
+    jumped: 64,
+    quiet: 0,
+  }
+}
+
+fn moves(b: Board, takes_only: Bool) -> List[Move, max 256] {
+  let e = look(b)
+  var out: List[Move, max 256] = []
+  king_moves(b, e, takes_only, out)
+  if e.checks > 1 { return out }
+  let targets = e.goal & (if takes_only { e.foe } else { e.own ^ ALL })
+  for kind in KNIGHT..=QUEEN {
+    var left: U64 = b.kinds[kind] & e.own
+    while left != 0 {
+      let from = first(left)
+      left = left & (left - 1)
+      add_all(from, kind, to: reach(kind, square: from, full: e.full) & targets & free(e, from), out)
+    }
+  }
+  pawn_moves(b, e, takes_only, out)
+  if b.jumped < 64 { jumped_moves(b, e, out) }
+  if !takes_only && e.checks == 0 { castle(b, e, out) }
+  return out
+}
+
+fn after(b: Board, m: Move) -> Board {
+  var n = b
+  let us = b.turn
+  let from = attacks.bit(m.from)
+  let to = attacks.bit(m.to)
+  if (b.sides[1 - us] & to) != 0 {
+    for i in 0..6 { n.kinds[i] = n.kinds[i] & (to ^ ALL) }
+    n.sides[1 - us] = n.sides[1 - us] ^ to
+    n.quiet = 0
+  } else if m.kind == PAWN {
+    n.quiet = 0
+  } else if n.quiet < 1000 {
+    n.quiet = n.quiet + 1
+  }
+  n.kinds[m.kind] = n.kinds[m.kind] ^ from
+  let kind = if m.into != PAWN { m.into } else { m.kind }
+  n.kinds[kind] = n.kinds[kind] | to
+  n.sides[us] = n.sides[us] ^ from ^ to
+  n.castling = b.castling & KEEPS[m.from] & KEEPS[m.to]
+  n.turn = 1 - us
+  n.jumped = 64
+  if m.kind == PAWN {
+    if abs(m.to - m.from) == 16 { n.jumped = (m.to + m.from) / 2 }
+    if m.to == b.jumped {
+      // The pawn taken is beside the square it jumped over.
+      let gone = attacks.bit(m.to ^ 8)
+      n.kinds[PAWN] = n.kinds[PAWN] & (gone ^ ALL)
+      n.sides[1 - us] = n.sides[1 - us] & (gone ^ ALL)
+    }
+  } else if m.kind == KING && abs(m.to - m.from) == 2 {
+    // The rook goes from its corner to the king's other side.
+    let corner = if m.to > m.from { m.from | 7 } else { m.from & 56 }
+    let both = attacks.bit(corner) | attacks.bit((m.from + m.to) / 2)
+    n.kinds[ROOK] = n.kinds[ROOK] ^ both
+    n.sides[us] = n.sides[us] ^ both
+  }
+  return n
+}
+
+fn in_check(b: Board) -> Bool {
+  let king = first(b.kinds[KING] & b.sides[b.turn])
+  return hits(b, square: king, full: b.sides[0] | b.sides[1], by: 1 - b.turn) != 0
+}
+
+fn count_games(b: Board, depth: Int in 1..=10) -> U64 or DepthError {
+  return count(b, depth)?
+}
+
+fn name(m: Move) -> Text[max 5] {
+  let letters: Text[max 6] = "?nbrq?"
+  var t: Bytes[max 5] = [97 + m.from % 8, 49 + m.from / 8, 97 + m.to % 8, 49 + m.to / 8]
+  if m.into != PAWN && t.len < 5 { t.push(letters[m.into]) else return "" }
+  return utf8(t) else ""
+}
+
+fn put(b: inout Board, square: Int in 0..=63, letter: U8) -> or FenError {
+  let small: U8 = letter | 32
+  let kind: Int in 0..=5 = match small {
+    112 -> 0
+    110 -> 1
+    98  -> 2
+    114 -> 3
+    113 -> 4
+    107 -> 5
+    _   -> fail Malformed
+  }
+  let side: Int in 0..=1 = if letter >= 97 { 1 } else { 0 }
+  if kind == 0 && (square < 8 || square > 55) { fail Malformed }
+  b.kinds[kind] = b.kinds[kind] | attacks.bit(square)
+  b.sides[side] = b.sides[side] | attacks.bit(square)
+}
+
+/// What follows the pieces: whose move it is, castling, and a pawn that jumped.
+fn rest(b: inout Board, xs: View[U8]) -> or FenError {
+  if xs.len < 2 { fail Malformed }
+  if xs[1] == 98 { b.turn = 1 }
+  var at: Int in 3..=8 = 3
+  while at < 8 && at < xs.len && xs[at] != 32 {
+    let right: U8 = match xs[at] {
+      75  -> 1
+      81  -> 2
+      107 -> 4
+      113 -> 8
+      _   -> 0
+    }
+    b.castling = (b.castling | right) & 15
+    at = at + 1
+  }
+  // Only what the pieces still allow.
+  let kings = b.kinds[KING]
+  let rooks = b.kinds[ROOK]
+  if (kings & b.sides[0] & 0x10) == 0 { b.castling = b.castling & 12 }
+  if (kings & b.sides[1] & 0x1000_0000_0000_0000) == 0 { b.castling = b.castling & 3 }
+  if (rooks & b.sides[0] & 0x80) == 0 { b.castling = b.castling & 14 }
+  if (rooks & b.sides[0] & 0x01) == 0 { b.castling = b.castling & 13 }
+  if (rooks & b.sides[1] & 0x8000_0000_0000_0000) == 0 { b.castling = b.castling & 11 }
+  if (rooks & b.sides[1] & 0x0100_0000_0000_0000) == 0 { b.castling = b.castling & 7 }
+  if at + 2 < xs.len && xs[at + 1] >= 97 && xs[at + 1] <= 104 {
+    let row: Int in 2..=5 = if b.turn == 0 { 5 } else { 2 }
+    let square: Int in 0..=63 = row * 8 + (xs[at + 1] - 97)
+    let pawn = attacks.bit(square ^ 8) & b.kinds[PAWN] & b.sides[1 - b.turn]
+    if pawn != 0 { b.jumped = square }
+  }
+}

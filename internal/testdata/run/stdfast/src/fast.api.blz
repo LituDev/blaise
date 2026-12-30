@@ -1,0 +1,8 @@
+// What std does by the processor's own instructions, on every system: each has a
+// path for long inputs and one for the rest.
+
+/// n bytes that do not repeat soon.
+fn bytes(n: Int in 0..=5000) -> Bytes[max 5000]
+
+/// xs as digits, two for each byte.
+fn digits(xs: View[U8]) -> Bytes[max 5000] or Full

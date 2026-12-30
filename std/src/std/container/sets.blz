@@ -1,0 +1,23 @@
+use std.maps
+
+fn new[T: Key, max N]() -> Set[T, max N] {
+  return Set { map: maps.new() }
+}
+
+fn add[T: Key, max N](s: inout Set[T, max N], x: T) -> Bool or Full {
+  if maps.has(s.map, key: x) { return false }
+  maps.put(s.map, key: x, v: true)?
+  return true
+}
+
+fn has[T: Key, max N](s: Set[T, max N], x: T) -> Bool {
+  return maps.has(s.map, key: x)
+}
+
+fn remove[T: Key, max N](s: inout Set[T, max N], x: T) -> Bool {
+  return maps.remove(s.map, key: x) != none
+}
+
+fn len[T: Key, max N](s: Set[T, max N]) -> U32 {
+  return s.map.entries.len
+}

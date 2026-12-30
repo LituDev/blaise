@@ -1,0 +1,10 @@
+// A database of a project's own: `select N` gives the numbers below N, and
+// `message` tells what else it was asked.
+use std.database.sql
+
+import cpp "count.hpp" {
+  fn connect() -> sql.Db or sql.SqlError
+    = "bz::sql::connected(new (std::nothrow) count::Connection)"
+    result null -> SqlError
+    nothrow
+}

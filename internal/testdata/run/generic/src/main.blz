@@ -1,0 +1,30 @@
+use names
+use seq
+
+type Point {
+  x: Int in -100..=100
+  y: Int in -100..=100
+}
+
+fn main(sys: System) -> Exit {
+  let ps: List[Point, max 4] = [Point { x: 1, y: 2 }, Point { x: -3, y: 4 }, Point { x: 5, y: -6 }]
+  let p = seq.find(ps, wanted: is_left) else return Failure
+  sys.stdout.write_line(describe(p.y))
+  let sum = seq.fold(ps, start: Point { x: 0, y: 0 }, f: add)
+  sys.stdout.write_line(describe(sum.x))
+  let red: names.Colour = Red
+  sys.stdout.write_line(names.of(seq.fold(ps, start: red, f: turn)))
+  return Success
+}
+
+fn is_left(p: Point) -> Bool {
+  return p.x < 0
+}
+
+fn add(a: Point, b: Point) -> Point {
+  return Point { x: clamp(a.x + b.x, lo: -100, hi: 100), y: clamp(a.y + b.y, lo: -100, hi: 100) }
+}
+
+fn turn(c: names.Colour, p: Point) -> names.Colour {
+  return if p.x > 0 { names.next(c) } else { c }
+}

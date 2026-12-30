@@ -1,0 +1,30 @@
+test "the ship stays on screen" {
+  begin()
+  for _i in 0..200 {
+    steer(Input { left: true, right: false, start: false }, dt: 0.016)
+  }
+  expect world.ship_x == 0.0
+  for _i in 0..200 {
+    steer(Input { left: false, right: true, start: false }, dt: 0.016)
+  }
+  expect world.ship_x == WIDTH - SHIP_W
+}
+
+test "three hits end the game" {
+  begin()
+  hit()
+  hit()
+  expect world.phase == Playing
+  hit()
+  expect world.phase == Over
+  expect world.lives == 0
+}
+
+test "a spark scores" {
+  begin()
+  world.shield = 0.0
+  let _ = sparks.insert(Spark { x: world.ship_x + 10.0, y: SHIP_Y + 5.0, speed: 0.0 }) else fail
+  play(Input { left: false, right: false, start: false }, dt: 0.0)
+  expect sparks.len == 0
+  expect world.score >= 250
+}

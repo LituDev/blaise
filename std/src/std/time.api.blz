@@ -1,0 +1,60 @@
+// The date and the time of day, in UTC. For the time between two moments,
+// clock.millis() is the one that never goes back.
+
+type Date {
+  year:   Int in 1970..=9999
+  month:  Int in 1..=12
+  day:    Int in 1..=31
+  hour:   Int in 0..=23
+  minute: Int in 0..=59
+  second: Int in 0..=59
+  milli:  Int in 0..=999
+}
+
+error TimeError { Malformed, OutOfRange }
+
+/// Milliseconds since the start of 1970. A Clock.fixed gives its own time.
+fn now(clock: Clock) -> Int in 0..=253402300799999
+
+fn date(ms: Int in 0..=253402300799999) -> Date
+
+/// As ISO 8601 writes it: "2026-12-26T09:05:00.000Z".
+fn iso(d: Date) -> Text[max 24]
+
+/// The same moment in milliseconds since the start of 1970: what `date` undoes.
+fn unix(d: Date) -> Int in 0..=253402300799999
+
+/// 0 for a Sunday, to 6.
+fn weekday(d: Date) -> Int in 0..=6
+
+/// 1 for the first of January.
+fn year_day(d: Date) -> Int in 1..=366
+
+/// How many days a month has.
+fn days_in(year: Int in 1970..=9999, month: Int in 1..=12) -> Int in 28..=31
+
+/// As HTTP and mail write it: "Sat, 26 Dec 2026 09:05:00 GMT".
+fn http(d: Date) -> Text[max 29]
+
+/// Reads "Sat, 26 Dec 2026 09:05:00 GMT", as HTTP and mail write a moment, with
+/// "+0100" for another zone, or without the day or the seconds.
+fn parse_http(xs: View[U8]) -> Int in 0..=253402300799999 or TimeError
+
+/// Reads "2026-12-26T09:05:00.123+01:00", as RFC 3339 and ISO 8601 write a
+/// moment, into milliseconds since the start of 1970.
+fn parse(xs: View[U8]) -> Int in 0..=253402300799999 or TimeError
+
+/// A length of time in nanoseconds as "1h15m30.5s".
+fn format_duration(ns: I64) -> Text[max 32]
+
+/// Reads one: numbers, with a point or not, each before h, m, s, ms, us or ns.
+fn parse_duration(xs: View[U8]) -> I64 or TimeError
+
+/// Waits. A Clock.fixed does not.
+fn sleep(clock: Clock, ms: Int in 0..=3600000)
+
+example "a leap day" {
+  let d = date(951782400000)
+  expect d.year == 2000 && d.month == 2 && d.day == 29
+  expect iso(d) == "2000-02-29T00:00:00.000Z"
+}

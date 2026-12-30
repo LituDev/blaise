@@ -1,0 +1,12 @@
+test "every byte is as it is in the file" {
+  for x in 0..=255 { expect count(x) == 20 }
+  expect embed("pages/bytes.bin")[511] == 255
+  expect embed("pages/text.txt") == "a \"quoted\" ??/ line\nand \\ more\n"
+}
+
+test "a view like any other" {
+  expect size(embed("pages/bytes.bin")) == 5120
+  expect size(embed("pages/bytes.bin")[5000..]) == 120
+  expect size(embed("pages/empty")) == 0
+  expect embed("pages/empty").len == 0
+}

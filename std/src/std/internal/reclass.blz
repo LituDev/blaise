@@ -1,0 +1,205 @@
+use std.internal.reprog
+use std.unicode.utf8
+
+const DIGITS: Array[reprog.Range, 1] = [reprog.Range { lo: 48, hi: 57 }]
+const SPACES: Array[reprog.Range, 3] = [reprog.Range { lo: 9, hi: 10 }, reprog.Range { lo: 12, hi: 13 }, reprog.Range { lo: 32, hi: 32 }]
+const WORDS: Array[reprog.Range, 4] = [
+  reprog.Range { lo: 48, hi: 57 }, reprog.Range { lo: 65, hi: 90 }, reprog.Range { lo: 95, hi: 95 }, reprog.Range { lo: 97, hi: 122 },
+]
+
+fn letter(c: U8, p: inout reprog.Program) -> Bool or ClassError {
+  let others = c < 0x60
+  let low = c | 32
+  if low == 0x64 {
+    put_all(p, those: DIGITS, others)?
+  } else if low == 0x73 {
+    put_all(p, those: SPACES, others)?
+  } else if low == 0x77 {
+    put_all(p, those: WORDS, others)?
+  } else {
+    return false
+  }
+  return true
+}
+
+fn class(pattern: View[U8], at: inout Int in 0..=2147483647, p: inout reprog.Program) -> Bool or ClassError {
+  if at >= pattern.len { fail Malformed }
+  at = at + 1
+  let others = at < pattern.len && pattern[at] == 0x5E
+  if others { at = at + 1 }
+  let from = at
+  while at < pattern.len {
+    // A ] that comes first is one of the characters.
+    if pattern[at] == 0x5D && at > from {
+      at = at + 1
+      return others
+    }
+    if at + 1 < pattern.len && pattern[at] == 0x5B && pattern[at + 1] == 0x3A {
+      let named = posix(pattern, at, p)?
+      if named { continue }
+    }
+    if at + 1 < pattern.len && pattern[at] == 0x5C {
+      let known = letter(pattern[at + 1], p)?
+      if known {
+        at = at + 2
+        continue
+      }
+    }
+    if at >= pattern.len { fail Malformed }
+    let lo = character(pattern, at)?
+    var hi = lo
+    if at + 1 < pattern.len && pattern[at] == 0x2D && pattern[at + 1] != 0x5D {
+      at = at + 1
+      hi = character(pattern, at)?
+      if hi < lo { fail Malformed }
+    }
+    put(p, lo, hi)?
+  }
+  fail Malformed
+}
+
+fn escape(pattern: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1114111 or ClassError {
+  if at >= pattern.len { fail Malformed }
+  let c = pattern[at]
+  at = at + 1
+  if c >= 0x30 && c <= 0x37 { return octal(pattern, at, first: c) }
+  if c == 0x78 { return hexadecimal(pattern, at) }
+  let special: Int in 0..=13 = match c {
+    0x61 -> 7
+    0x66 -> 12
+    0x6E -> 10
+    0x72 -> 13
+    0x74 -> 9
+    0x76 -> 11
+    _    -> 0
+  }
+  if special > 0 { return special }
+  let low = c | 32
+  if c >= 128 || (c >= 0x30 && c <= 0x39) || (low >= 0x61 && low <= 0x7A) { fail Malformed }
+  return c
+}
+
+/// Up to three digits, and one alone only when it is 0: \1 would be what the
+/// first group matched, which this does not know.
+fn octal(pattern: View[U8], at: inout Int in 0..=2147483647, first: U8) -> Int in 0..=1114111 or ClassError {
+  var n: Int in 0..=511 = first & 7
+  var more = false
+  for _i in 0..2 {
+    if at < pattern.len && pattern[at] >= 0x30 && pattern[at] <= 0x37 && n < 64 {
+      n = n * 8 + (pattern[at] & 7)
+      at = at + 1
+      more = true
+    }
+  }
+  if n != 0 && !more { fail Malformed }
+  return n
+}
+
+/// \x41 and \x{1F600}, after the x.
+fn hexadecimal(pattern: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1114111 or ClassError {
+  let braces = at < pattern.len && pattern[at] == 0x7B
+  if braces { at = at + 1 }
+  var n: Int in 0..=1114111 = 0
+  var digits: Int in 0..=2147483647 = 0
+  while at < pattern.len && (braces || digits < 2) {
+    let c = pattern[at]
+    let low = c | 32
+    at = at + 1
+    if braces && c == 0x7D {
+      if digits == 0 { fail Malformed }
+      return n
+    }
+    let d: Int in 0..=16 = if c >= 0x30 && c <= 0x39 { c - 0x30 } else if low >= 0x61 && low <= 0x66 { low - 0x57 } else { 16 }
+    if d == 16 { fail Malformed }
+    n = narrow(n * 16 + d) else fail Malformed
+    digits = min(digits + 1, 2147483647)
+  }
+  if braces || digits != 2 { fail Malformed }
+  return n
+}
+
+/// One character of a class, or a bound of a range in it.
+fn character(pattern: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1114111 or ClassError {
+  if at >= pattern.len { fail Malformed }
+  if pattern[at] == 0x5C {
+    at = at + 1
+    return escape(pattern, at)
+  }
+  let r = utf8.look(pattern, at)
+  at = at + r.size
+  return r.c
+}
+
+fn put(p: inout reprog.Program, lo: Int in 0..=1114111, hi: Int in 0..=1114111) -> or ClassError {
+  p.ranges.push(reprog.Range { lo, hi }) else fail TooBig
+}
+
+/// Adds the ranges of `set`, which are in order, or what is between them.
+fn put_all(p: inout reprog.Program, those: View[reprog.Range], others: Bool) -> or ClassError {
+  var from: Int in 0..=1114112 = 0
+  for r in those {
+    if !others {
+      put(p, lo: r.lo, hi: r.hi)?
+    } else if r.lo > from && from <= 1114111 {
+      put(p, lo: from, hi: r.lo - 1)?
+    }
+    from = r.hi + 1
+  }
+  if others && from <= 1114111 { put(p, lo: from, hi: 1114111)? }
+}
+
+/// Reads [:alpha:] or [:^alpha:]; false when it is not of that form.
+fn posix(pattern: View[U8], at: inout Int in 0..=2147483647, p: inout reprog.Program) -> Bool or ClassError
+  requires at + 1 < pattern.len
+{
+  var from: Int in 0..=2147483647 = at + 2
+  let others = from < pattern.len && pattern[from] == 0x5E
+  if others { from = from + 1 }
+  var end: Int in 0..=2147483647 = from
+  while end + 1 < pattern.len && (pattern[end] != 0x3A || pattern[end + 1] != 0x5D) { end = end + 1 }
+  if end + 1 >= pattern.len || from > end { return false }
+  named(p, name: pattern[from..end], others)?
+  at = end + 2
+  return true
+}
+
+fn named(p: inout reprog.Program, name: View[U8], others: Bool) -> or ClassError {
+  // Two to eight bounds, each range from one to the next.
+  var b: List[Int in 0..=127, max 8] = []
+  if name == "alnum" {
+    b = [48, 57, 65, 90, 97, 122]
+  } else if name == "alpha" {
+    b = [65, 90, 97, 122]
+  } else if name == "ascii" {
+    b = [0, 127]
+  } else if name == "blank" {
+    b = [9, 9, 32, 32]
+  } else if name == "cntrl" {
+    b = [0, 31, 127, 127]
+  } else if name == "digit" {
+    b = [48, 57]
+  } else if name == "graph" {
+    b = [33, 126]
+  } else if name == "lower" {
+    b = [97, 122]
+  } else if name == "print" {
+    b = [32, 126]
+  } else if name == "punct" {
+    b = [33, 47, 58, 64, 91, 96, 123, 126]
+  } else if name == "space" {
+    b = [9, 13, 32, 32]
+  } else if name == "upper" {
+    b = [65, 90]
+  } else if name == "word" {
+    b = [48, 57, 65, 90, 95, 95, 97, 122]
+  } else if name == "xdigit" {
+    b = [48, 57, 65, 70, 97, 102]
+  } else {
+    fail Malformed
+  }
+  var those: List[reprog.Range, max 4] = []
+  for i in 0..4 {
+    if i * 2 + 1 < b.len { those.push(reprog.Range { lo: b[i * 2], hi: b[i * 2 + 1] }) else fail TooBig }
+  }
+  put_all(p, those, others)?
+}

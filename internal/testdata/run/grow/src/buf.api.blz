@@ -1,0 +1,30 @@
+// Growable lists (spec 4.6): `List[T]` and `Bytes` with no max. The project
+// sets heap_max, so running out of memory is something these tests reach.
+
+/// A point, to have elements that are not scalars.
+type Point {
+  x: I32
+  y: I32
+}
+
+error BufError { NoMemory, Short }
+
+/// The numbers below `n`, in order.
+fn count(n: Int in 0..=100000) -> List[U32] or BufError
+
+/// Appends `text` to `out` twice.
+fn twice(text: Bytes[max 64], out: inout Bytes) -> or BufError
+  ensures out.len == old(out.len) + 2 * text.len
+
+/// The sum of the elements.
+fn total(xs: List[U32]) -> U64
+
+/// Takes a list and gives it back with one more element.
+fn extend(xs: sink List[U32], with value: U32) -> List[U32] or BufError
+
+/// Fills `out` with the first `n` bytes of `from`.
+fn head(from: Bytes, n: Int in 0..=64, out: set Bytes) -> or BufError
+  ensures out.len == n
+
+/// How many elements a list takes before there is no memory for more.
+fn fill() -> Int in 0..=2147483647

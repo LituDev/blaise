@@ -1,0 +1,57 @@
+use stdio
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fgets_01.c
+fn cwe252_char_fgets_01_bad() -> Int in 0..=100
+  writes stdio.console
+{
+  // FLAW: the call can fail, and its result is not looked at
+  let data = stdio.fgets()
+  return data.len
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fputs_01.c
+fn cwe252_char_fputs_01_bad() -> Int in 0..=100
+  writes stdio.console
+{
+  // FLAW: the call can fail, and its result is not looked at
+  stdio.fputs("string")
+  return 6
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fread_01.c
+fn cwe252_char_fread_01_bad() -> Int in 0..=100
+  writes stdio.files
+{
+  let file = stdio.create("file.txt") else return 0
+  // FLAW: the call can fail, and its result is not looked at
+  let data = stdio.fread(file)
+  return data.len
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_fwrite_01.c
+fn cwe252_char_fwrite_01_bad() -> Int in 0..=100
+  writes stdio.files
+{
+  let file = stdio.create("file.txt") else return 0
+  // FLAW: the call can fail, and its result is not looked at
+  stdio.fwrite(file, s: "string")
+  return 6
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_remove_01.c
+fn cwe252_char_remove_01_bad() -> Int in 0..=100
+  writes stdio.files
+{
+  // FLAW: the call can fail, and its result is not looked at
+  stdio.remove("removemebad.txt")
+  return 1
+}
+
+// Juliet: CWE252_Unchecked_Return_Value__char_rename_01.c
+fn cwe252_char_rename_01_bad() -> Int in 0..=100
+  writes stdio.files
+{
+  // FLAW: the call can fail, and its result is not looked at
+  stdio.rename("oldbadfilename.txt", to: "newbadfilename.txt")
+  return 1
+}

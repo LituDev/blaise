@@ -1,0 +1,7 @@
+use win
+
+fn elapsed_since(start: U64) -> U64 or ClockError {
+  let now = win.tick_count()
+  if now < start { fail Backwards }
+  return now - start
+}

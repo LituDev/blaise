@@ -1,0 +1,23 @@
+test "many keys, and values of every size" {
+  start(1, b: 2)
+  var value: Bytes[max 262144] = []
+  for i in 0..60 {
+    var key: Bytes[max 128] = []
+    key.append(describe(i)) else fail
+    put(key, value, expires: 0) else fail
+    let id = find(key, now: 0) else fail
+    var got: Bytes[max 262144] = []
+    expect read(id, out: got) && got == value
+    for k in 0..i * 28 {
+      if value.len < 90000 { let _ = value.push(k & 255) else fail }
+    }
+  }
+  expect count() == 60 && blocks.len > 60
+  // A large value in the place of another gives the blocks back.
+  for i in 0..60 {
+    var key: Bytes[max 128] = []
+    key.append(describe(i)) else fail
+    put(key, value: "x", expires: 0) else fail
+  }
+  expect blocks.len == 0
+}

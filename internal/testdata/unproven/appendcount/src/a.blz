@@ -1,0 +1,8 @@
+/// Found by blaise fuzz: a count past U64 reached the runtime as a size_t
+/// and wrapped to 0. The append then succeeded where the proof saw Full,
+/// and the read after it, proven unreachable, ran out of bounds.
+fn last(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 18446744073709551616)?
+  return t[179999]
+}

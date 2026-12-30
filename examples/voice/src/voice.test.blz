@@ -1,0 +1,47 @@
+use opus
+
+/// A sawtooth of 960 samples, 500 Hz at 48 kHz.
+fn saw() -> List[I16, max 2880] {
+  var pcm: List[I16, max 2880] = []
+  for i in 0..960 {
+    let v: I16 = (i % 96) * 200 - 9600
+    pcm.push(v) else return pcm
+  }
+  return pcm
+}
+
+test "a 20 ms frame survives the round trip" {
+  let pcm = saw()
+  if pcm.len != 960 { fail }
+  let loud = roundtrip(pcm) else fail
+  expect loud > 480
+}
+
+test "a frame size opus does not support is rejected" {
+  var enc = opus.new_encoder(48000, channels: 1) else fail
+  var packet: Bytes[max 1275]
+  let pcm = saw()
+  if pcm.len < 121 { fail }
+  let _ = opus.encode(enc, pcm, frame: 121, packet) else |e| {
+    expect e == BadArg
+    return
+  }
+  fail
+}
+
+test "a truncated packet is rejected" {
+  var dec = opus.new_decoder(48000, channels: 1) else fail
+  var out: List[I16, max 5760]
+  let _ = opus.decode(dec, data: [0xFF], pcm: out) else |e| {
+    expect e == InvalidPacket
+    return
+  }
+  fail
+}
+
+test "the encoder reports its sample rate" {
+  var enc = opus.new_encoder(16000, channels: 1) else fail
+  var rate: Int in 8000..=48000
+  opus.sample_rate(enc, rate) else fail
+  expect rate == 16000
+}

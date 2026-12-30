@@ -1,0 +1,19 @@
+// What the solver knows of | ^ & and % on values it cannot fold.
+
+fn joined(a: U32, b: U32, xs: List[U8, max 64]) -> U8
+  requires a + b < xs.len
+
+fn masked(a: U32, b: U32, xs: List[U8, max 64]) -> U8
+  requires a < xs.len
+
+fn rest(a: Int in -1000..=1000, b: Int in 1..=64, xs: Array[U8, 128]) -> U8
+
+/// The middle element of xs[low..high], as a binary search takes it.
+fn middle(xs: View[U8], low: Int in 0..=2147483647, high: Int in 0..=2147483647) -> U8
+  requires low < high && high <= xs.len
+
+fn halves(a: Int in -9..=9) -> Int in -4..=4
+  ensures result * 2 >= a - 1 && result * 2 <= a + 1 && (a >= 0 || result * 2 >= a)
+
+/// The digits of a byte, from a table.
+fn digits(b: U8) -> Array[U8, 2]

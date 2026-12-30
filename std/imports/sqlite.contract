@@ -1,0 +1,193 @@
+// std.database.sqlite: databases in a file, by SQLite.
+//
+//   var db = sqlite.open(sys.fs, path: "app.db")?
+//   sqlite.exec(db, sql: "create table if not exists users (name text, age int)")?
+//   var add = sqlite.prepare(db, sql: "insert into users values (?, ?)")?
+//   sqlite.bind_text(add, at: 1, x: name)?
+//   sqlite.bind_int(add, at: 2, x: age)?
+//   let _ = sqlite.step(add)?
+//
+//   var all = sqlite.prepare(db, sql: "select name, age from users where age > ?")?
+//   sqlite.bind_int(all, at: 1, x: 30)?
+//   while sqlite.step(all)? {
+//     let name = sqlite.text(all, at: 0)?
+//     let age = sqlite.int(all, at: 1)
+//   }
+//
+// What comes from outside goes in with bind_, never into the SQL. Many changes
+// are much faster between exec "begin" and "commit".
+//
+// This is SQLite's own interface. A program that may have another database one day
+// takes a `connect` instead, and does the rest with std.database.sql.
+use std.database.sql
+
+import cpp "sqlite.hpp" link "sqlite3" {
+  /// An open database. What is prepared may outlive it.
+  type Db = owned "sqlite3*" release "sqlite3_close_v2"
+
+  /// A prepared statement.
+  type Stmt = owned "sqlite3_stmt*" release "sqlite3_finalize"
+
+  /// `message` has the words. Busy: another connection is writing; see `wait`.
+  /// Constraint: a unique, foreign or check rule said no. Mismatch: the column is
+  /// NULL or no text. Misuse: more than one statement, or none, or a value bound
+  /// while the statement is under way.
+  error SqlError {
+    Failed = -1
+    Denied = -3
+    Busy = -5
+    Locked = -6
+    NoMemory = -7
+    ReadOnly = -8
+    Corrupt = -11
+    DiskFull = -13
+    CantOpen = -14
+    TooBig = -18
+    Constraint = -19
+    Mismatch = -20
+    Misuse = -21
+    Range = -25
+    NoDatabase = -26
+    HasNul = -100
+    Other
+  }
+
+  /// Opens a file, and makes it when there is none. ":memory:" is a database that
+  /// is gone with its last statement.
+  fn open(fs: Fs, path: Text[max 4096]) -> Db or SqlError
+    = "bz::sqlite::open($path.cstr, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE)"
+    result null -> SqlError
+    nul -> SqlError.HasNul
+    nothrow
+
+  /// Opens a file that is there, only to read it.
+  fn open_read(fs: FsRead, path: Text[max 4096]) -> Db or SqlError
+    = "bz::sqlite::open($path.cstr, SQLITE_OPEN_READONLY)"
+    result null -> SqlError
+    nul -> SqlError.HasNul
+    nothrow
+
+  /// Opens a file for std.database.sql, and makes it when there is none. A write
+  /// waits up to `wait_ms` for another connection's. A transaction is a writer from
+  /// its beginning, so that it cannot turn out Busy half way.
+  fn connect(fs: Fs, path: Text[max 4096], wait_ms: Int in 0..=3600000) -> sql.Db or sql.SqlError
+    = "bz::sqlite::connect($path.cstr, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, $wait_ms)"
+    result null -> SqlError
+    nul -> SqlError.HasNul
+    nothrow
+
+  /// Opens a file that is there for std.database.sql, only to read it.
+  fn connect_read(fs: FsRead, path: Text[max 4096], wait_ms: Int in 0..=3600000) -> sql.Db or sql.SqlError
+    = "bz::sqlite::connect($path.cstr, SQLITE_OPEN_READONLY, $wait_ms)"
+    result null -> SqlError
+    nul -> SqlError.HasNul
+    nothrow
+
+  /// How long to wait for another connection before failing with Busy; at first
+  /// not at all.
+  fn wait(db: inout Db, ms: Int in 0..=3600000)
+    = "sqlite3_busy_timeout($db, $ms)"
+    nothrow
+
+  /// Runs one or more statements that need no values and give none.
+  fn exec(db: inout Db, sql: Text[max 65536]) -> or SqlError
+    = "bz::sqlite::exec($db, $sql.cstr)"
+    result nonzero -> SqlError
+    nul -> SqlError.HasNul
+    nothrow
+
+  /// Makes one statement ready to run, with a ? where values go.
+  fn prepare(db: inout Db, sql: View[U8]) -> Stmt or SqlError
+    = "bz::sqlite::prepare($db, $sql.ptr, $sql.len)"
+    result null -> SqlError
+    nothrow
+
+  /// What went wrong last, in SQLite's words.
+  fn message(db: Db, into: set Bytes[max 1024]) -> Int in 0..=1024
+    = "bz::sql::part(bz::sql::of(sqlite3_errmsg($db)), 0, $into.ptr, $into.cap)"
+    sets into.len = result
+    nothrow
+
+  /// Rows that the last insert, update or delete changed.
+  fn changes(db: Db) -> I64
+    = "sqlite3_changes64($db)"
+    nothrow
+
+  /// The rowid of the last insert.
+  fn last_id(db: Db) -> I64
+    = "sqlite3_last_insert_rowid($db)"
+    nothrow
+
+  /// Gives the first ? a value with 1. They stay for the next run too.
+  fn bind_int(s: inout Stmt, at: Int in 1..=32766, x: I64) -> or SqlError
+    = "bz::sqlite::fail(sqlite3_bind_int64($s, $at, $x))"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_float(s: inout Stmt, at: Int in 1..=32766, x: F64) -> or SqlError
+    = "bz::sqlite::fail(sqlite3_bind_double($s, $at, $x))"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_text(s: inout Stmt, at: Int in 1..=32766, x: View[U8]) -> or SqlError
+    = "bz::sqlite::fail(sqlite3_bind_text64($s, $at, $x.len == 0 ? \"\" : reinterpret_cast<const char*>($x.ptr), $x.len, SQLITE_TRANSIENT, SQLITE_UTF8))"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_blob(s: inout Stmt, at: Int in 1..=32766, x: View[U8]) -> or SqlError
+    = "bz::sqlite::fail($x.len == 0 ? sqlite3_bind_zeroblob($s, $at, 0) : sqlite3_bind_blob64($s, $at, $x.ptr, $x.len, SQLITE_TRANSIENT))"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_null(s: inout Stmt, at: Int in 1..=32766) -> or SqlError
+    = "bz::sqlite::fail(sqlite3_bind_null($s, $at))"
+    result nonzero -> SqlError
+    nothrow
+
+  /// Runs up to the next row; false when there is none left. The statement then
+  /// starts anew at the next step.
+  fn step(s: inout Stmt) -> Bool or SqlError
+    = "bz::sqlite::step($s)"
+    result negative -> SqlError
+    nothrow
+
+  /// Ends a run before its last row, so that values can be bound again.
+  fn reset(s: inout Stmt)
+    = "sqlite3_reset($s)"
+    nothrow
+
+  fn columns(s: Stmt) -> Int in 0..=32767
+    = "sqlite3_column_count($s)"
+    nothrow
+
+  /// Columns count from 0. Where there is no row or no such column, it is NULL.
+  fn is_null(s: Stmt, at: Int in 0..=32766) -> Bool
+    = "!bz::sqlite::here($s, $at) || sqlite3_column_type($s, $at) == SQLITE_NULL"
+    nothrow
+
+  /// 0 for NULL, and what a text starts with.
+  fn int(s: Stmt, at: Int in 0..=32766) -> I64
+    = "bz::sqlite::here($s, $at) ? sqlite3_column_int64($s, $at) : 0"
+    nothrow
+
+  fn float(s: Stmt, at: Int in 0..=32766) -> F64
+    = "bz::sqlite::here($s, $at) ? sqlite3_column_double($s, $at) : 0"
+    nothrow
+
+  /// Fails with TooBig for more than 4096 bytes; `read` takes any.
+  fn text(s: Stmt, at: Int in 0..=32766) -> Text[max 4096] or SqlError
+    = "bz::sqlite::text<4096>($s, $at)"
+    result null -> SqlError
+    nothrow
+
+  /// The bytes of a text or a blob, from `start` on; none past its end.
+  fn read(s: Stmt, at: Int in 0..=32766, start: Int in 0..=2147483647, into: set Bytes[max 65536]) -> Int in 0..=65536
+    = "bz::sql::part(bz::sqlite::bytes($s, $at), $start, $into.ptr, $into.cap)"
+    sets into.len = result
+    nothrow
+
+  /// How many bytes that are.
+  fn size(s: Stmt, at: Int in 0..=32766) -> Int in 0..=2147483647
+    = "bz::sqlite::bytes($s, $at).len"
+    nothrow
+}

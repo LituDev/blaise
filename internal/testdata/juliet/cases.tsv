@@ -1,0 +1,201 @@
+case	class	cwe	juliet_file	verdict	faulty	healthy	note
+cwe121_cwe129_fgets_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE129_fgets_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe129_fscanf_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE129_fscanf_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe129_large_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE129_large_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe129_rand_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE129_rand_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe129_connect_socket_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE129_connect_socket_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe122_c_cwe129_fgets_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE129_fgets_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe122_c_cwe129_fscanf_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE129_fscanf_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe122_c_cwe129_large_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE129_large_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe122_c_cwe129_rand_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE129_rand_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe124_cwe839_fgets_01	Out-of-bounds write	CWE-124	CWE124_Buffer_Underwrite__CWE839_fgets_01.c	V002	unproven/juliet/src/cwe124.blz	run/juliet/src/cwe124.blz	
+cwe124_cwe839_fscanf_01	Out-of-bounds write	CWE-124	CWE124_Buffer_Underwrite__CWE839_fscanf_01.c	V002	unproven/juliet/src/cwe124.blz	run/juliet/src/cwe124.blz	
+cwe124_cwe839_negative_01	Out-of-bounds write	CWE-124	CWE124_Buffer_Underwrite__CWE839_negative_01.c	V002	unproven/juliet/src/cwe124.blz	run/juliet/src/cwe124.blz	
+cwe124_cwe839_rand_01	Out-of-bounds write	CWE-124	CWE124_Buffer_Underwrite__CWE839_rand_01.c	V002	unproven/juliet/src/cwe124.blz	run/juliet/src/cwe124.blz	
+cwe124_cwe839_connect_socket_01	Out-of-bounds write	CWE-124	CWE124_Buffer_Underwrite__CWE839_connect_socket_01.c	V002	unproven/juliet/src/cwe124.blz	run/juliet/src/cwe124.blz	
+cwe126_cwe129_fgets_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__CWE129_fgets_01.c	V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	
+cwe126_cwe129_fscanf_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__CWE129_fscanf_01.c	V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	
+cwe126_cwe129_large_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__CWE129_large_01.c	V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	
+cwe126_cwe129_rand_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__CWE129_rand_01.c	V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	
+cwe126_cwe129_connect_socket_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__CWE129_connect_socket_01.c	V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	
+cwe127_cwe839_fgets_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__CWE839_fgets_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	
+cwe127_cwe839_fscanf_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__CWE839_fscanf_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	
+cwe127_cwe839_negative_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__CWE839_negative_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	
+cwe127_cwe839_rand_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__CWE839_rand_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	
+cwe127_cwe839_connect_socket_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__CWE839_connect_socket_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	
+cwe121_cwe131_loop_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE131_loop_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe131_memcpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE131_memcpy_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe193_char_declare_cpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_cpy_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	C string kept as bytes with its NUL
+cwe121_cwe193_char_declare_loop_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_loop_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	C string kept as bytes with its NUL
+cwe121_cwe193_char_declare_memcpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_memcpy_01.c	C004	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	C string kept as bytes with its NUL
+cwe121_cwe805_char_declare_loop_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_loop_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_char_declare_memcpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_memcpy_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_int_declare_loop_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_loop_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_int_declare_memcpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_memcpy_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_int64_t_declare_loop_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_int64_t_declare_loop_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_struct_declare_loop_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_loop_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_struct_declare_memcpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_memcpy_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_char_declare_ncat_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncat_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_char_declare_ncpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncpy_01.c	V001	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_a.blz	
+cwe121_cwe805_char_declare_snprintf_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_snprintf_01.c	C004	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_cwe806_char_declare_loop_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_loop_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_cwe806_char_declare_memcpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_memcpy_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_cwe806_char_declare_ncat_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_ncat_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_cwe806_char_declare_ncpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_ncpy_01.c	V001	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_cwe806_char_declare_snprintf_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__CWE806_char_declare_snprintf_01.c	C004	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_char_type_overrun_memcpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__char_type_overrun_memcpy_01.c	V002	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	the neighbouring field cannot be reached at all
+cwe121_dest_char_declare_cat_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__dest_char_declare_cat_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_src_char_declare_cat_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cat_01.c	V009	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_dest_char_declare_cpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__dest_char_declare_cpy_01.c	V001	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe121_src_char_declare_cpy_01	Out-of-bounds write	CWE-121	CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cpy_01.c	V001	unproven/juliet/src/cwe121.blz	run/juliet/src/cwe121_b.blz	
+cwe122_c_cwe805_char_loop_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE805_char_loop_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe122_c_cwe805_int_loop_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE805_int_loop_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe122_c_cwe805_struct_loop_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE805_struct_loop_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe122_c_cwe806_char_loop_01	Out-of-bounds write	CWE-122	CWE122_Heap_Based_Buffer_Overflow__c_CWE806_char_loop_01.c	V002	unproven/juliet/src/cwe122.blz	run/juliet/src/cwe122.blz	heap buffer as a growable list
+cwe124_char_declare_loop_01	Out-of-bounds write	CWE-124	CWE124_Buffer_Underwrite__char_declare_loop_01.c	V002	unproven/juliet/src/cwe124.blz	run/juliet/src/cwe124.blz	a pointer before the buffer is a negative base offset
+cwe124_char_declare_cpy_01	Out-of-bounds write	CWE-124	CWE124_Buffer_Underwrite__char_declare_cpy_01.c	V002	unproven/juliet/src/cwe124.blz	run/juliet/src/cwe124.blz	a pointer before the buffer is a negative base offset
+cwe126_cwe170_char_loop_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__CWE170_char_loop_01.c	V001+V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	the scan for a terminator must be bounded to be accepted
+cwe126_cwe170_char_memcpy_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__CWE170_char_memcpy_01.c	V001+V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	the scan for a terminator must be bounded to be accepted
+cwe126_char_declare_loop_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__char_declare_loop_01.c	V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	
+cwe126_char_declare_memcpy_01	Out-of-bounds read	CWE-126	CWE126_Buffer_Overread__char_declare_memcpy_01.c	V002	unproven/juliet/src/cwe126.blz	run/juliet/src/cwe126.blz	
+cwe127_char_declare_loop_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__char_declare_loop_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	a pointer before the buffer is a negative base offset
+cwe127_char_declare_cpy_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__char_declare_cpy_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	a pointer before the buffer is a negative base offset
+cwe127_char_declare_memcpy_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__char_declare_memcpy_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	a pointer before the buffer is a negative base offset
+cwe127_char_declare_ncpy_01	Out-of-bounds read	CWE-127	CWE127_Buffer_Underread__char_declare_ncpy_01.c	V002	unproven/juliet/src/cwe127.blz	run/juliet/src/cwe127.blz	a pointer before the buffer is a negative base offset
+cwe190_int_fgets_add_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_fgets_add_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int_fscanf_multiply_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_fscanf_multiply_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int_rand_square_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_rand_square_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int_max_postinc_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_max_postinc_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int_connect_socket_preinc_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_connect_socket_preinc_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int_max_add_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_max_add_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int_fgets_multiply_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_fgets_multiply_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int_connect_socket_square_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int_connect_socket_square_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_char_fscanf_add_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__char_fscanf_add_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_char_max_multiply_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__char_max_multiply_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_char_rand_square_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__char_rand_square_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_char_max_postinc_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__char_max_postinc_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_char_rand_preinc_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__char_rand_preinc_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_short_max_add_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__short_max_add_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_short_rand_multiply_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__short_rand_multiply_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_short_fscanf_square_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__short_fscanf_square_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int64_t_max_add_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int64_t_max_add_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_a.blz	
+cwe190_int64_t_fscanf_multiply_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int64_t_fscanf_multiply_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_b.blz	
+cwe190_int64_t_rand_square_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int64_t_rand_square_01.c	C013	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_b.blz	
+cwe190_int64_t_rand_postinc_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__int64_t_rand_postinc_01.c	C013	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_b.blz	
+cwe190_unsigned_int_max_add_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__unsigned_int_max_add_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_b.blz	
+cwe190_unsigned_int_rand_multiply_01	Integer overflow or underflow	CWE-190	CWE190_Integer_Overflow__unsigned_int_rand_multiply_01.c	V001	unproven/juliet/src/cwe190.blz	run/juliet/src/cwe190_b.blz	
+cwe191_int_fgets_sub_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int_fgets_sub_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_int_fscanf_multiply_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int_fscanf_multiply_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_int_min_postdec_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int_min_postdec_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_int_rand_predec_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int_rand_predec_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_int_connect_socket_sub_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int_connect_socket_sub_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_char_min_sub_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__char_min_sub_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_char_rand_multiply_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__char_rand_multiply_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_char_fscanf_postdec_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__char_fscanf_postdec_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_short_fscanf_sub_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__short_fscanf_sub_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_short_min_multiply_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__short_min_multiply_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_short_rand_predec_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__short_rand_predec_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_int64_t_min_sub_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int64_t_min_sub_01.c	C013	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_int64_t_rand_multiply_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int64_t_rand_multiply_01.c	C013	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_int64_t_fscanf_predec_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__int64_t_fscanf_predec_01.c	C013	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_unsigned_int_min_sub_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__unsigned_int_min_sub_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe191_unsigned_int_rand_postdec_01	Integer overflow or underflow	CWE-191	CWE191_Integer_Underflow__unsigned_int_rand_postdec_01.c	V001	unproven/juliet/src/cwe191.blz	run/juliet/src/cwe191.blz	
+cwe680_malloc_fgets_01	Integer overflow or underflow	CWE-680	CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_fgets_01.c	V001	unproven/juliet/src/cwe680.blz	run/juliet/src/cwe680.blz	
+cwe680_malloc_fixed_01	Integer overflow or underflow	CWE-680	CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_fixed_01.c	V001	unproven/juliet/src/cwe680.blz	run/juliet/src/cwe680.blz	
+cwe680_malloc_rand_01	Integer overflow or underflow	CWE-680	CWE680_Integer_Overflow_to_Buffer_Overflow__malloc_rand_01.c	V001	unproven/juliet/src/cwe680.blz	run/juliet/src/cwe680.blz	
+cwe197_int_fgets_to_char_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__int_fgets_to_char_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe197_int_fscanf_to_short_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__int_fscanf_to_short_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe197_int_large_to_char_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__int_large_to_char_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe197_int_rand_to_short_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__int_rand_to_short_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe197_int_connect_socket_to_char_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__int_connect_socket_to_char_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe197_short_fgets_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__short_fgets_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe197_short_large_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__short_large_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe197_short_rand_01	Bad narrowing or sign conversion	CWE-197	CWE197_Numeric_Truncation_Error__short_rand_01.c	V001	unproven/juliet/src/cwe197.blz	run/juliet/src/cwe197.blz	
+cwe194_fgets_malloc_01	Bad narrowing or sign conversion	CWE-194	CWE194_Unexpected_Sign_Extension__fgets_malloc_01.c	V001	unproven/juliet/src/cwe194.blz	run/juliet/src/cwe194.blz	
+cwe194_fscanf_memcpy_01	Bad narrowing or sign conversion	CWE-194	CWE194_Unexpected_Sign_Extension__fscanf_memcpy_01.c	V002	unproven/juliet/src/cwe194.blz	run/juliet/src/cwe194.blz	
+cwe194_negative_memcpy_01	Bad narrowing or sign conversion	CWE-194	CWE194_Unexpected_Sign_Extension__negative_memcpy_01.c	V002+V009	unproven/juliet/src/cwe194.blz	run/juliet/src/cwe194.blz	
+cwe194_rand_malloc_01	Bad narrowing or sign conversion	CWE-194	CWE194_Unexpected_Sign_Extension__rand_malloc_01.c	V001	unproven/juliet/src/cwe194.blz	run/juliet/src/cwe194.blz	
+cwe194_connect_socket_memcpy_01	Bad narrowing or sign conversion	CWE-194	CWE194_Unexpected_Sign_Extension__connect_socket_memcpy_01.c	V002	unproven/juliet/src/cwe194.blz	run/juliet/src/cwe194.blz	
+cwe195_fgets_memcpy_01	Bad narrowing or sign conversion	CWE-195	CWE195_Signed_to_Unsigned_Conversion_Error__fgets_memcpy_01.c	V002	unproven/juliet/src/cwe195.blz	run/juliet/src/cwe195.blz	
+cwe195_fscanf_malloc_01	Bad narrowing or sign conversion	CWE-195	CWE195_Signed_to_Unsigned_Conversion_Error__fscanf_malloc_01.c	V001	unproven/juliet/src/cwe195.blz	run/juliet/src/cwe195.blz	
+cwe195_negative_strncpy_01	Bad narrowing or sign conversion	CWE-195	CWE195_Signed_to_Unsigned_Conversion_Error__negative_strncpy_01.c	V002+V009	unproven/juliet/src/cwe195.blz	run/juliet/src/cwe195.blz	
+cwe195_rand_memcpy_01	Bad narrowing or sign conversion	CWE-195	CWE195_Signed_to_Unsigned_Conversion_Error__rand_memcpy_01.c	V002	unproven/juliet/src/cwe195.blz	run/juliet/src/cwe195.blz	
+cwe195_connect_socket_malloc_01	Bad narrowing or sign conversion	CWE-195	CWE195_Signed_to_Unsigned_Conversion_Error__connect_socket_malloc_01.c	V001	unproven/juliet/src/cwe195.blz	run/juliet/src/cwe195.blz	
+cwe196_basic_01	Bad narrowing or sign conversion	CWE-196	CWE196_Unsigned_to_Signed_Conversion_Error__basic_01.c	V001	unproven/juliet/src/cwe196.blz	run/juliet/src/cwe196.blz	
+cwe681_double2int_01	Bad narrowing or sign conversion	CWE-681	CWE681_Incorrect_Conversion_Between_Numeric_Types__double2int_01.c	C004	unproven/juliet/src/cwe681.blz	run/juliet/src/cwe681.blz	
+cwe681_doublenan2int_01	Bad narrowing or sign conversion	CWE-681	CWE681_Incorrect_Conversion_Between_Numeric_Types__doubleNaN2int_01.c	C004	unproven/juliet/src/cwe681.blz	run/juliet/src/cwe681.blz	
+cwe681_double2float_01	Bad narrowing or sign conversion	CWE-681	CWE681_Incorrect_Conversion_Between_Numeric_Types__double2float_01.c	C002	unproven/juliet/src/cwe681.blz	run/juliet/src/cwe681.blz	
+cwe369_int_fgets_divide_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_fgets_divide_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_fgets_modulo_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_fgets_modulo_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_fscanf_divide_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_fscanf_divide_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_fscanf_modulo_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_fscanf_modulo_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_rand_divide_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_rand_divide_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_rand_modulo_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_rand_modulo_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_connect_socket_divide_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_connect_socket_divide_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_connect_socket_modulo_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_connect_socket_modulo_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_zero_divide_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_zero_divide_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_int_zero_modulo_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__int_zero_modulo_01.c	V003	unproven/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	
+cwe369_float_fscanf_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__float_fscanf_01.c	run	run/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	float division by zero is defined (IEEE 754); the forced check is on to_int
+cwe369_float_zero_01	Divide by zero	CWE-369	CWE369_Divide_by_Zero__float_zero_01.c	run	run/juliet/src/cwe369.blz	run/juliet/src/cwe369.blz	float division by zero is defined (IEEE 754); the forced check is on to_int
+cwe415_malloc_free_char_01	Stale handle	CWE-415	CWE415_Double_Free__malloc_free_char_01.c	run	run/juliet/src/cwe415.blz	run/juliet/src/cwe415.blz	ACCEPTED and harmless: free is drop, which has no failure; a second drop of a stale ID does nothing
+cwe415_malloc_free_int_01	Stale handle	CWE-415	CWE415_Double_Free__malloc_free_int_01.c	run	run/juliet/src/cwe415.blz	run/juliet/src/cwe415.blz	ACCEPTED and harmless: free is drop, which has no failure; a second drop of a stale ID does nothing
+cwe415_malloc_free_int64_t_01	Stale handle	CWE-415	CWE415_Double_Free__malloc_free_int64_t_01.c	run	run/juliet/src/cwe415.blz	run/juliet/src/cwe415.blz	ACCEPTED and harmless: free is drop, which has no failure; a second drop of a stale ID does nothing
+cwe415_malloc_free_struct_01	Stale handle	CWE-415	CWE415_Double_Free__malloc_free_struct_01.c	run	run/juliet/src/cwe415.blz	run/juliet/src/cwe415.blz	ACCEPTED and harmless: free is drop, which has no failure; a second drop of a stale ID does nothing
+cwe415_new_delete_array_char_01	Stale handle	CWE-415	CWE415_Double_Free__new_delete_array_char_01.cpp	run	run/juliet/src/cwe415.blz	run/juliet/src/cwe415.blz	ACCEPTED and harmless: free is drop, which has no failure; a second drop of a stale ID does nothing
+cwe415_new_delete_array_int_01	Stale handle	CWE-415	CWE415_Double_Free__new_delete_array_int_01.cpp	run	run/juliet/src/cwe415.blz	run/juliet/src/cwe415.blz	ACCEPTED and harmless: free is drop, which has no failure; a second drop of a stale ID does nothing
+cwe416_malloc_free_char_01	Stale handle	CWE-416	CWE416_Use_After_Free__malloc_free_char_01.c	V008	unproven/juliet/src/cwe416.blz	run/juliet/src/cwe416.blz	
+cwe416_malloc_free_int_01	Stale handle	CWE-416	CWE416_Use_After_Free__malloc_free_int_01.c	V008	unproven/juliet/src/cwe416.blz	run/juliet/src/cwe416.blz	
+cwe416_malloc_free_int64_t_01	Stale handle	CWE-416	CWE416_Use_After_Free__malloc_free_int64_t_01.c	V008	unproven/juliet/src/cwe416.blz	run/juliet/src/cwe416.blz	
+cwe416_malloc_free_struct_01	Stale handle	CWE-416	CWE416_Use_After_Free__malloc_free_struct_01.c	V008	unproven/juliet/src/cwe416.blz	run/juliet/src/cwe416.blz	
+cwe416_new_delete_array_char_01	Stale handle	CWE-416	CWE416_Use_After_Free__new_delete_array_char_01.cpp	V008	unproven/juliet/src/cwe416.blz	run/juliet/src/cwe416.blz	
+cwe416_new_delete_array_struct_01	Stale handle	CWE-416	CWE416_Use_After_Free__new_delete_array_struct_01.cpp	V008	unproven/juliet/src/cwe416.blz	run/juliet/src/cwe416.blz	
+cwe416_return_freed_ptr_01	Stale handle	CWE-416	CWE416_Use_After_Free__return_freed_ptr_01.c	V008	unproven/juliet/src/cwe416.blz	run/juliet/src/cwe416.blz	
+cwe457_int_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__int_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	
+cwe457_int64_t_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__int64_t_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	
+cwe457_double_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__double_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	
+cwe457_struct_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__struct_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	
+cwe457_char_pointer_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__char_pointer_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	
+cwe457_int_array_declare_no_init_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__int_array_declare_no_init_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	
+cwe457_int_array_declare_partial_init_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__int_array_declare_partial_init_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	an array has no half-initialised state: it is given whole
+cwe457_double_array_declare_no_init_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__double_array_declare_no_init_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	
+cwe457_double_array_declare_partial_init_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__double_array_declare_partial_init_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	an array has no half-initialised state: it is given whole
+cwe457_struct_array_declare_partial_init_01	Uninitialised value	CWE-457	CWE457_Use_of_Uninitialized_Variable__struct_array_declare_partial_init_01.c	C019	unproven/juliet/src/cwe457.blz	run/juliet/src/cwe457.blz	an array has no half-initialised state: it is given whole
+cwe665_char_cat_01	Uninitialised value	CWE-665	CWE665_Improper_Initialization__char_cat_01.c	C019+V010	unproven/juliet/src/cwe665.blz	run/juliet/src/cwe665.blz	
+cwe665_char_ncat_01	Uninitialised value	CWE-665	CWE665_Improper_Initialization__char_ncat_01.c	C019+V010	unproven/juliet/src/cwe665.blz	run/juliet/src/cwe665.blz	
+cwe252_char_fgets_01	Unchecked error or missing value	CWE-252	CWE252_Unchecked_Return_Value__char_fgets_01.c	C004	unproven/juliet/src/cwe252.blz	run/juliet/src/cwe252.blz	
+cwe252_char_fputs_01	Unchecked error or missing value	CWE-252	CWE252_Unchecked_Return_Value__char_fputs_01.c	C004	unproven/juliet/src/cwe252.blz	run/juliet/src/cwe252.blz	
+cwe252_char_fread_01	Unchecked error or missing value	CWE-252	CWE252_Unchecked_Return_Value__char_fread_01.c	C004	unproven/juliet/src/cwe252.blz	run/juliet/src/cwe252.blz	
+cwe252_char_fwrite_01	Unchecked error or missing value	CWE-252	CWE252_Unchecked_Return_Value__char_fwrite_01.c	C004	unproven/juliet/src/cwe252.blz	run/juliet/src/cwe252.blz	
+cwe252_char_remove_01	Unchecked error or missing value	CWE-252	CWE252_Unchecked_Return_Value__char_remove_01.c	C004	unproven/juliet/src/cwe252.blz	run/juliet/src/cwe252.blz	
+cwe252_char_rename_01	Unchecked error or missing value	CWE-252	CWE252_Unchecked_Return_Value__char_rename_01.c	C004	unproven/juliet/src/cwe252.blz	run/juliet/src/cwe252.blz	
+cwe253_char_fgets_01	Unchecked error or missing value	CWE-253	CWE253_Incorrect_Check_of_Function_Return_Value__char_fgets_01.c	C004	unproven/juliet/src/cwe253.blz	run/juliet/src/cwe253.blz	a failure is not a value: there is no sentinel to compare with
+cwe253_char_fputs_01	Unchecked error or missing value	CWE-253	CWE253_Incorrect_Check_of_Function_Return_Value__char_fputs_01.c	C004	unproven/juliet/src/cwe253.blz	run/juliet/src/cwe253.blz	a failure is not a value: there is no sentinel to compare with
+cwe253_char_rename_01	Unchecked error or missing value	CWE-253	CWE253_Incorrect_Check_of_Function_Return_Value__char_rename_01.c	C004	unproven/juliet/src/cwe253.blz	run/juliet/src/cwe253.blz	a failure is not a value: there is no sentinel to compare with
+cwe253_char_sscanf_01	Unchecked error or missing value	CWE-253	CWE253_Incorrect_Check_of_Function_Return_Value__char_sscanf_01.c	C004	unproven/juliet/src/cwe253.blz	run/juliet/src/cwe253.blz	a failure is not a value: there is no sentinel to compare with
+cwe390_fopen_01	Unchecked error or missing value	CWE-390	CWE390_Error_Without_Action__fopen_01.c	V010	unproven/juliet/src/cwe390.blz	run/juliet/src/cwe390.blz	a failure cannot be replaced by a value without being looked at
+cwe390_fgets_char_01	Unchecked error or missing value	CWE-390	CWE390_Error_Without_Action__fgets_char_01.c	V010	unproven/juliet/src/cwe390.blz	run/juliet/src/cwe390.blz	a failure cannot be replaced by a value without being looked at
+cwe391_strtol_01	Unchecked error or missing value	CWE-391	CWE391_Unchecked_Error_Condition__strtol_01.c	C004	unproven/juliet/src/cwe391.blz	run/juliet/src/cwe391.blz	0xfffffffff written in base 10
+cwe476_char_01	Unchecked error or missing value	CWE-476	CWE476_NULL_Pointer_Dereference__char_01.c	C002	unproven/juliet/src/cwe476.blz	run/juliet/src/cwe476.blz	a pointer that may be NULL is an optional
+cwe476_int_01	Unchecked error or missing value	CWE-476	CWE476_NULL_Pointer_Dereference__int_01.c	C002	unproven/juliet/src/cwe476.blz	run/juliet/src/cwe476.blz	a pointer that may be NULL is an optional
+cwe476_int64_t_01	Unchecked error or missing value	CWE-476	CWE476_NULL_Pointer_Dereference__int64_t_01.c	C002	unproven/juliet/src/cwe476.blz	run/juliet/src/cwe476.blz	a pointer that may be NULL is an optional
+cwe476_struct_01	Unchecked error or missing value	CWE-476	CWE476_NULL_Pointer_Dereference__struct_01.c	C004	unproven/juliet/src/cwe476.blz	run/juliet/src/cwe476.blz	a pointer that may be NULL is an optional
+cwe476_binary_if_01	Unchecked error or missing value	CWE-476	CWE476_NULL_Pointer_Dereference__binary_if_01.c	C004	unproven/juliet/src/cwe476.blz	run/juliet/src/cwe476.blz	a pointer that may be NULL is an optional
+cwe476_deref_after_check_01	Unchecked error or missing value	CWE-476	CWE476_NULL_Pointer_Dereference__deref_after_check_01.c	C011	unproven/juliet/src/cwe476.blz	run/juliet/src/cwe476.blz	a pointer that may be NULL is an optional
+cwe690_char_malloc_01	Unchecked error or missing value	CWE-690	CWE690_NULL_Deref_From_Return__char_malloc_01.c	C004	unproven/juliet/src/cwe690.blz	run/juliet/src/cwe690.blz	malloc as an insert into a table: Full when it is full
+cwe690_int_malloc_01	Unchecked error or missing value	CWE-690	CWE690_NULL_Deref_From_Return__int_malloc_01.c	C004	unproven/juliet/src/cwe690.blz	run/juliet/src/cwe690.blz	malloc as an insert into a table: Full when it is full
+cwe690_int64_t_calloc_01	Unchecked error or missing value	CWE-690	CWE690_NULL_Deref_From_Return__int64_t_calloc_01.c	C004	unproven/juliet/src/cwe690.blz	run/juliet/src/cwe690.blz	malloc as an insert into a table: Full when it is full
+cwe690_struct_calloc_01	Unchecked error or missing value	CWE-690	CWE690_NULL_Deref_From_Return__struct_calloc_01.c	C004	unproven/juliet/src/cwe690.blz	run/juliet/src/cwe690.blz	malloc as an insert into a table: Full when it is full
+cwe690_fopen_01	Unchecked error or missing value	CWE-690	CWE690_NULL_Deref_From_Return__fopen_01.c	C002	unproven/juliet/src/cwe690.blz	run/juliet/src/cwe690.blz	
+cwe789_malloc_char_fgets_01	Capacity or resource limit	CWE-789	CWE789_Uncontrolled_Mem_Alloc__malloc_char_fgets_01.c	V001	unproven/juliet/src/cwe789.blz	run/juliet/src/cwe789.blz	an allocation is a buffer with a capacity fixed in its type
+cwe789_malloc_char_fscanf_01	Capacity or resource limit	CWE-789	CWE789_Uncontrolled_Mem_Alloc__malloc_char_fscanf_01.c	V001	unproven/juliet/src/cwe789.blz	run/juliet/src/cwe789.blz	an allocation is a buffer with a capacity fixed in its type
+cwe789_malloc_char_rand_01	Capacity or resource limit	CWE-789	CWE789_Uncontrolled_Mem_Alloc__malloc_char_rand_01.c	V001	unproven/juliet/src/cwe789.blz	run/juliet/src/cwe789.blz	an allocation is a buffer with a capacity fixed in its type
+cwe789_malloc_char_connect_socket_01	Capacity or resource limit	CWE-789	CWE789_Uncontrolled_Mem_Alloc__malloc_char_connect_socket_01.c	V001	unproven/juliet/src/cwe789.blz	run/juliet/src/cwe789.blz	an allocation is a buffer with a capacity fixed in its type
+cwe400_fgets_for_loop_01	Capacity or resource limit	CWE-400	CWE400_Resource_Exhaustion__fgets_for_loop_01.c	V011	unproven/juliet/src/cwe400.blz	run/juliet/src/cwe400.blz	rejected under the opt-in manifest key loop_max = 1000; without it a loop count is not bounded
+cwe400_rand_fwrite_01	Capacity or resource limit	CWE-400	CWE400_Resource_Exhaustion__rand_fwrite_01.c	V011	unproven/juliet/src/cwe400.blz	run/juliet/src/cwe400.blz	rejected under the opt-in manifest key loop_max = 1000; without it a loop count is not bounded
+cwe674_infinite_recursive_call_01	Capacity or resource limit	CWE-674	CWE674_Uncontrolled_Recursion__infinite_recursive_call_01.c	C023	unproven/juliet/src/cwe674.blz	run/juliet/src/cwe674.blz	the healthy form is a declared depth; Juliet simply removes the call
+cwe674_unbounded_recursive_call_01	Capacity or resource limit	CWE-674	CWE674_Uncontrolled_Recursion__unbounded_recursive_call_01.c	C023	unproven/juliet/src/cwe674.blz	run/juliet/src/cwe674.blz	
+cwe617_fgets_01	Capacity or resource limit	CWE-617	CWE617_Reachable_Assertion__fgets_01.c	V004	unproven/juliet/src/cwe617.blz	run/juliet/src/cwe617.blz	assert as a requires clause, proven at the call
+cwe617_fscanf_01	Capacity or resource limit	CWE-617	CWE617_Reachable_Assertion__fscanf_01.c	V004	unproven/juliet/src/cwe617.blz	run/juliet/src/cwe617.blz	assert as a requires clause, proven at the call
+cwe617_rand_01	Capacity or resource limit	CWE-617	CWE617_Reachable_Assertion__rand_01.c	V004	unproven/juliet/src/cwe617.blz	run/juliet/src/cwe617.blz	assert as a requires clause, proven at the call
+cwe617_fixed_01	Capacity or resource limit	CWE-617	CWE617_Reachable_Assertion__fixed_01.c	V004	unproven/juliet/src/cwe617.blz	run/juliet/src/cwe617.blz	assert as a requires clause, proven at the call
+cwe478_basic_01	Capacity or resource limit	CWE-478	CWE478_Missing_Default_Case_in_Switch__basic_01.c	C012	unproven/juliet/src/cwe478.blz	run/juliet/src/cwe478.blz	

@@ -1,0 +1,75 @@
+use std.bytes
+use std.math.bits
+use std.simd
+
+/// The bytes of written text and of programs, the most common first.
+const COMMON: Text[max 64] = " etaoinsrlcdupmhgf_b.y,vw()\n0-=x:k\"/1;'2*"
+
+fn new(text: Bytes[max 256]) -> Needle? {
+  if text.len == 0 { return none }
+  var one: Int in 0..=255 = 0
+  var two: Int in 0..=255 = 0
+  for i in 0..text.len {
+    if rarity(text[i]) > rarity(text[min(one, text.len - 1)]) { one = i }
+  }
+  for i in 0..text.len {
+    if i != one && (two == one || rarity(text[i]) > rarity(text[min(two, text.len - 1)])) { two = i }
+  }
+  return some(Needle { text, one, two })
+}
+
+fn find(n: Needle, xs: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647 {
+  let len = n.text.len
+  if len == 0 { return xs.len }
+  let a = simd.splat(n.text[min(n.one, len - 1)])
+  let b = simd.splat(n.text[min(n.two, len - 1)])
+  var at = from
+  while at + 384 <= xs.len {
+    let w = both_at(n, xs, at, a, b)
+    let x = both_at(n, xs, at: at + 16, a, b)
+    let y = both_at(n, xs, at: at + 32, a, b)
+    let z = both_at(n, xs, at: at + 48, a, b)
+    if simd.marks(simd.either(simd.either(w, b: x), b: simd.either(y, b: z))) != 0 {
+      let pw = hit(n, xs, at, marks: simd.marks(w))
+      if pw < xs.len { return pw }
+      let px = hit(n, xs, at: at + 16, marks: simd.marks(x))
+      if px < xs.len { return px }
+      let py = hit(n, xs, at: at + 32, marks: simd.marks(y))
+      if py < xs.len { return py }
+      let pz = hit(n, xs, at: at + 48, marks: simd.marks(z))
+      if pz < xs.len { return pz }
+    }
+    at = at + 64
+  }
+  let p = bytes.index_from(xs, part: n.text, from: at) else return xs.len
+  return min(p, xs.len)
+}
+
+/// The higher, the less common.
+fn rarity(b: U8) -> Int in 0..=255 {
+  let p = bytes.index_byte(COMMON, b) else return 255
+  return min(p, 254)
+}
+
+/// Where in the sixteen places from `at` on both bytes are.
+fn both_at(n: Needle, xs: View[U8], at: Int in 0..=2147483647, a: Array[U8, 16], b: Array[U8, 16]) -> Array[U8, 16]
+  requires at + 271 <= xs.len
+{
+  let first = simd.equal(simd.load(xs, at: at + n.one), b: a)
+  let second = simd.equal(simd.load(xs, at: at + n.two), b)
+  return simd.both(first, b: second)
+}
+
+/// The first of the marked places at which the whole text is, or `xs.len`.
+fn hit(n: Needle, xs: View[U8], at: Int in 0..=2147483647, marks: U64) -> Int in 0..=2147483647
+  requires at + 271 <= xs.len && xs.len <= 2147483647
+  ensures result <= xs.len
+{
+  var left = marks
+  while left != 0 {
+    let p = at + min(bits.trailing_zeros(left) / 4, 15)
+    if bytes.equal(xs[p..p + n.text.len], b: n.text) { return p }
+    left = left & (left - 1)
+  }
+  return xs.len
+}

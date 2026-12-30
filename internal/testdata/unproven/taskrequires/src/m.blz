@@ -1,0 +1,31 @@
+/// Starting a task asks what its function requires, as a call does, also of an
+/// argument whose elements the solver has no term for: those of a literal.
+fn lights(out: Chan[U8, max 4]) -> or TaskError {
+  let t = go light big([1, 2], out)?
+  t.join(within: 10)?
+}
+
+fn heavies(out: Chan[U8, max 4]) -> or TaskError {
+  let t = go heavy big([1, 2], out)?
+  t.join(within: 10)?
+}
+
+fn asks() -> U8 or TaskError {
+  return heavy above([1, 2]) within: 10
+}
+
+fn given(xs: Array[U8, 2]) -> U8 or TaskError {
+  return heavy above(xs) within: 10
+}
+
+fn big(xs: Array[U8, 2], out: Chan[U8, max 4])
+  requires xs[0] > 200
+{
+  out.send(xs[0] - 200, within: 0) else { out.close() }
+}
+
+fn above(xs: Array[U8, 2]) -> U8
+  requires xs[0] > 200
+{
+  return xs[0] - 200
+}

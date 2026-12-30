@@ -1,0 +1,115 @@
+use std.bytes
+use std.net.http
+use std.net.websocket
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "request" {
+    request(a, out)?
+  } else if op == "response" {
+    response(a, out)?
+  } else if op == "early" {
+    var headers: List[http.Header, max 64] = []
+    let _r = http.read_request(a, headers) else |e| {
+      out.append(describe(e)) else fail Refused
+      return
+    }
+    out.append("whole") else fail Refused
+  } else if op == "chunks" {
+    chunks(a, b, out)?
+  } else if op == "chunk" {
+    http.write_chunk(out, xs: a) else fail Refused
+  } else if op == "status" {
+    if a.len != 2 { fail Refused }
+    let n: U16 = read_be(a, at: 0)
+    http.write_status(out, status: clamp(n, lo: 100, hi: 999)) else fail Refused
+  } else if op == "frames" {
+    frames(a, b, out)?
+  } else if op == "frame" {
+    websocket.write_binary(out, xs: a, mask: if b.len == 4 { some(read_le(b, at: 0)) } else { none }) else fail Refused
+  } else if op == "upgrade" {
+    var headers: List[http.Header, max 64] = []
+    let r = http.read_request(a, headers) else fail Refused
+    websocket.accept(a, r, headers, out) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn put(xs: View[U8], s: bytes.Span, out: inout Bytes) -> or Bad {
+  if s.at + s.len > xs.len { fail Refused }
+  out.append(xs[s.at..s.at + s.len]) else fail Refused
+  out.push(124) else fail Refused
+}
+
+fn body(b: http.Body, alive: Bool, out: inout Bytes) -> or Bad {
+  out.append(describe(b.framing)) else fail Refused
+  out.append(describe(b.len)) else fail Refused
+  out.append(describe(alive)) else fail Refused
+}
+
+fn request(a: View[U8], out: inout Bytes) -> or Bad {
+  var headers: List[http.Header, max 64] = []
+  let r = http.read_request(a, headers) else fail Refused
+  put(a, s: r.method, out)?
+  put(a, s: r.target, out)?
+  for h in headers {
+    put(a, s: h.name, out)?
+    put(a, s: h.value, out)?
+  }
+  let b = http.request_body(a, r, headers) else fail Refused
+  body(b, alive: http.keep_alive(a, headers, minor: r.minor), out)?
+}
+
+fn response(a: View[U8], out: inout Bytes) -> or Bad {
+  var headers: List[http.Header, max 64] = []
+  let r = http.read_response(a, headers) else fail Refused
+  out.append(describe(r.status)) else fail Refused
+  put(a, s: r.reason, out)?
+  let b = http.response_body(a, r, headers) else fail Refused
+  body(b, alive: http.keep_alive(a, headers, minor: r.minor), out)?
+}
+
+/// Reads a chunked body in the pieces whose sizes are in `b`.
+fn chunks(a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  var c = http.chunks()
+  var at: Int in 0..=2147483647 = 0
+  var end: Int in 0..=2147483647 = 0
+  for size in b {
+    end = min(end + size, a.len)
+    let done = http.read_chunks(c, buf: a[0..end], at, out) else fail Refused
+    if done { return }
+  }
+  let done = http.read_chunks(c, buf: a, at, out) else fail Refused
+  if !done { fail Refused }
+}
+
+/// Reads frames in the same way, and says what they were.
+fn frames(a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  var r: websocket.Reader[max 300] = websocket.new(true)
+  var at: Int in 0..=2147483647 = 0
+  var end: Int in 0..=2147483647 = 0
+  for size in b {
+    end = min(end + size, a.len)
+    let more = events(r, buf: a[0..end], at, out)?
+    if !more { return }
+  }
+  let _ = events(r, buf: a, at, out)?
+}
+
+fn events(r: inout websocket.Reader[max 300], buf: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> Bool or Bad {
+  while true {
+    let event = websocket.read(r, buf, at) else |e| {
+      out.append(describe(e)) else fail Refused
+      return false
+    }
+    if event == More { return true }
+    out.append(describe(event)) else fail Refused
+    if event == Text || event == Binary {
+      out.append(r.message) else fail Refused
+    } else {
+      out.append(r.note) else fail Refused
+    }
+    websocket.respond(r, event, out, mask: none) else fail Refused
+    out.push(124) else fail Refused
+  }
+}

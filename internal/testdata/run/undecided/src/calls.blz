@@ -1,0 +1,26 @@
+use tally
+
+fn tried(a: U32) -> U32 {
+  return room(a) else |e| code(e)
+}
+
+fn counted(_a: U32) -> U32 {
+  return tally.next()
+}
+
+fn room(a: U32) -> U32 or Bad {
+  if a == 9 {
+    fail Odd
+  }
+  var xs: List[U32] = []
+  xs.reserve(8000) else fail Room
+  return a
+}
+
+fn code(e: Bad) -> U32 {
+  return if e == Room {
+    7
+  } else {
+    8
+  }
+}

@@ -1,0 +1,23 @@
+use std.simd
+
+fn checksum(xs: View[U8]) -> U32 {
+  return update(xs, before: 0)
+}
+
+fn update(xs: View[U8], before: U32) -> U32 {
+  var c: U32 = before ^ 0xFFFFFFFF
+  var at: Int in 0..=2147483647 = 0
+  if xs.len >= 64 {
+    at = xs.len - xs.len % 16
+    c = simd.crc_many(c, xs: xs[0..at])
+  }
+  while at + 8 <= xs.len {
+    c = simd.crc_eight(c, x: read_le(xs, at))
+    at = at + 8
+  }
+  while at < xs.len {
+    c = simd.crc_byte(c, x: xs[at])
+    at = at + 1
+  }
+  return c ^ 0xFFFFFFFF
+}

@@ -1,0 +1,147 @@
+use glint.vec
+use std.math32
+use std.slices
+
+/// Balls in a box that is not split further.
+const FEW: U32 = 2
+
+/// Farther than anything.
+const FAR: F32 = 1_000_000_000.0
+
+fn build(balls: sink List[Ball, max 512]) -> Scene or SceneError {
+  var s = Scene { balls, boxes: [] }
+  split(s, from: 0, to: s.balls.len)?
+  return s
+}
+
+fn first_hit(s: Scene, r: Ray) -> Hit? {
+  let inverse = vec.Vec { x: 1.0 / r.way.x, y: 1.0 / r.way.y, z: 1.0 / r.way.z }
+  var best = Hit { far: FAR, ball: FLOOR }
+  let floor = (0.0 - r.from.y) * inverse.y
+  if floor > 0.001 && floor < FAR { best.far = floor }
+  var todo: Array[U16, 32] = filled(0)
+  var left: Int in 0..=32 = 1
+  while left > 0 {
+    left = left - 1
+    let at = todo[left]
+    let b = s.boxes.get(at) else return none
+    if !meets(b, r, inverse, before: best.far) { continue }
+    if b.count > 0 {
+      try_balls(s, b, r, best)
+    } else if left < 31 && at < 65535 {
+      // The nearer of the two is tried first: what it has may hide the other.
+      let second = goes_back(r.way, axis: b.axis)
+      todo[left] = if second { at + 1 } else { b.first }
+      todo[left + 1] = if second { b.first } else { at + 1 }
+      left = left + 2
+    }
+  }
+  if best.far >= FAR { return none }
+  return some(best)
+}
+
+fn sample(seed: U64) -> Scene or SceneError {
+  var d = vec.dice(seed)
+  var balls: List[Ball, max 512] = []
+  let grey = vec.Vec { x: 0.95, y: 0.95, z: 0.95 }
+  let brown = vec.Vec { x: 0.75, y: 0.28, z: 0.14 }
+  let gold = vec.Vec { x: 0.93, y: 0.74, z: 0.42 }
+  balls.push(Ball { at: vec.Vec { x: 0.0, y: 1.0, z: 0.0 }, size: 1.0, colour: grey, matter: Glass(1.5) }) else fail TooMany
+  balls.push(Ball { at: vec.Vec { x: -4.0, y: 1.0, z: 0.0 }, size: 1.0, colour: brown, matter: Matte }) else fail TooMany
+  balls.push(Ball { at: vec.Vec { x: 4.0, y: 1.0, z: 0.0 }, size: 1.0, colour: gold, matter: Metal(0.0) }) else fail TooMany
+  for a in -11..11 {
+    for b in -11..11 {
+      let at = vec.Vec { x: to_f32(a) + 0.9 * vec.roll(d), y: 0.2, z: to_f32(b) + 0.9 * vec.roll(d) }
+      let ball = small(at, d)
+      let away = vec.sub(at, b: vec.Vec { x: 4.0, y: 0.2, z: 0.0 })
+      if vec.dot(away, b: away) < 0.81 { continue }
+      balls.push(ball) else fail TooMany
+    }
+  }
+  return build(balls)?
+}
+
+fn small(at: vec.Vec, d: inout vec.Dice) -> Ball {
+  let kind = vec.roll(d)
+  let colour = vec.Vec { x: vec.roll(d), y: vec.roll(d), z: vec.roll(d) }
+  if kind < 0.68 { return Ball { at, size: 0.2, colour: vec.mul(colour, b: colour), matter: Matte } }
+  let light = vec.scale(vec.add(colour, b: vec.Vec { x: 1.0, y: 1.0, z: 1.0 }), by: 0.5)
+  if kind < 0.86 { return Ball { at, size: 0.2, colour: light, matter: Metal(0.4 * vec.roll(d)) } }
+  if kind < 0.95 { return Ball { at, size: 0.2, colour: vec.Vec { x: 1.0, y: 1.0, z: 1.0 }, matter: Glass(1.5) } }
+  return Ball { at, size: 0.2, colour: light, matter: Lamp(4.0) }
+}
+
+/// Makes the box of the balls from `from` to `to`, and those inside it.
+fn split(s: inout Scene, from: Int in 0..=512, to: Int in 0..=512) -> or SceneError
+  recurses max 24 else TooDeep
+{
+  if from >= to || to > s.balls.len { return }
+  var b = Box { low: vec.Vec { x: FAR, y: FAR, z: FAR }, high: vec.Vec { x: 0.0 - FAR, y: 0.0 - FAR, z: 0.0 - FAR }, first: from, count: to - from, axis: East }
+  for i in from..to {
+    let ball = s.balls[i]
+    let r = vec.Vec { x: ball.size, y: ball.size, z: ball.size }
+    b.low = lower(b.low, b: vec.sub(ball.at, b: r))
+    b.high = higher(b.high, b: vec.add(ball.at, b: r))
+  }
+  let wide = vec.sub(b.high, b: b.low)
+  let place = s.boxes.len
+  s.boxes.push(b) else fail TooMany
+  if to - from <= FEW { return }
+  var axis: Axis = East
+  if wide.x >= wide.y && wide.x >= wide.z {
+    slices.sort_func(s.balls[from..to], before: fn(a, c) -> a.at.x < c.at.x)
+  } else if wide.y >= wide.z {
+    axis = Up
+    slices.sort_func(s.balls[from..to], before: fn(a, c) -> a.at.y < c.at.y)
+  } else {
+    axis = North
+    slices.sort_func(s.balls[from..to], before: fn(a, c) -> a.at.z < c.at.z)
+  }
+  let middle = (from + to) / 2
+  split(s, from, to: middle)?
+  let second = s.boxes.len
+  split(s, from: middle, to)?
+  if place >= s.boxes.len { fail TooMany }
+  s.boxes[place].first = second
+  s.boxes[place].count = 0
+  s.boxes[place].axis = axis
+}
+
+fn goes_back(way: vec.Vec, axis: Axis) -> Bool {
+  return match axis {
+    East  -> way.x < 0.0
+    Up    -> way.y < 0.0
+    North -> way.z < 0.0
+  }
+}
+
+fn lower(a: vec.Vec, b: vec.Vec) -> vec.Vec {
+  return vec.Vec { x: min(a.x, b.x), y: min(a.y, b.y), z: min(a.z, b.z) }
+}
+
+fn higher(a: vec.Vec, b: vec.Vec) -> vec.Vec {
+  return vec.Vec { x: max(a.x, b.x), y: max(a.y, b.y), z: max(a.z, b.z) }
+}
+
+fn meets(b: Box, r: Ray, inverse: vec.Vec, before: F32) -> Bool {
+  let p = vec.mul(vec.sub(b.low, b: r.from), b: inverse)
+  let q = vec.mul(vec.sub(b.high, b: r.from), b: inverse)
+  let near = max(max(min(p.x, q.x), min(p.y, q.y)), max(min(p.z, q.z), 0.0))
+  let far = min(min(max(p.x, q.x), max(p.y, q.y)), min(max(p.z, q.z), before))
+  return near <= far
+}
+
+fn try_balls(s: Scene, b: Box, r: Ray, best: inout Hit) {
+  for i in b.first..b.first + b.count {
+    if i >= s.balls.len || i > 65535 { return }
+    let ball = s.balls[i]
+    let to = vec.sub(ball.at, b: r.from)
+    let middle = vec.dot(to, b: r.way)
+    let inside = middle * middle - vec.dot(to, b: to) + ball.size * ball.size
+    if inside <= 0.0 { continue }
+    let half = math32.sqrt(inside)
+    var far = middle - half
+    if far < 0.001 { far = middle + half }
+    if far >= 0.001 && far < best.far { best = Hit { far, ball: i } }
+  }
+}

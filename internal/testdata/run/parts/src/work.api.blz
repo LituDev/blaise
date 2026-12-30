@@ -1,0 +1,44 @@
+// What parallel for gives, written out so that every byte of it can be compared
+// whatever the number of threads.
+
+type Log {
+  seen: List[U32, max 512]
+  sum:  U64
+}
+
+type Hit {
+  at:   U32
+  name: Text[max 128]
+}
+
+error Bad { Part(U32), Turn(U32), Deep, Full }
+
+state log: Log = Log { seen: [], sum: 0 }
+
+fn seen_len() -> U32
+  reads log
+
+fn seen_at(i: U32) -> U32
+  reads log
+
+fn change(xs: inout View[U32], bad: View[U32], turn: U32) -> or Bad
+  writes log
+
+fn change_all(xs: inout View[U32], bad: View[U32]) -> or Bad
+
+fn hits(n: U32, every: U32) -> List[Hit] or Bad
+  requires every > 0
+
+fn digest(n: U32, size: U32) -> U64
+  requires size > 0
+
+fn tree(depth: U32) -> U32 or Bad
+  recurses max 4 else Deep
+
+fn looked_up(n: U32) -> U64
+
+fn nested(n: U32) -> U64
+
+fn turns_with_loops(xs: inout View[U32]) -> U64
+
+fn two_tasks() -> List[U64, max 8] or Bad

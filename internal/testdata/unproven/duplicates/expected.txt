@@ -1,0 +1,3 @@
+src/d.api.blz:1:23: C016 variant Up is declared twice
+src/d.blz:5:3: C016 field x is declared twice
+src/d.blz:11:3: C016 column y is declared twice

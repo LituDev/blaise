@@ -1,0 +1,103 @@
+use std.crypto.ecdh
+use std.crypto.ecdsa
+use std.crypto.ed25519
+use std.crypto.rsa
+use std.os
+
+fn make(sys: System) -> or KeysError {
+  rsa_key(sys)?
+  p256_key(sys)?
+  p384_key(sys)?
+  p521_key(sys)?
+  ed_key(sys)?
+  seed_key(sys)?
+  x25519_key(sys)?
+  dh256_key(sys)?
+  dh384_key(sys)?
+}
+
+fn save(fs: Fs, path: Text[max 16], bytes: View[U8]) -> or KeysError {
+  var f = os.create(fs, path) else |e| fail File(e)
+  os.write(f, bytes) else |e| fail File(e)
+}
+
+fn rsa_key(sys: System) -> or KeysError {
+  var key: Bytes[max 8192] = []
+  let _ = rsa.generate(sys, bits: 2048, out: key) else fail Broken
+  save(sys.fs, path: "rsa.key", bytes: key)?
+  var public: Bytes[max 4096] = []
+  let _ = rsa.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "rsa.pub", bytes: public)?
+}
+
+fn p256_key(sys: System) -> or KeysError {
+  var key: Bytes[max 512] = []
+  let _ = ecdsa.generate_p256(sys, out: key) else fail Broken
+  save(sys.fs, path: "p256.key", bytes: key)?
+  var public: Bytes[max 512] = []
+  let _ = ecdsa.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "p256.pub", bytes: public)?
+}
+
+fn p384_key(sys: System) -> or KeysError {
+  var key: Bytes[max 512] = []
+  let _ = ecdsa.generate_p384(sys, out: key) else fail Broken
+  save(sys.fs, path: "p384.key", bytes: key)?
+  var public: Bytes[max 512] = []
+  let _ = ecdsa.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "p384.pub", bytes: public)?
+}
+
+fn p521_key(sys: System) -> or KeysError {
+  var key: Bytes[max 512] = []
+  let _ = ecdsa.generate_p521(sys, out: key) else fail Broken
+  save(sys.fs, path: "p521.key", bytes: key)?
+  var public: Bytes[max 512] = []
+  let _ = ecdsa.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "p521.pub", bytes: public)?
+}
+
+fn ed_key(sys: System) -> or KeysError {
+  var key: Bytes[max 128] = []
+  let _ = ed25519.generate(sys, out: key) else fail Broken
+  save(sys.fs, path: "ed.key", bytes: key)?
+  var public: Bytes[max 128] = []
+  let _ = ed25519.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "ed.pub", bytes: public)?
+}
+
+fn seed_key(sys: System) -> or KeysError {
+  var key: Bytes[max 128] = []
+  let _ = ed25519.from_seed(filled(7), out: key) else fail Broken
+  save(sys.fs, path: "seed.key", bytes: key)?
+  var public: Bytes[max 128] = []
+  let _ = ed25519.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "seed.pub", bytes: public)?
+}
+
+fn x25519_key(sys: System) -> or KeysError {
+  var key: Bytes[max 512] = []
+  let _ = ecdh.generate_x25519(sys, out: key) else fail Broken
+  save(sys.fs, path: "x25519.key", bytes: key)?
+  var public: Bytes[max 512] = []
+  let _ = ecdh.public_x25519(key, out: public) else fail Broken
+  save(sys.fs, path: "x25519.pub", bytes: public)?
+}
+
+fn dh256_key(sys: System) -> or KeysError {
+  var key: Bytes[max 512] = []
+  let _ = ecdh.generate_p256(sys, out: key) else fail Broken
+  save(sys.fs, path: "dh256.key", bytes: key)?
+  var public: Bytes[max 512] = []
+  let _ = ecdh.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "dh256.pub", bytes: public)?
+}
+
+fn dh384_key(sys: System) -> or KeysError {
+  var key: Bytes[max 512] = []
+  let _ = ecdh.generate_p384(sys, out: key) else fail Broken
+  save(sys.fs, path: "dh384.key", bytes: key)?
+  var public: Bytes[max 512] = []
+  let _ = ecdh.public_key(key, out: public) else fail Broken
+  save(sys.fs, path: "dh384.pub", bytes: public)?
+}

@@ -1,0 +1,71 @@
+use std.bytes
+use std.html
+use std.net.url
+use std.path
+use std.strconv
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "clean" {
+    path.clean(a, out) else fail Refused
+  } else if op == "join" {
+    path.join(a, b, out) else fail Refused
+  } else if op == "parts" {
+    parts(a, out) else fail Refused
+  } else if op == "matches" {
+    let yes = path.matches(b, name: a) else fail Refused
+    out.append(describe(yes)) else fail Refused
+  } else if op == "html" {
+    html.escape(a, out) else fail Refused
+  } else if op == "unhtml" {
+    html.unescape(a, out) else fail Refused
+  } else if op == "url" {
+    link(a, out)?
+  } else if op == "query" {
+    url.escape(a, place: Query, out) else fail Refused
+    out.push(32) else fail Refused
+    url.escape(a, place: Path, out) else fail Refused
+  } else if op == "unquery" {
+    url.unescape(a, place: if b == "p" { Path } else { Query }, out) else fail Refused
+  } else if op == "values" {
+    values(a, out) else fail Refused
+  } else if op == "float" {
+    let x = strconv.parse_float(a) else fail Refused
+    out.append(strconv.format_float(x)) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn put(xs: View[U8], s: bytes.Span, out: inout Bytes) -> or NoMemory
+{
+  if s.at + s.len <= xs.len { out.append(xs[s.at..s.at + s.len])? }
+  out.push(124)?
+}
+
+fn parts(a: View[U8], out: inout Bytes) -> or NoMemory {
+  put(a, s: path.base(a), out)?
+  put(a, s: path.ext(a), out)?
+  path.dir(a, out)?
+  out.append(describe(path.is_abs(a)))?
+  out.append(describe(path.is_local(a)))?
+}
+
+fn link(a: View[U8], out: inout Bytes) -> or Bad {
+  let u = url.parse(a) else fail Refused
+  let none_there = bytes.Span { at: 0, len: 0 }
+  let all: Array[bytes.Span, 6] = [u.scheme, u.user else none_there, u.host, u.path, u.query else none_there, u.fragment else none_there]
+  for s in all {
+    put(a, s, out) else fail Refused
+  }
+  if u.port is some(p) { out.append(describe(p)) else fail Refused }
+}
+
+/// The names and values of a query, written again.
+fn values(a: View[U8], out: inout Bytes) -> or url.UrlError {
+  var name: Bytes = []
+  var value: Bytes = []
+  var again: Bytes = []
+  var at: Int in 0..=2147483647 = 0
+  while url.next(a, at, name, value)? { url.add(name, value, out: again) else fail NoMemory }
+  out.append(again) else fail NoMemory
+}

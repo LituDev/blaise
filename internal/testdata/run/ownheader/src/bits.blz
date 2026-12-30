@@ -1,0 +1,5 @@
+use low
+
+fn turn_middle(xs: inout Array[U8, 6]) -> Int in 0..=2147483647 {
+  return low.turn(xs[1..4])
+}

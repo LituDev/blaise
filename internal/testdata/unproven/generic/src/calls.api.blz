@@ -1,0 +1,10 @@
+// Mistakes in the calls of generic functions that are right themselves.
+
+error Bad { Odd }
+
+fn wrong(x: U8, ys: Bytes) -> U8 or Bad
+
+fn spins(n: U8) -> U8
+
+fn stale(n: U8) -> U8
+  writes seen

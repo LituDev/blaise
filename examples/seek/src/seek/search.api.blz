@@ -1,0 +1,27 @@
+// The search of one file, or of a part of it, a buffer at a time.
+
+use seek.needle
+use std.os
+
+/// What is looked for, and whether lines are only counted.
+type Want {
+  text:  needle.Needle
+  quiet: Bool
+}
+
+/// The lines of a file that start at or after `from` and before `to`.
+type Part {
+  from: Int in 0..=9223372036854775807
+  to:   Int in 0..=9223372036854775807
+}
+
+error SearchError { File(os.OsError), NoMemory }
+
+/// Prints each line of the part that has the text, after `path` and a colon,
+/// and counts it in `found`. A file with a zero byte in its first 65536 is no text,
+/// and has none. Of a line only the first 32768 bytes are printed.
+fn lines(file: inout os.File, want: Want, path: Text[max 4096], part: Part, out: Out, found: inout Count) -> or SearchError
+
+/// Whether a file, just opened, starts as text does: then its parts can be searched
+/// apart, which cannot tell.
+fn is_text(file: inout os.File) -> Bool or SearchError

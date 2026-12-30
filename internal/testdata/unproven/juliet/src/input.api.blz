@@ -1,0 +1,26 @@
+/// The two-int struct that Juliet's struct cases copy around.
+type TwoInts {
+  int_one: I32
+  int_two: I32
+}
+
+/// C's atoi on a short line: an optional '-', then digits. No digits is 0;
+/// a value outside I32 is 0 as well (C leaves it undefined).
+fn atoi(line: Text[max 14]) -> I32
+
+/// atoi on bytes received from a socket.
+fn atoi_bytes(packet: Bytes[max 14]) -> I32
+
+/// C's (short) cast: the low 16 bits, as Juliet's short sources compute it.
+fn to_short(x: I32) -> I16
+
+/// Juliet's RAND32() and its casts, as a fixed sequence from a seed.
+fn rand_i32(seed: U32) -> I32
+
+fn rand_i8(seed: U32) -> I8
+
+fn rand_i16(seed: U32) -> I16
+
+fn rand_i64(seed: U32) -> I64
+
+fn rand_u32(seed: U32) -> U32

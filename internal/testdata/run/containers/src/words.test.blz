@@ -1,0 +1,5 @@
+test "words" {
+  let xs: List[Text[max 16], max 5] = ["a", "b", "a", "c", "a"]
+  let n = words(xs) else fail
+  expect n.different == 3 && n.most == 3
+}

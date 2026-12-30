@@ -1,0 +1,19 @@
+// A library that calls back into the program. The expression plays the C
+// library: it calls the function pointer it is given, as qsort or an
+// enumeration API would.
+
+import cpp "stdlib.h" {
+  /// One step of a sum: the value for index i.
+  callback Term(i: Int in 0..=99) -> I32 = "int (*)(int)"
+
+  /// Whether i is kept.
+  callback Keep(i: I32) -> Bool = "int (*)(int)"
+
+  fn sum(n: Int in 0..=100, term: Term) -> I64
+    = "[](int n, int (*f)(int)) { long long s = 0; for (int i = 0; i < n; ++i) s += f(i); return s; }($n, $term)"
+    nothrow from annotation
+
+  fn count(n: Int in 0..=100, keep: Keep) -> Int in 0..=100
+    = "[](int n, int (*f)(int)) { int c = 0; for (int i = 0; i < n; ++i) c += f(i) != 0; return c; }($n, $keep)"
+    nothrow from annotation
+}

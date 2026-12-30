@@ -1,0 +1,11 @@
+// UTF-16, which Windows and JavaScript hold text in.
+
+/// Whether it is half of a pair that stands for one character.
+fn is_surrogate(c: Int in 0..=1114111) -> Bool
+
+/// Adds the text of UTF-8 `xs` to `out`. What is not UTF-8 becomes U+FFFD, a
+/// byte at a time.
+fn encode(xs: View[U8], out: inout List[U16]) -> or NoMemory
+
+/// Adds UTF-16 `xs` to `out` as UTF-8. Half a pair becomes U+FFFD.
+fn decode(xs: View[U16], out: inout Bytes) -> or NoMemory

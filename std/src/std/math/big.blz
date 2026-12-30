@@ -1,0 +1,465 @@
+use std.math.bits
+
+fn from_u64(x: U64, out: inout List[U64]) -> or NoMemory {
+  out.truncate(0)
+  if x != 0 { out.push(x)? }
+}
+
+fn parse(xs: View[U8], base: Int in 2..=36, out: inout List[U64]) -> or BigError {
+  out.truncate(0)
+  if xs.len == 0 { fail Malformed }
+  for c in xs {
+    let low = c | 32
+    let d: Int in 0..=36 = if c >= 0x30 && c <= 0x39 { c - 0x30 } else if low >= 0x61 && low <= 0x7A { low - 0x57 } else { 36 }
+    if d >= base { fail Malformed }
+    let carry = scale(out, by: base, plus: d)
+    if carry != 0 { out.push(carry) else fail NoMemory }
+  }
+}
+
+fn format(a: View[U64], base: Int in 2..=36, out: inout Bytes) -> or NoMemory {
+  if a.len == 0 {
+    out.push(0x30)?
+    return
+  }
+  // As many digits at a time as fit in 64 bits.
+  var chunk: U64 = base
+  var digits: Int in 1..=64 = 1
+  while chunk <= 18446744073709551615 / base && digits < 64 {
+    chunk = chunk * base
+    digits = digits + 1
+  }
+  var left: List[U64] = []
+  left.append(a)?
+  let start = out.len
+  while left.len > 0 {
+    var part = divide_small(left, by: max(chunk, 1))
+    trim(left)
+    for _i in 0..digits {
+      if part == 0 && left.len == 0 { break }
+      let d = part % base
+      out.push(if d < 10 { 0x30 + d } else { 0x57 + d })?
+      part = part / base
+    }
+  }
+  if start <= out.len { turn(out[start..]) }
+}
+
+fn from_bytes(xs: View[U8], out: inout List[U64]) -> or NoMemory {
+  out.truncate(0)
+  var end: Int in 0..=2147483647 = xs.len
+  while end > 0 {
+    var word: Wrap[U64] = 0
+    let n = min(end, 8)
+    for i in 0..n {
+      let at = end - n + i
+      if at < xs.len { word = (word << 8) + xs[at] }
+    }
+    out.push(bits(word))?
+    end = end - n
+  }
+  trim(out)
+}
+
+fn to_bytes(a: View[U64], size: Int in 0..=65536, out: inout Bytes) -> or NoMemory {
+  let need = (bit_len(a) + 7) / 8
+  var i: U64 = max(need, size)
+  while i > 0 {
+    i = i - 1
+    out.push((digit(a, i: i / 8) >> (i % 8 * 8)) & 255)?
+  }
+}
+
+fn compare(a: View[U64], b: View[U64]) -> Int in -1..=1 {
+  if a.len != b.len { return if a.len < b.len { -1 } else { 1 } }
+  for back in 0..a.len {
+    let i = a.len - 1 - back
+    if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 } }
+  }
+  return 0
+}
+
+fn bit_len(a: View[U64]) -> Int in 0..=137438953472 {
+  if a.len == 0 { return 0 }
+  return (a.len - 1) * 64 + bits.len(a[a.len - 1])
+}
+
+fn bit(a: View[U64], i: U64) -> Bool {
+  return ((digit(a, i: i / 64) >> (i % 64)) & 1) == 1
+}
+
+fn add(a: View[U64], b: View[U64], out: inout List[U64]) -> or NoMemory {
+  out.truncate(0)
+  let n = max(a.len, b.len)
+  out.reserve(n + 1)?
+  var carry: Int in 0..=1 = 0
+  for i in 0..n {
+    let x: Wrap[U64] = digit(a, i)
+    let sum = x + digit(b, i)
+    let all = sum + carry
+    carry = if bits(sum) < bits(x) || bits(all) < bits(sum) { 1 } else { 0 }
+    out.push(bits(all))?
+  }
+  if carry == 1 { out.push(1)? }
+}
+
+fn sub(a: View[U64], b: View[U64], out: inout List[U64]) -> or BigError {
+  if compare(a, b) < 0 { fail Negative }
+  out.truncate(0)
+  out.append(a) else fail NoMemory
+  let _ = take_away(out, b, times: 1)
+  trim(out)
+}
+
+fn mul(a: View[U64], b: View[U64], out: inout List[U64]) -> or NoMemory {
+  out.truncate(0)
+  if a.len == 0 || b.len == 0 { return }
+  let size = a.len + b.len
+  out.reserve(size)?
+  for _i in 0..size { out.push(0)? }
+  for j in 0..b.len {
+    if j + a.len < out.len {
+      let carry = add_times(out[j..j + a.len], xs: a, by: b[j])
+      out[j + a.len] = carry
+    }
+  }
+  trim(out)
+}
+
+fn div_rem(a: View[U64], b: View[U64], quotient: inout List[U64], rest: inout List[U64]) -> or BigError {
+  if b.len == 0 { fail ByZero }
+  quotient.truncate(0)
+  rest.truncate(0)
+  rest.append(a) else fail NoMemory
+  if compare(a, b) < 0 { return }
+  if b.len == 1 {
+    let left = divide_small(rest, by: max(b[0], 1))
+    trim(rest)
+    quotient.append(rest) else fail NoMemory
+    from_u64(left, out: rest) else fail NoMemory
+    return
+  }
+  // Knuth's algorithm D. The top bit of what is divided by is made 1, so that
+  // its first two digits give each digit of the result, or one or two more.
+  let by = 64 - bits.len(b[b.len - 1])
+  var low: List[U64] = []
+  shift_left(b, by, out: low) else fail NoMemory
+  shift_left(a, by, out: rest) else fail NoMemory
+  while rest.len <= a.len { rest.push(0) else fail NoMemory }
+  let n = b.len
+  for _i in n..rest.len { quotient.push(0) else fail NoMemory }
+  for back in 0..quotient.len {
+    let j = quotient.len - 1 - back
+    let q = guess(rest, low, top: j + n)
+    if j + n < rest.len && low.len == n {
+      let gone = take_away(rest[j..j + n + 1], b: low, times: q)
+      quotient[j] = q
+      if gone != 0 && q > 0 {
+        // One too many, for about two digits in 2^64.
+        quotient[j] = q - 1
+        put_back(rest[j..j + n + 1], b: low)
+      }
+    }
+  }
+  trim(quotient)
+  trim(rest)
+  var back: List[U64] = []
+  shift_right(rest, by, out: back) else fail NoMemory
+  put(back, to: rest) else fail NoMemory
+}
+
+fn shift_left(a: View[U64], by: Int in 0..=1000000, out: inout List[U64]) -> or NoMemory {
+  out.truncate(0)
+  if a.len == 0 { return }
+  let words = by / 64
+  let some_bits = by % 64
+  out.reserve(a.len + words + 1)?
+  for _i in 0..words { out.push(0)? }
+  var carry: U64 = 0
+  for x in a {
+    let w: Wrap[U64] = x
+    out.push(bits(w << some_bits) | carry)?
+    carry = if some_bits == 0 { 0 } else { x >> (64 - some_bits) }
+  }
+  if carry != 0 { out.push(carry)? }
+}
+
+fn shift_right(a: View[U64], by: Int in 0..=1000000, out: inout List[U64]) -> or NoMemory {
+  out.truncate(0)
+  let words = by / 64
+  let some_bits = by % 64
+  for i in words..a.len {
+    let high: Wrap[U64] = digit(a, i: i + 1)
+    let carry: U64 = if some_bits == 0 { 0 } else { bits(high << (64 - some_bits)) }
+    out.push((a[i] >> some_bits) | carry)?
+  }
+  trim(out)
+}
+
+fn pow_mod(base: View[U64], power: View[U64], modulus: View[U64], out: inout List[U64]) -> or BigError {
+  var quotient: List[U64] = []
+  var x: List[U64] = []
+  var product: List[U64] = []
+  div_rem(base, b: modulus, quotient, rest: x)?
+  from_u64(1, out: product) else fail NoMemory
+  div_rem(product, b: modulus, quotient, rest: out)?
+  var i = bit_len(power)
+  while i > 0 {
+    i = i - 1
+    mul(out, b: out, out: product) else fail NoMemory
+    div_rem(product, b: modulus, quotient, rest: out)?
+    if bit(power, i) {
+      mul(out, b: x, out: product) else fail NoMemory
+      div_rem(product, b: modulus, quotient, rest: out)?
+    }
+  }
+}
+
+fn gcd(a: View[U64], b: View[U64], out: inout List[U64]) -> or BigError {
+  var y: List[U64] = []
+  var rest: List[U64] = []
+  var quotient: List[U64] = []
+  put(a, to: out) else fail NoMemory
+  put(b, to: y) else fail NoMemory
+  while y.len > 0 {
+    div_rem(out, b: y, quotient, rest)?
+    put(y, to: out) else fail NoMemory
+    put(rest, to: y) else fail NoMemory
+  }
+}
+
+fn mod_inverse(a: View[U64], modulus: View[U64], out: inout List[U64]) -> or BigError {
+  // Euclid's steps, with how often `a` is in each rest. The signs of those take
+  // turns, so only the last one is worked out.
+  var x: List[U64] = []
+  var y: List[U64] = []
+  var quotient: List[U64] = []
+  var rest: List[U64] = []
+  var before: List[U64] = []
+  var now: List[U64] = []
+  var product: List[U64] = []
+  div_rem(a, b: modulus, quotient, rest: y)?
+  put(modulus, to: x) else fail NoMemory
+  from_u64(1, out: now) else fail NoMemory
+  var odd = false
+  while y.len > 0 {
+    div_rem(x, b: y, quotient, rest)?
+    put(y, to: x) else fail NoMemory
+    put(rest, to: y) else fail NoMemory
+    mul(quotient, b: now, out: product) else fail NoMemory
+    add(product, b: before, out: rest) else fail NoMemory
+    put(now, to: before) else fail NoMemory
+    put(rest, to: now) else fail NoMemory
+    odd = !odd
+  }
+  if x.len != 1 || x[0] != 1 { fail NoInverse }
+  if compare(modulus, b: x) == 0 {
+    out.truncate(0) // modulo 1 all is 0
+    return
+  }
+  if odd { put(before, to: out) else fail NoMemory } else { sub(modulus, b: before, out)? }
+}
+
+fn sqrt(a: View[U64], out: inout List[U64]) -> or BigError {
+  // Newton's steps, from above.
+  var x: List[U64] = []
+  var quotient: List[U64] = []
+  var rest: List[U64] = []
+  var sum: List[U64] = []
+  let half: Int in 0..=1000000 = narrow((bit_len(a) + 1) / 2) else fail NoMemory
+  from_u64(1, out: rest) else fail NoMemory
+  shift_left(rest, by: half, out: x) else fail NoMemory
+  put(x, to: out) else fail NoMemory
+  if a.len == 0 {
+    out.truncate(0)
+    return
+  }
+  while true {
+    div_rem(a, b: x, quotient, rest)?
+    add(x, b: quotient, out: sum) else fail NoMemory
+    shift_right(sum, by: 1, out: x) else fail NoMemory
+    if compare(x, b: out) >= 0 { return }
+    put(x, to: out) else fail NoMemory
+  }
+}
+
+fn probably_prime(a: View[U64]) -> Bool or BigError {
+  let primes: Array[U64, 40] = [
+    2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137,
+    139, 149, 151, 157, 163, 167, 173,
+  ]
+  if a.len == 0 || (a.len == 1 && a[0] < 2) { return false }
+  for p in primes {
+    if a.len == 1 && a[0] == p { return true }
+    if rest_of(a, by: max(p, 1)) == 0 { return false }
+  }
+  // Miller and Rabin: a - 1 is odd * 2^twos.
+  var one: List[U64] = []
+  var less: List[U64] = []
+  var odd: List[U64] = []
+  from_u64(1, out: one) else fail NoMemory
+  sub(a, b: one, out: less)?
+  var twos: Int in 0..=1000000 = 0
+  while twos < 1000000 && !bit(less, i: twos) { twos = twos + 1 }
+  shift_right(less, by: twos, out: odd) else fail NoMemory
+  for p in primes {
+    let fits = passes(a, less, odd, twos, witness: p)?
+    if !fits { return false }
+  }
+  return true
+}
+
+/// Whether `witness` does not show that `a` can be divided.
+fn passes(a: View[U64], less: View[U64], odd: View[U64], twos: Int in 0..=1000000, witness: U64) -> Bool or BigError {
+  var x: List[U64] = []
+  var y: List[U64] = []
+  var quotient: List[U64] = []
+  from_u64(witness, out: y) else fail NoMemory
+  pow_mod(y, power: odd, modulus: a, out: x)?
+  if (x.len == 1 && x[0] == 1) || compare(x, b: less) == 0 { return true }
+  for _i in 1..twos {
+    mul(x, b: x, out: y) else fail NoMemory
+    div_rem(y, b: a, quotient, rest: x)?
+    if compare(x, b: less) == 0 { return true }
+  }
+  return false
+}
+
+fn turn(xs: inout View[U8]) {
+  let n = xs.len
+  for i in 0..n / 2 {
+    let was = xs[i]
+    xs[i] = xs[n - 1 - i]
+    xs[n - 1 - i] = was
+  }
+}
+
+fn digit(a: View[U64], i: U64) -> U64 {
+  return if i < a.len { a[i] } else { 0 }
+}
+
+fn trim(xs: inout List[U64]) {
+  while xs.len > 0 && xs[xs.len - 1] == 0 { xs.truncate(xs.len - 1) }
+}
+
+fn put(xs: View[U64], to: inout List[U64]) -> or NoMemory {
+  to.truncate(0)
+  to.append(xs)?
+}
+
+/// xs times `by` and `plus` more; what does not fit is given back.
+fn scale(xs: inout View[U64], by: U64, plus: U64) -> U64 {
+  var carry = plus
+  for i in 0..xs.len {
+    let low = product_low(xs[i], b: by) + carry
+    let more: Wrap[U64] = if bits(low) < carry { 1 } else { 0 }
+    carry = bits(more + bits.mul_high(xs[i], b: by))
+    xs[i] = bits(low)
+  }
+  return carry
+}
+
+/// The lower half of a product.
+fn product_low(a: U64, b: U64) -> Wrap[U64] {
+  let x: Wrap[U64] = a
+  return x * b
+}
+
+/// xs / by, and gives what is left over.
+fn divide_small(xs: inout View[U64], by: Int in 1..=18446744073709551615) -> U64
+  ensures result < by
+{
+  var rest: U64 = 0
+  for back in 0..xs.len {
+    let i = xs.len - 1 - back
+    let q = if rest < by { bits.div_wide(rest, low: xs[i], by) } else { 0 }
+    let low: Wrap[U64] = xs[i]
+    rest = bits(low - product_low(q, b: by)) % by
+    xs[i] = q
+  }
+  return if rest < by { rest } else { 0 }
+}
+
+/// What is left over of xs / by.
+fn rest_of(xs: View[U64], by: Int in 1..=18446744073709551615) -> U64 {
+  var rest: U64 = 0
+  for back in 0..xs.len {
+    let x = xs[xs.len - 1 - back]
+    let q = if rest < by { bits.div_wide(rest, low: x, by) } else { 0 }
+    let low: Wrap[U64] = x
+    rest = bits(low - product_low(q, b: by)) % by
+  }
+  return rest
+}
+
+/// Adds xs * by to `out`, and gives what does not fit.
+fn add_times(out: inout View[U64], xs: View[U64], by: U64) -> U64
+  requires out.len == xs.len
+{
+  var carry: U64 = 0
+  for i in 0..xs.len {
+    let low = product_low(xs[i], b: by) + carry
+    let sum = low + out[i]
+    var high: Wrap[U64] = bits.mul_high(xs[i], b: by)
+    if bits(low) < carry { high = high + 1 }
+    if bits(sum) < bits(low) { high = high + 1 }
+    out[i] = bits(sum)
+    carry = bits(high)
+  }
+  return carry
+}
+
+/// Takes xs * times from `out`, and gives what was missing at the top.
+fn take_away(out: inout View[U64], b: View[U64], times: U64) -> U64 {
+  var carry: U64 = 0
+  for i in 0..out.len {
+    let x = digit(b, i)
+    let low = product_low(x, b: times) + carry
+    var high: Wrap[U64] = bits.mul_high(x, b: times)
+    if bits(low) < carry { high = high + 1 }
+    if out[i] < bits(low) { high = high + 1 }
+    let was: Wrap[U64] = out[i]
+    out[i] = bits(was - low)
+    carry = bits(high)
+  }
+  return carry
+}
+
+fn put_back(out: inout View[U64], b: View[U64]) {
+  var carry: Wrap[U64] = 0
+  for i in 0..out.len {
+    let was: Wrap[U64] = out[i]
+    let half = was + digit(b, i)
+    let sum = half + carry
+    carry = if bits(half) < bits(was) || bits(sum) < bits(half) { 1 } else { 0 }
+    out[i] = bits(sum)
+  }
+}
+
+/// A digit of the result, or one more: from the top three digits of what is
+/// left and the top two of `low`.
+fn guess(left: View[U64], low: View[U64], top: U64) -> U64 {
+  if top < 2 || low.len < 2 { return 0 }
+  let a = digit(left, i: top)
+  let b = digit(left, i: top - 1)
+  let c = digit(left, i: top - 2)
+  let d = low[low.len - 1]
+  let e = low[low.len - 2]
+  var q: U64 = 18446744073709551615
+  var rest: Wrap[U64] = b
+  if a < d {
+    q = bits.div_wide(a, low: b, by: d)
+    rest = rest - product_low(q, b: d)
+  } else {
+    rest = rest + d
+    if bits(rest) < d { return q }
+  }
+  for _i in 0..2 {
+    let high = bits.mul_high(q, b: e)
+    if q == 0 || high < bits(rest) || (high == bits(rest) && bits(product_low(q, b: e)) <= c) { return q }
+    q = q - 1
+    rest = rest + d
+    if bits(rest) < d { return q }
+  }
+  return q
+}

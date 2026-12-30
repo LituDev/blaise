@@ -1,0 +1,14 @@
+test "the stand-in fails the way stdio does" {
+  let _ = fgets() else |e| {
+    expect e == Eof
+    feed("hello")
+    let line = fgets() else fail
+    expect line == "hello"
+    let _ = strtol("99999999999") else |e2| {
+      expect e2 == Range
+      return
+    }
+    fail
+  }
+  fail
+}

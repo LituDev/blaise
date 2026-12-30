@@ -1,0 +1,18 @@
+fn unguarded(xs: Bytes[max 64], x: U8) -> Piece? {
+  if x > 9 { return none }
+  if xs.len == 0 { return none }
+  return some(Piece { at: 0, len: 0 })
+}
+
+fn past(xs: Bytes[max 64], x: U8) -> Piece? {
+  if x > 64 { return none }
+  return some(Piece { at: x, len: 0 })
+}
+
+fn third(xs: Bytes[max 64], x: U8) -> U8 {
+  return x / 2
+}
+
+fn by_zero(xs: Bytes[max 64], x: U8) -> U8 {
+  return x / 2
+}

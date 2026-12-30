@@ -1,0 +1,33 @@
+// Capacities and constraints as type parameters, and functions written where
+// they are passed.
+
+type Pile[T, max N] {
+  items: List[T, max N]
+}
+
+type Item {
+  name: Text[max 8]
+  n:    U32
+}
+
+fn empty[T, max N]() -> Pile[T, max N]
+
+fn put[T, max N](s: inout Pile[T, max N], x: T) -> or Full
+
+fn map_to[T, U, max N](xs: List[T, max N], to: fn(T) -> U) -> List[U, max N]
+
+fn count_if[T](xs: View[T], keep: fn(T) -> Bool) -> U32
+
+fn index_of[T: Equal](xs: View[T], x: T) -> U32?
+
+fn largest[T: Ordered](xs: View[T]) -> T?
+
+fn dot[T: Number](a: T, b: T, c: T) -> T
+
+fn slot[K: Key, max N](k: K, among: Array[U8, N]) -> U8
+
+fn twice[T](x: T, f: fn(T) -> T) -> T
+
+fn same[T](x: T) -> T
+
+fn each_or[T, U, E: Error, max N](xs: List[T, max N], to: fn(T) -> U or E) -> List[U, max N] or E

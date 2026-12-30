@@ -1,0 +1,22 @@
+error TreeError { StaleNode, TooDeep, Overflow }
+
+table nodes: Node[max 4096] {
+  value: I32
+  left:  NodeId?
+  right: NodeId?
+}
+
+fn add(value: I32, left: NodeId?, right: NodeId?) -> NodeId or Full
+  writes nodes
+
+fn sum(id: NodeId) -> I64 or TreeError
+  reads nodes
+  recurses max 64 else TooDeep
+
+example "sum of a three-node tree" {
+  let l = add(2, left: none, right: none) else fail
+  let r = add(3, left: none, right: none) else fail
+  let root = add(1, left: some(l), right: some(r)) else fail
+  let total = sum(root) else fail
+  expect total == 6
+}

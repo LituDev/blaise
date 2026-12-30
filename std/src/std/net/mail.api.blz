@@ -1,0 +1,26 @@
+// Mail addresses as headers have them: "Ann <ann@example.org>, bob@x.net".
+// std.time.parse_http reads the Date header, and std.mime.decode_words others.
+
+error MailError { Malformed, NoMemory }
+
+/// Reads the next address of a list: its name, with encoded words read, and the
+/// address alone, each in place of what they held. `at` starts at 0, and the
+/// names of groups are passed over. False after the last.
+fn next(xs: View[U8], at: inout Int in 0..=2147483647, name: inout Bytes, address: inout Bytes) -> Bool or MailError
+
+/// Adds an address with its name, or without when that is empty. Malformed when
+/// it has no @ or has a line end in it, which would begin another header.
+fn write(out: inout Bytes, name: View[U8], address: View[U8]) -> or MailError
+
+example "two" {
+  let list = "\"Ann B.\" <ann@example.org>, bob@x.net (Bob)"
+  var at: Int in 0..=2147483647 = 0
+  var name: Bytes = []
+  var address: Bytes = []
+  let a = next(list, at, name, address) else fail
+  expect a && name == "Ann B." && address == "ann@example.org"
+  let b = next(list, at, name, address) else fail
+  expect b && name == "Bob" && address == "bob@x.net"
+  let c = next(list, at, name, address) else fail
+  expect !c
+}

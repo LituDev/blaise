@@ -1,0 +1,80 @@
+// parallel for (spec 9.1): what a loop gives does not depend on how many threads
+// run its parts, nor on which part ends first.
+
+type World {
+  x:     List[F64, max 64]
+  dx:    List[F64, max 64]
+  speed: F64
+  hits:  U32
+}
+
+type Line {
+  first: U32
+  parts: List[U32, max 64]
+}
+
+error Odd { At(U32), Full, Late(U32) }
+
+table marks: Mark[max 16] {
+  n: U32
+}
+
+state world: World = World { x: [], dx: [], speed: 2.0, hits: 0 }
+
+state line: Line = Line { first: 0, parts: [] }
+
+fn double(xs: inout View[U32], size: U32)
+  requires size > 0
+
+fn total(xs: View[F64], size: U32) -> F64
+  requires size > 0
+
+fn step() -> Bool
+  writes world
+
+/// The parts that the second block had, in the order it had them.
+fn order(n: U32, size: U32) -> List[U32, max 64]
+  requires n <= 64 && size > 0
+
+/// Adds 1 to each of xs. The parts numbered in bad fail, once they have.
+fn fails(xs: inout View[U32], bad: View[U32]) -> or Odd
+  requires xs.len <= 64
+  writes line
+
+/// The second block fails at the part numbered `at`.
+fn late(xs: inout View[U32], at: U32) -> U32 or Odd
+  requires xs.len <= 64
+  writes line
+
+fn last_numbers() -> U64
+
+fn below(from: I32, to: I32) -> I64
+
+fn squares(n: U32) -> U64
+  requires n <= 32
+
+fn walk_and_change() -> U32
+
+fn swap_in(was: View[U32], xs: inout View[U32])
+  requires was.len == xs.len
+
+fn heaped(n: U32) -> U32 or NoMemory
+
+fn counted() -> U32
+  reads marks
+
+fn mark(n: U32) -> or Full
+  writes marks
+
+fn nearest(xs: View[U32], to: U32) -> U32?
+
+fn waiter(asks: Chan[U32, max 4], answers: Chan[U32, max 4])
+
+/// The zero bits below the lowest one bit of each of 0..n, in all.
+fn zeros(n: U8) -> U64
+
+/// How many of the whole sixteens of xs are b.
+fn equal_to(xs: View[U8], b: U8) -> U64
+
+/// The digits of the first number of each three of 0..n, in all.
+fn digits(n: U8) -> U64

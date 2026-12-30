@@ -1,0 +1,65 @@
+type Box {
+  xs: Array[U32, 40]
+}
+
+table rows: Row[max 4] {
+  xs: Array[U32, 40]
+}
+
+state box: Box = Box { xs: filled(1) }
+
+fn by_view() -> U32 {
+  box.xs[0] = 1
+  return peek(box.xs)
+}
+
+fn by_value() -> U32 {
+  box.xs[0] = 1
+  return look(box.xs)
+}
+
+fn by_inout() -> U32 {
+  return turns(box.xs)
+}
+
+fn by_id(id: RowId) -> U32 {
+  return bump(rows.at(id).xs)
+}
+
+/// The slice would be read where it was before out grew.
+fn by_slice(xs: inout List[U32]) -> or NoMemory {
+  if xs.len < 3 { return }
+  push_all(xs[1..3], out: xs)?
+}
+
+fn peek(from: View[U32]) -> U32
+  writes box
+{
+  box.xs[0] = 98
+  return if from.len > 0 { from[0] } else { 0 }
+}
+
+fn look(from: Array[U32, 40]) -> U32
+  writes box
+{
+  box.xs[0] = 99
+  return from[0]
+}
+
+fn turns(from: inout Array[U32, 40]) -> U32
+  reads box
+{
+  from[0] = 97
+  return box.xs[0]
+}
+
+fn bump(from: View[U32]) -> U32
+  writes rows
+{
+  for _id, r in edit rows { r.xs[0] = 96 }
+  return if from.len > 0 { from[0] } else { 0 }
+}
+
+fn push_all(from: View[U32], out: inout List[U32]) -> or NoMemory {
+  for x in from { out.push(x)? }
+}

@@ -1,0 +1,8 @@
+type Two {
+  n: Int in 5..=9
+}
+
+state there: Two = Two { n: 7 }
+
+fn get() -> Int in 5..=9
+  reads there

@@ -1,0 +1,23 @@
+// PEM: the -----BEGIN CERTIFICATE----- blocks of keys and certificates.
+
+/// Where the parts of a block are in what was read: its label, the lines of
+/// `Name: value` before its base64, and that.
+type Block {
+  label_at:  Int in 0..=2147483647
+  label_len: Int in 0..=2147483647
+  heads_at:  Int in 0..=2147483647
+  heads_len: Int in 0..=2147483647
+  bytes_at:  Int in 0..=2147483647
+  bytes_len: Int in 0..=2147483647
+}
+
+error PemError { End, Damaged, NoMemory }
+
+/// Finds the next block from `at` on, adds its bytes to `out`, and moves `at`
+/// past it. Text that is no block is skipped, and so is a damaged one. End
+/// when there is no other.
+fn decode(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> Block or PemError
+  ensures result.label_at + result.label_len <= xs.len
+
+/// Adds a block of `bytes`, with no lines before its base64.
+fn encode(label: View[U8], bytes: View[U8], out: inout Bytes) -> or NoMemory

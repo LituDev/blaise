@@ -1,0 +1,13 @@
+fn plain(ys: Array[U8, 1]) -> U8
+
+fn inlined(ys: Array[U8, 1]) -> U8
+
+fn deeper(ys: Array[U8, 1]) -> U8
+
+fn lit(ys: Array[U8, 1]) -> U8
+
+fn passed(ys: Array[U8, 1]) -> U8
+
+fn gen(ys: Array[U8, 1]) -> U8
+
+fn steady(ys: Array[U8, 1]) -> U8

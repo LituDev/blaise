@@ -1,0 +1,201 @@
+// Looks through folders and files in the terminal. It changes nothing.
+//
+//   browse [FOLDER]
+//
+// Up, Down, PageUp, PageDown, Home and End choose, Enter or Right opens a folder,
+// Left goes back up, a letter jumps to a name, Tab shows hidden files, and Escape
+// or Ctrl-C ends.
+
+use browse.folder
+use std.os
+use std.term
+use std.term.screen
+use std.unicode.utf8
+
+type Page {
+  /// The first item that is seen.
+  top: Int in 0..=4095
+  /// What went wrong last.
+  note: Text[max 128]
+}
+
+error Stop { Term(term.TermError), Screen(screen.ScreenError), Folder(folder.FolderError), Usage }
+
+state page: Page = Page { top: 0, note: "" }
+
+fn main(sys: System) -> Exit
+  writes folder.folder, page, screen.drawn, term.typed
+{
+  run(sys) else |e| {
+    term.close(sys)
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  term.close(sys)
+  return Exit.Success
+}
+
+fn run(sys: System) -> or Stop
+  writes folder.folder, page, screen.drawn, term.typed
+{
+  var start: Bytes[max 4096] = []
+  if os.arg_count(sys.args) > 0 {
+    let _ = os.arg(sys.args, at: 0, into: start) else fail Usage
+  } else {
+    let _ = os.getwd(sys.fs, into: start) else fail Usage
+  }
+  folder.enter(sys.fs, path: start) else |e| fail Folder(e)
+  term.open(sys) else |e| fail Term(e)
+  while true {
+    let size = screen.begin(sys)
+    draw(sys.fs, size)
+    screen.show(sys) else |e| fail Screen(e)
+    let e = term.next(sys, within: 3600000) else |e| {
+      if e == Timeout { continue }
+      fail Term(e)
+    }
+    match e {
+      Resized(_) -> {}
+      Pressed(p) -> {
+        if p.key == Escape || (p.ctrl && p.key == Char(0x63)) { return }
+        page.note = ""
+        act(sys.fs, key: p.key, rows: size.height) else |e| { page.note = describe(e) }
+      }
+    }
+  }
+}
+
+fn act(fs: Fs, key: term.Key, rows: Int in 1..=512) -> or folder.FolderError
+  writes folder.folder
+{
+  match key {
+    Up       -> { folder.move_by(-1) }
+    Down     -> { folder.move_by(1) }
+    PageUp   -> { folder.move_by(3 - rows) }
+    PageDown -> { folder.move_by(rows - 3) }
+    Home     -> { folder.move_by(-5000) }
+    End      -> { folder.move_by(5000) }
+    Tab      -> { folder.toggle_hidden(fs)? }
+    Left     -> { folder.leave(fs)? }
+    Right    -> { open(fs)? }
+    Enter    -> { open(fs)? }
+    Char(c)  -> {
+      if c < 128 { folder.jump(c) }
+    }
+    _ -> {}
+  }
+}
+
+fn open(fs: Fs) -> or folder.FolderError
+  writes folder.folder
+{
+  let i = folder.item(folder.chosen()) else return
+  if !i.folder { return }
+  if folder.chosen_path() is some(p) { folder.enter(fs, path: p)? }
+}
+
+fn draw(fs: Fs, size: term.Size)
+  reads folder.folder
+  writes page, screen.drawn
+{
+  var bar = screen.colors(Black, back: Cyan)
+  screen.fill(0, y: 0, width: size.width, height: 1, c: 0x20, style: bar)
+  bar.bold = true
+  let _ = screen.write(1, y: 0, text: folder.path(), style: bar)
+  let half = clamp(size.width / 2, lo: 1, hi: 48)
+  let rows = max(size.height - 2, 0)
+  list(rows, width: half)
+  preview(fs, x: half + 2, rows)
+  let last = size.height - 1
+  var foot = screen.plain()
+  foot.dim = true
+  let _ = screen.write(1, y: last, text: "enter opens  left goes up  tab hidden  esc ends", style: foot)
+  let _ = screen.write(50, y: last, text: page.note, style: screen.colors(Red, back: Default))
+}
+
+fn list(rows: Int in 0..=510, width: Int in 1..=48)
+  reads folder.folder
+  writes page, screen.drawn
+{
+  let chosen = folder.chosen()
+  if page.top > chosen { page.top = chosen }
+  if chosen >= page.top + rows && rows > 0 { page.top = clamp(chosen - rows + 1, lo: 0, hi: 4095) }
+  for row in 0..rows {
+    let at = page.top + row
+    let i = folder.item(at) else break
+    var s = screen.plain()
+    if i.folder { s.fore = Blue }
+    s.reverse = at == chosen
+    screen.fill(0, y: row + 1, width, height: 1, c: 0x20, style: s)
+    let _ = screen.write(1, y: row + 1, text: i.name, style: s)
+    screen.fill(width - 9, y: row + 1, width: 9, height: 1, c: 0x20, style: s)
+    let note: Text[max 130] = if i.folder { "folder" } else { short(i.size) }
+    let _ = screen.write(width - 1 - note.len, y: row + 1, text: note, style: s)
+  }
+  if folder.len() == 0 { let _ = screen.write(1, y: 1, text: "nothing here", style: screen.plain()) }
+}
+
+/// 999, 12 K, 3 M: enough to compare.
+fn short(size: U64) -> Text[max 130] {
+  var n = size
+  let units: Array[Text[max 2], 5] = ["", " K", " M", " G", " T"]
+  var unit: Int in 0..=4 = 0
+  while n > 999 && unit < 4 {
+    n = n / 1000
+    unit = unit + 1
+  }
+  var t: Text[max 130] = describe(min(n, 9999))
+  if t.len <= 128 { t.append(units[unit]) else return t }
+  return t
+}
+
+/// The start of the chosen file, when it is text.
+fn preview(fs: Fs, x: Int in 0..=50, rows: Int in 0..=510)
+  reads folder.folder
+  writes screen.drawn
+{
+  let i = folder.item(folder.chosen()) else return
+  if i.folder { return }
+  let p = folder.chosen_path() else return
+  var quiet = screen.plain()
+  quiet.italic = true
+  var held: Bytes[max 65536] = []
+  read_start(fs, path: p, into: held) else |e| {
+    let _ = screen.write(x, y: 1, text: describe(e), style: quiet)
+    return
+  }
+  for b in held {
+    if b == 0 {
+      let _ = screen.write(x, y: 1, text: "not text", style: quiet)
+      return
+    }
+  }
+  var from: Int in 0..=2147483647 = 0
+  for row in 0..rows {
+    if from >= held.len { return }
+    var to = from
+    var across: I32 = x
+    while to < held.len && held[to] != 10 {
+      let r = utf8.look(held, at: to)
+      to = min(to + max(r.size, 1), 2147483647)
+      if r.c == 13 { continue }
+      // A tab goes to the next eighth place.
+      if r.c == 9 {
+        across = min(across + 8 - abs(across - x) % 8, 100000)
+      } else if across < 1000 {
+        screen.put(across, y: row + 1, c: r.c, style: screen.plain())
+        across = across + screen.width(r.c)
+      }
+    }
+    from = min(to + 1, 2147483647)
+  }
+}
+
+fn read_start(fs: Fs, path: Text[max 4096], into: set Bytes[max 65536]) -> or os.OsError {
+  into = []
+  var f = os.open(fs, path)?
+  let _ = os.read(f, into) else |e| {
+    if e != End { fail e }
+    0
+  }
+}

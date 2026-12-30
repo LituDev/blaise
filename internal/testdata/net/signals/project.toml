@@ -1,0 +1,3 @@
+name       = "signals"
+kind       = "bin"
+stack_max  = 262144

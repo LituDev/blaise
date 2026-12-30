@@ -1,0 +1,12 @@
+src/main.blz:23:17: C002 heavy gives the result of fails or a TaskError, so fails cannot fail itself; it returns U32 or main.Bad (expected a function that returns an optional, or an enum that says what went wrong)
+src/main.blz:25:17: C027 changes takes n as inout; a task shares nothing with its caller, so its parameters are let or sink
+src/main.blz:26:22: C027 sums takes xs as a View, which a task may outlive; its parameters hold what they need
+src/main.blz:27:23: C027 a heavy task uses no sockets, and dials calls net.listen: a light one does, or hand what you read to a channel (expected go light dials(...))
+src/main.blz:28:17: C002 dotted is foreign; a task runs a Blaise function, which may call it
+src/main.blz:29:3: C004 heavy six(1) within: 10 can fail and must be handled (expected heavy six(1) within: 10 else ...)
+src/main.blz:30:11: C036 loads is started by go light and may block: loads -> size, which holds a value of os.File, whose release is not said to never block (expected go heavy loads(...), or heavy f(...) within: ms for the part that may block)
+src/main.blz:82:11: C028 counts writes state seen, so main or a test starts it, which run once; touches may run more than once and start two of its tasks (expected heavy counts(...) in main)
+src/main.blz:82:11: C028 counts writes state seen, which touches also writes; a task's tables and states are its own
+src/main.blz:83:11: C028 counts writes state seen, so one go in the program starts it: two of its tasks would share it (another go starts it at line 82)
+src/main.blz:83:11: C028 counts writes state seen, so main or a test starts it, which run once; touches may run more than once and start two of its tasks (expected heavy counts(...) in main)
+src/main.blz:100:24: V002 index b is not proven below xs.len (expected 0 <= b < xs.len)

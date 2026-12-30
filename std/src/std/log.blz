@@ -1,0 +1,63 @@
+use std.strconv
+use std.time
+
+fn debug(out: Out, clock: Clock, what: View[U8]) {
+  write(out, clock, level: Debug, what)
+}
+
+fn info(out: Out, clock: Clock, what: View[U8]) {
+  write(out, clock, level: Info, what)
+}
+
+fn warn(out: Out, clock: Clock, what: View[U8]) {
+  write(out, clock, level: Warn, what)
+}
+
+fn error_line(out: Out, clock: Clock, what: View[U8]) {
+  write(out, clock, level: Error, what)
+}
+
+fn field(line: inout Text[max 4096], key: View[U8], value: View[U8]) {
+  var plain = value.len > 0
+  for x in value {
+    if x <= 32 || x == 0x22 || x == 0x3D || x == 127 { plain = false }
+  }
+  var more: Bytes[max 4096] = []
+  put(more, xs: " ")
+  put(more, xs: key)
+  put(more, xs: "=")
+  if plain {
+    put(more, xs: value)
+  } else {
+    var quoted: Bytes = []
+    strconv.quote(value, out: quoted) else |e| {
+      put(more, xs: describe(e))
+      return
+    }
+    put(more, xs: quoted)
+  }
+  let text = utf8(more) else "?"
+  if line.len + text.len <= 4096 { line.append(text) else return }
+}
+
+fn write(out: Out, clock: Clock, level: Level, what: View[U8]) {
+  var line: Bytes[max 4096] = []
+  put(line, xs: time.iso(time.date(time.now(clock))))
+  put(line, xs: match level {
+    Debug -> " DEBUG "
+    Info  -> " INFO "
+    Warn  -> " WARN "
+    Error -> " ERROR "
+  })
+  let start = line.len
+  put(line, xs: what)
+  for i in start..line.len {
+    if line[i] == 10 || line[i] == 13 { line[i] = 32 }
+  }
+  out.write_line(utf8(line) else "a line that is not UTF-8")
+}
+
+fn put(line: inout Bytes[max 4096], xs: View[U8]) {
+  let room = 4096 - line.len
+  line.append(xs[0..min(xs.len, room)]) else return
+}

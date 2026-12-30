@@ -1,0 +1,233 @@
+use std.bytes
+use std.os
+use std.path
+
+const SLASH: U8 = 0x2F
+
+fn read_file(fs: FsRead, path: Text[max 4096], most: Int in 0..=2147483647, out: inout Bytes) -> or FilesError {
+  var f = os.open(fs, path) else |e| fail File(e)
+  var piece: Bytes[max 65536] = []
+  let start = out.len
+  while true {
+    let _ = os.read(f, into: piece) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    if out.len + piece.len > start + most { fail TooLong }
+    out.append(piece) else fail NoMemory
+  }
+}
+
+fn write_file(fs: Fs, path: Text[max 4096], bytes: View[U8]) -> or FilesError {
+  var f = os.create(fs, path) else |e| fail File(e)
+  os.write(f, bytes) else |e| fail File(e)
+  os.close(f) else |e| fail File(e)
+}
+
+fn mkdir_all(fs: Fs, path: Text[max 4096]) -> or FilesError {
+  var part: Bytes = []
+  part.append(path) else fail NoMemory
+  for i in 1..part.len {
+    if part[i] == SLASH { make(fs, path: part[0..i])? }
+  }
+  make(fs, path: part)?
+}
+
+fn remove_all(fs: Fs, path: Text[max 4096]) -> or FilesError {
+  if why_not(fs, path) is some(e) {
+    if e == NotFound { return }
+    fail File(e)
+  }
+  var left: Bytes = []
+  walk(path, left)?
+  var all: Bytes = []
+  var one: Bytes = []
+  var e = blank()
+  while true {
+    let more = next(fs, left, path: one, entry: e)?
+    if !more { break }
+    all.append(one) else fail NoMemory
+    all.push(if e.folder { 1 } else { 2 }) else fail NoMemory
+    all.push(0) else fail NoMemory
+  }
+  // What is in a directory comes after it, so the last goes first.
+  while all.len > 0 {
+    take_last(all, one)?
+    let kind = one.pop() else return
+    let name = text(one)?
+    if kind == 1 {
+      os.remove_dir(fs, path: name) else |e| fail File(e)
+    } else {
+      os.remove(fs, path: name) else |e| fail File(e)
+    }
+  }
+}
+
+fn walk(root: Text[max 4096], left: inout Bytes) -> or FilesError {
+  left.truncate(0)
+  left.append(root) else fail NoMemory
+  left.push(0) else fail NoMemory
+}
+
+fn next(fs: FsRead, left: inout Bytes, path: inout Bytes, entry: inout Entry) -> Bool or FilesError {
+  if left.len == 0 { return false }
+  take_last(left, one: path)?
+  let name = text(path)?
+  var info = nothing()
+  os.lstat(fs, path: name, out: info) else |e| fail File(e)
+  if info.folder {
+    var names: Bytes = []
+    var order: List[bytes.Span] = []
+    list(fs, path, names, order)?
+    while order.len > 0 {
+      let s = order.pop() else break
+      if s.at + s.len <= names.len { join(path, name: names[s.at..s.at + s.len], out: left)? }
+      left.push(0) else fail NoMemory
+    }
+  }
+  entry = Entry { folder: info.folder, link: info.link, size: info.size }
+  return true
+}
+
+fn blank() -> Entry {
+  return Entry { folder: false, link: false, size: 0 }
+}
+
+fn glob(fs: FsRead, pattern: Text[max 4096], out: inout Bytes) -> or FilesError {
+  let _ = path.matches(pattern, name: "") else fail BadPattern
+  if pattern.len == 0 { return }
+  var bases: Bytes = []
+  if path.is_abs(pattern) { bases.push(SLASH) else fail NoMemory }
+  bases.push(0) else fail NoMemory
+  var all: Bytes = []
+  all.append(pattern) else fail NoMemory
+  var at: Int in 0..=2147483647 = 0
+  while bytes.split_seq(all, sep: SLASH, at) is some(p) {
+    if p.len > 0 {
+      var found: Bytes = []
+      step(fs, bases, part: all[p.at..p.at + p.len], out: found)?
+      bases = found
+    }
+  }
+  out.append(bases) else fail NoMemory
+}
+
+/// The paths one part of a pattern leads to from each of `bases`.
+fn step(fs: FsRead, bases: View[U8], part: View[U8], out: inout Bytes) -> or FilesError {
+  var at: Int in 0..=2147483647 = 0
+  while bytes.split_seq(bases, sep: 0, at) is some(b) {
+    if b.at + b.len < bases.len {
+      if bytes.index_any(part, any: "*?[\\") == none {
+        plain(fs, base: bases[b.at..b.at + b.len], name: part, out)?
+      } else {
+        matching(fs, base: bases[b.at..b.at + b.len], part, out)?
+      }
+    }
+  }
+}
+
+fn plain(fs: FsRead, base: View[U8], name: View[U8], out: inout Bytes) -> or FilesError {
+  var whole: Bytes = []
+  join(base, name, out: whole)?
+  if why_not(fs, path: text(whole)?) != none { return }
+  out.append(whole) else fail NoMemory
+  out.push(0) else fail NoMemory
+}
+
+fn matching(fs: FsRead, base: View[U8], part: View[U8], out: inout Bytes) -> or FilesError {
+  var names: Bytes = []
+  var order: List[bytes.Span] = []
+  let here: Text[max 4096] = if base.len == 0 { "." } else { text(base)? }
+  if !folder(fs, path: here) { return }
+  list(fs, path: here, names, order)?
+  for s in order {
+    if s.at + s.len <= names.len {
+      let fits = path.matches(part, name: names[s.at..s.at + s.len]) else fail BadPattern
+      if fits {
+        join(base, name: names[s.at..s.at + s.len], out)?
+        out.push(0) else fail NoMemory
+      }
+    }
+  }
+}
+
+/// The names in a directory, and where they are, in order.
+fn list(fs: FsRead, path: View[U8], names: inout Bytes, order: inout List[bytes.Span]) -> or FilesError {
+  var d = os.open_dir(fs, path: text(path)?) else |e| fail File(e)
+  var name: Bytes[max 1024] = []
+  while true {
+    let len = os.next_name(d, into: name) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    let at: Int in 0..=2147483647 = narrow(names.len) else fail TooLong
+    names.append(name) else fail NoMemory
+    place(names, order, s: bytes.Span { at, len })?
+  }
+}
+
+/// Puts a name where it belongs among those before it.
+fn place(names: View[U8], order: inout List[bytes.Span], s: bytes.Span) -> or FilesError {
+  order.push(s) else fail NoMemory
+  if s.at + s.len > names.len { return }
+  var i: Int in 0..=2147483647 = max(order.len - 1, 0)
+  while i > 0 {
+    let before = order[i - 1]
+    if before.at + before.len > names.len { return }
+    if bytes.compare(names[before.at..before.at + before.len], b: names[s.at..s.at + s.len]) <= 0 { return }
+    order[i] = before
+    order[i - 1] = s
+    i = i - 1
+  }
+}
+
+fn join(base: View[U8], name: View[U8], out: inout Bytes) -> or FilesError {
+  out.append(base) else fail NoMemory
+  if base.len > 0 && base[base.len - 1] != SLASH { out.push(SLASH) else fail NoMemory }
+  out.append(name) else fail NoMemory
+}
+
+/// Moves the last of some paths, each with a zero byte after it, to `one`.
+fn take_last(all: inout Bytes, one: inout Bytes) -> or FilesError {
+  let _ = all.pop()
+  let from = bytes.last_index_byte(all, b: 0)
+  let at = if from is some(i) { i + 1 } else { 0 }
+  one.truncate(0)
+  if at <= all.len {
+    one.append(all[at..]) else fail NoMemory
+    all.truncate(at)
+  }
+}
+
+fn text(xs: View[U8]) -> Text[max 4096] or FilesError {
+  var held: Bytes[max 4096] = []
+  held.append(xs) else fail TooLong
+  return utf8(held) else fail NotText
+}
+
+fn nothing() -> os.Info {
+  return os.Info { size: 0, modified: 0, mode: 0, folder: false, link: false }
+}
+
+/// Why nothing can be said of a path; none when it is there.
+fn why_not(fs: FsRead, path: Text[max 4096]) -> os.OsError? {
+  var info = nothing()
+  os.lstat(fs, path, out: info) else |e| return some(e)
+  return none
+}
+
+fn folder(fs: FsRead, path: Text[max 4096]) -> Bool {
+  var info = nothing()
+  var lost = false
+  os.stat(fs, path, out: info) else |e| { lost = e != Exists }
+  return !lost && info.folder
+}
+
+/// Makes one directory, unless it is there.
+fn make(fs: Fs, path: View[U8]) -> or FilesError {
+  let name = text(path)?
+  os.mkdir(fs, path: name) else |e| {
+    if e == Exists && folder(fs, path: name) { return }
+    fail File(e)
+  }
+}

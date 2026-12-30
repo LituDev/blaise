@@ -1,0 +1,29 @@
+// The workers, which walk through the folders and search what is in them. Each
+// works off the folders it finds, and gives some to whoever has none.
+
+use seek.search
+
+enum Job {
+  /// All below it.
+  Folder(Text[max 4096])
+  File(Text[max 4096])
+  Piece(Text[max 4096], search.Part)
+}
+
+/// What the workers say of the jobs: there is one more, or one is done. More is
+/// said before the job is there, so that none is left when as many are done.
+enum News { More, Done }
+
+type Desk {
+  jobs: Chan[Job, max 64]
+  news: Chan[News, max 256]
+}
+
+type Tally {
+  lines:  Count
+  files:  Count
+  failed: Count
+}
+
+/// A worker: does jobs until there are no more.
+fn work(fs: FsRead, want: search.Want, desk: Desk, tallies: Chan[Tally, max 16], out: Out, log: Out)

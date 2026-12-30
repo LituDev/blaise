@@ -1,0 +1,9 @@
+test "each value once" {
+  var s: Set[U32, max 3] = new()
+  let first = add(s, x: 7) else fail
+  let again = add(s, x: 7) else fail
+  expect first && !again && len(s) == 1
+  expect has(s, x: 7) && !has(s, x: 8)
+  expect remove(s, x: 7) && !remove(s, x: 7)
+  expect len(s) == 0
+}

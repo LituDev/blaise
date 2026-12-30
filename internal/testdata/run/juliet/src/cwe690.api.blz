@@ -1,0 +1,21 @@
+use stdio
+
+/// Juliet: CWE690_NULL_Deref_From_Return__char_malloc_01.c
+fn cwe690_char_malloc_01_good() -> U8
+  writes m690_char
+
+/// Juliet: CWE690_NULL_Deref_From_Return__int_malloc_01.c
+fn cwe690_int_malloc_01_good() -> I32
+  writes m690_int
+
+/// Juliet: CWE690_NULL_Deref_From_Return__int64_t_calloc_01.c
+fn cwe690_int64_t_calloc_01_good() -> I64
+  writes m690_int64_t
+
+/// Juliet: CWE690_NULL_Deref_From_Return__struct_calloc_01.c
+fn cwe690_struct_calloc_01_good() -> I32
+  writes m690_struct
+
+/// Juliet: CWE690_NULL_Deref_From_Return__fopen_01.c
+fn cwe690_fopen_01_good() -> Int in 0..=100 or stdio.IoError
+  reads stdio.files

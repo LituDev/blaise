@@ -1,0 +1,449 @@
+use cnum
+use json.chars
+
+const QUOTE: U8 = 0x22
+const COMMA: U8 = 0x2C
+const COLON: U8 = 0x3A
+
+/// An array or object the parser is inside, and its last value so far.
+type Frame {
+  node:   NodeId
+  last:   NodeId
+  object: Bool
+}
+
+enum Step { Done, OpenArray, OpenObject }
+
+table nodes: Node[max 4194304] {
+  kind:     Kind
+  next:     NodeId?
+  prev:     NodeId?
+  child:    NodeId?
+  named:    Bool
+  name_at:  Int in 0..=16777216
+  name_len: Int in 0..=16777216
+  text_at:  Int in 0..=16777216
+  text_len: Int in 0..=16777216
+  number:   F64
+  whole:    I32
+}
+
+fn parse(buf: Bytes[max 16777216]) -> Parsed or JsonError {
+  store.position = 0
+  if buf.len == 0 { fail Invalid }
+  let mark = store.bytes.len
+  let root = nodes.insert(blank()) else fail NoRoom
+  var at: Int in 0..=16777216 = chars.skip_space(buf, at: chars.after_bom(buf))
+  build(buf, at, root) else |e| {
+    store.position = min(at, buf.len - 1)
+    // When what was made cannot be removed, that is what the caller hears.
+    discard(root, mark)?
+    fail e
+  }
+  return Parsed { root, end: at }
+}
+
+fn error_position() -> Int in 0..=16777216 {
+  return store.position
+}
+
+fn delete(root: NodeId) -> or JsonError {
+  var at: NodeId? = some(root)
+  var held: NodeId? = none
+  for _i in 0..8388610 {
+    if at is some(id) {
+      let n = nodes.get(id) else fail Stale
+      let after = n.next
+      if n.child is some(inside) {
+        hold(id, under: held)?
+        held = at
+        at = some(inside)
+      } else {
+        nodes.remove(id) else fail Stale
+        at = after
+      }
+    } else {
+      let id = held else break
+      let n = nodes.get(id) else fail Stale
+      at = n.next
+      held = n.child
+      nodes.remove(id) else fail Stale
+    }
+  }
+  if nodes.len == 0 { store.bytes = [] }
+}
+
+fn kind(id: NodeId) -> Kind or JsonError {
+  let n = nodes.get(id) else fail Stale
+  return n.kind
+}
+
+fn number(id: NodeId) -> F64 or JsonError {
+  let n = nodes.get(id) else fail Stale
+  return n.number
+}
+
+fn whole(id: NodeId) -> I32 or JsonError {
+  let n = nodes.get(id) else fail Stale
+  return n.whole
+}
+
+fn text(id: NodeId, name: Bool, out: set Bytes[max 16777216]) -> Bool or JsonError {
+  out = []
+  let n = nodes.get(id) else fail Stale
+  let has = if name { n.named } else { n.kind == String }
+  let from = if name { n.name_at } else { n.text_at }
+  let len = if name { n.name_len } else { n.text_len }
+  if has { chars.c_string(store.bytes, from, len, out) else fail Stale }
+  return has
+}
+
+fn quote(id: NodeId, name: Bool, out: inout Bytes[max 16777216]) -> or JsonError {
+  let n = nodes.get(id) else fail Stale
+  let has = if name { n.named } else { n.kind == String }
+  let from = if name { n.name_at } else { n.text_at }
+  let len = if name { n.name_len } else { n.text_len }
+  chars.quote(store.bytes, from, len: if has { len } else { 0 }, out) else fail NoRoom
+}
+
+fn info(id: NodeId) -> Info or JsonError {
+  let n = nodes.get(id) else fail Stale
+  return Info { kind: n.kind, next: n.next, prev: n.prev, child: n.child, named: n.named, number: n.number, whole: n.whole }
+}
+
+fn child(id: NodeId) -> NodeId? {
+  let n = nodes.get(id) else return none
+  return n.child
+}
+
+fn next(id: NodeId) -> NodeId? {
+  let n = nodes.get(id) else return none
+  return n.next
+}
+
+fn member(id: NodeId, name: Bytes[max 16777216], exact: Bool) -> NodeId? {
+  var at = child(id)
+  for _i in 0..4194304 {
+    let c = at else return none
+    let n = nodes.get(c) else return none
+    let from = n.name_at
+    let len = n.name_len
+    let named = n.named
+    let after = n.next
+    if !named && exact { return none }
+    if named && chars.same_name(store.bytes, from, len, name, exact) { return at }
+    at = after
+  }
+  return none
+}
+
+fn same_text(a: NodeId, b: NodeId) -> Bool or JsonError {
+  let x = nodes.get(a) else fail Stale
+  let y = nodes.get(b) else fail Stale
+  return chars.same_pair(store.bytes, a: x.text_at, a_len: x.text_len, b: y.text_at, b_len: y.text_len, exact: true)
+}
+
+fn member_like(object: NodeId, like: NodeId, exact: Bool) -> NodeId? {
+  let want = nodes.get(like) else return none
+  if !want.named { return none }
+  let name_at = want.name_at
+  let name_len = want.name_len
+  var at = child(object)
+  for _i in 0..4194304 {
+    let c = at else return none
+    let n = nodes.get(c) else return none
+    let after = n.next
+    if !n.named && exact { return none }
+    if n.named && chars.same_pair(store.bytes, a: n.name_at, a_len: n.name_len, b: name_at, b_len: name_len, exact) { return at }
+    at = after
+  }
+  return none
+}
+
+fn create(kind: Kind) -> NodeId or JsonError {
+  var made = blank()
+  made.kind = kind
+  return nodes.insert(made) else fail NoRoom
+}
+
+fn clone(id: NodeId) -> NodeId or JsonError {
+  let n = nodes.get(id) else fail Stale
+  var made = blank()
+  made.kind = n.kind
+  made.named = n.named
+  made.name_at = n.name_at
+  made.name_len = n.name_len
+  made.text_at = n.text_at
+  made.text_len = n.text_len
+  made.number = n.number
+  made.whole = n.whole
+  return nodes.insert(made) else fail NoRoom
+}
+
+fn retype(id: NodeId, kind: Kind) -> or JsonError {
+  let n = nodes.edit(id) else fail Stale
+  n.kind = kind
+}
+
+fn set_number(id: NodeId, value: F64) -> or JsonError {
+  let n = nodes.edit(id) else fail Stale
+  n.number = value
+  n.whole = cnum.to_int(value)
+}
+
+fn set_text(id: NodeId, text: Bytes[max 16777216], name: Bool) -> or JsonError {
+  let from = store.bytes.len
+  store.bytes.append(text) else fail NoRoom
+  let n = nodes.edit(id) else fail Stale
+  if name {
+    n.named = true
+    n.name_at = from
+    n.name_len = text.len
+  } else {
+    n.text_at = from
+    n.text_len = text.len
+  }
+}
+
+fn relink(id: NodeId, next: NodeId?, prev: NodeId?, child: NodeId?) -> or JsonError {
+  let n = nodes.edit(id) else fail Stale
+  n.next = next
+  n.prev = prev
+  n.child = child
+}
+
+fn compact() -> or JsonError {
+  store.spare = []
+  for n in edit nodes {
+    let name_at = n.name_at
+    let text_at = n.text_at
+    if name_at + n.name_len > store.bytes.len || text_at + n.text_len > store.bytes.len { fail Stale }
+    n.name_at = store.spare.len
+    store.spare.append(store.bytes[name_at..name_at + n.name_len]) else fail NoRoom
+    n.text_at = store.spare.len
+    store.spare.append(store.bytes[text_at..text_at + n.text_len]) else fail NoRoom
+  }
+  store.bytes = []
+  store.bytes.append(store.spare) else fail NoRoom
+  store.spare = []
+}
+
+fn blank() -> Node {
+  return Node { kind: Unset, next: none, prev: none, child: none, named: false, name_at: 0, name_len: 0, text_at: 0, text_len: 0, number: 0.0, whole: 0 }
+}
+
+/// While `delete` removes what an array or object holds, the array or
+/// object waits in a list of its own, linked through `child`.
+fn hold(id: NodeId, under: NodeId?) -> or JsonError
+  writes nodes
+{
+  let n = nodes.edit(id) else fail Stale
+  n.child = under
+}
+
+/// Removes what a failed parse made: its nodes, and its strings. Fails
+/// when the nodes cannot all be removed.
+fn discard(root: NodeId, mark: Int in 0..=16777216) -> or JsonError
+  writes nodes, store
+{
+  delete(root)?
+  if mark <= store.bytes.len { store.bytes.truncate(mark) }
+}
+
+/// Parses the value at `at` into `root`, and everything inside it. Where
+/// the original calls itself for each array and object, this keeps the
+/// ones it is inside in `open`.
+fn build(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, root: NodeId) -> or JsonError
+  writes nodes, store
+{
+  var open: List[Frame, max 1000] = []
+  var item = root
+  while true {
+    let step = value(buf, at, item, depth: open.len)?
+    if step == Done {
+      let more = after(buf, at, open, item)?
+      if !more { return }
+    } else {
+      item = descend(buf, at, item, object: step == OpenObject, open)?
+    }
+  }
+}
+
+/// parse_value: fills `item` with a literal, a string or a number, or
+/// opens an array or object.
+fn value(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, item: NodeId, depth: Int in 0..=1000) -> Step or JsonError
+  writes nodes, store
+{
+  if at >= buf.len { fail Invalid }
+  let c = buf[at]
+  if c == QUOTE { return string_value(buf, at, item) }
+  if c == 0x2D || (c >= 0x30 && c <= 0x39) { return number_value(buf, at, item) }
+  if c == 0x5B || c == 0x7B { return open_at(buf, at, item, depth) }
+  return literal(buf, at, item)
+}
+
+fn literal(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, item: NodeId) -> Step or JsonError
+  writes nodes
+{
+  let left = buf.len - at
+  if left >= 4 && buf[at] == 0x6E && buf[at + 1] == 0x75 && buf[at + 2] == 0x6C && buf[at + 3] == 0x6C {
+    mark(item, kind: Null, whole: 0)?
+    at = at + 4
+    return Done
+  }
+  if left >= 5 && buf[at] == 0x66 && buf[at + 1] == 0x61 && buf[at + 2] == 0x6C && buf[at + 3] == 0x73 && buf[at + 4] == 0x65 {
+    mark(item, kind: False, whole: 0)?
+    at = at + 5
+    return Done
+  }
+  if left >= 4 && buf[at] == 0x74 && buf[at + 1] == 0x72 && buf[at + 2] == 0x75 && buf[at + 3] == 0x65 {
+    mark(item, kind: True, whole: 1)?
+    at = at + 4
+    return Done
+  }
+  fail Invalid
+}
+
+fn mark(item: NodeId, kind: Kind, whole: I32) -> or JsonError
+  writes nodes
+{
+  let n = nodes.edit(item) else fail Stale
+  n.kind = kind
+  n.whole = whole
+}
+
+fn string_value(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, item: NodeId) -> Step or JsonError
+  writes nodes, store
+  requires at < buf.len
+{
+  let from = store.bytes.len
+  chars.unquote(buf, at, out: store.bytes) else |e| {
+    if e == NoRoom { fail NoRoom }
+    fail Invalid
+  }
+  let len = store.bytes.len - from
+  let n = nodes.edit(item) else fail Stale
+  n.kind = String
+  n.text_at = from
+  n.text_len = len
+  return Done
+}
+
+/// parse_number: strtod on the bytes that can belong to a number.
+fn number_value(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, item: NodeId) -> Step or JsonError
+  writes nodes
+{
+  let len = chars.number_len(buf, at)
+  if len == 0 { fail Invalid }
+  var used: Int in 0..=16777216
+  let d = cnum.read(buf, at, len, used)
+  if used == 0 || used > len { fail Invalid }
+  let n = nodes.edit(item) else fail Stale
+  n.kind = Number
+  n.number = d
+  n.whole = cnum.to_int(d)
+  at = at + used
+  return Done
+}
+
+/// The start of parse_array and parse_object: an empty one is done, and
+/// one with something in it is left for `descend`.
+fn open_at(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, item: NodeId, depth: Int in 0..=1000) -> Step or JsonError
+  writes nodes
+  requires at < buf.len
+{
+  if depth >= 1000 { fail TooDeep }
+  let object = buf[at] == 0x7B
+  let kind = if object { Object } else { Array }
+  let closer: U8 = if object { 0x7D } else { 0x5D }
+  at = chars.skip_space(buf, at: at + 1)
+  if at >= buf.len {
+    at = at - 1
+    fail Invalid
+  }
+  mark(item, kind, whole: 0)?
+  if buf[at] == closer {
+    at = at + 1
+    return Done
+  }
+  return if object { OpenObject } else { OpenArray }
+}
+
+/// Makes the first value of the array or object `item` and goes into it.
+fn descend(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, item: NodeId, object: Bool, open: inout List[Frame, max 1000]) -> NodeId or JsonError
+  writes nodes, store
+{
+  let first = nodes.insert(blank()) else fail NoRoom
+  let n = nodes.edit(item) else fail Stale
+  n.child = some(first)
+  open.push(Frame { node: item, last: first, object }) else fail TooDeep
+  if object { name(buf, at, item: first)? }
+  return first
+}
+
+/// The name of a member and the colon after it.
+fn name(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, item: NodeId) -> or JsonError
+  writes nodes, store
+{
+  if at >= buf.len { fail Invalid }
+  let from = store.bytes.len
+  chars.unquote(buf, at, out: store.bytes) else |e| {
+    if e == NoRoom { fail NoRoom }
+    fail Invalid
+  }
+  let len = store.bytes.len - from
+  let n = nodes.edit(item) else fail Stale
+  n.named = true
+  n.name_at = from
+  n.name_len = len
+  at = chars.skip_space(buf, at)
+  if at >= buf.len || buf[at] != COLON { fail Invalid }
+  at = chars.skip_space(buf, at: at + 1)
+}
+
+/// What follows a finished value: a comma and the next value of the array
+/// or object it is in, or the end of that one, which is then a finished
+/// value too. False when the root is finished.
+fn after(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, open: inout List[Frame, max 1000], item: inout NodeId) -> Bool or JsonError
+  writes nodes, store
+{
+  while open.pop() is some(top) {
+    at = chars.skip_space(buf, at)
+    if at < buf.len && buf[at] == COMMA {
+      item = sibling(buf, at, top, open)?
+      return true
+    }
+    let closer: U8 = if top.object { 0x7D } else { 0x5D }
+    if at >= buf.len || buf[at] != closer { fail Invalid }
+    close(top)?
+    at = at + 1
+  }
+  return false
+}
+
+/// Makes the value after the comma at `at` and links it after the last.
+fn sibling(buf: Bytes[max 16777216], at: inout Int in 0..=16777216, top: Frame, open: inout List[Frame, max 1000]) -> NodeId or JsonError
+  writes nodes, store
+  requires at < buf.len
+{
+  let made = nodes.insert(blank()) else fail NoRoom
+  let n = nodes.edit(made) else fail Stale
+  n.prev = some(top.last)
+  let last = nodes.edit(top.last) else fail Stale
+  last.next = some(made)
+  open.push(Frame { node: top.node, last: made, object: top.object }) else fail TooDeep
+  if top.object && at + 1 >= buf.len { fail Invalid }
+  at = chars.skip_space(buf, at: at + 1)
+  if top.object { name(buf, at, item: made)? }
+  return made
+}
+
+/// The end of an array or object: its first value points back at its last.
+fn close(top: Frame) -> or JsonError
+  writes nodes
+{
+  let n = nodes.get(top.node) else fail Stale
+  let head = n.child else fail Stale
+  let h = nodes.edit(head) else fail Stale
+  h.prev = some(top.last)
+}

@@ -1,0 +1,13 @@
+// Base32 (RFC 4648), with = padding.
+
+/// Std is A to Z and 2 to 7; Hex is 0 to 9 and A to V, which keeps the order
+/// of what it encodes.
+enum Alphabet { Std, Hex }
+
+error Base32Error { Malformed, NoMemory }
+
+/// Adds the text of `xs` to `out`.
+fn encode(xs: View[U8], alphabet: Alphabet, out: inout Bytes) -> or NoMemory
+
+/// Adds the bytes `xs` stands for to `out`. Line ends in it are skipped.
+fn decode(xs: View[U8], alphabet: Alphabet, out: inout Bytes) -> or Base32Error

@@ -1,0 +1,23 @@
+/// An optional in an optional: the last of a list of optionals, if there is one.
+fn last(o: U8?) -> U8 {
+  var os: List[U8?, max 4] = [some(1), o]
+  let popped = os.pop()
+  if popped is some(inner) {
+    if inner is some(v) { return v }
+    return 100
+  }
+  return 200
+}
+
+/// What a test says of the value in both holds.
+fn index(o: U8?, xs: Array[U8, 4]) -> U8 {
+  let two = wrap(o)
+  if two is some(inner) {
+    if inner is some(i) {
+      if i < 4 { return xs[i] }
+    }
+  }
+  return 9
+}
+
+fn wrap[T](x: T) -> T? { return some(x) }

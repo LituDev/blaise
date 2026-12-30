@@ -1,0 +1,15 @@
+import cpp "pool.h" {
+  type Buf = owned "int*" release "pool_free"
+
+  fn make(n: I32) -> Buf
+    = "pool_make($n)"
+    nothrow
+
+  fn read(b: Buf) -> I32
+    = "*$b"
+    nothrow
+
+  fn live() -> I32
+    = "pool_live()"
+    nothrow
+}

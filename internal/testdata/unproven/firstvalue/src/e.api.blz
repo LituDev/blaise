@@ -1,0 +1,35 @@
+use zed
+
+type One {
+  n: Int in 5..=9
+}
+
+error Bad { Bad }
+
+table items: Item[max 4] {
+  n: U32
+}
+
+/// Each has its first value before the next one, and none may ask for it before.
+state asks: One = One { n: later.n }
+
+state calls: One = One { n: get() }
+
+state counts: One = One { n: 5 + items.len }
+
+state puts: One = One { n: fill() }
+
+state beyond: One = One { n: zed.get() }
+
+state goes: One = One { n: some_of(1) else return }
+
+state stops: One = One { n: if some_of(1) == none { return } else { 6 } }
+
+state fails: One = One { n: some_of(1) else fail Bad }
+
+state fine: One = One { n: some_of(1) else 6 }
+
+state later: One = One { n: 7 }
+
+fn used(xs: Array[U8, 5]) -> U8
+  reads asks

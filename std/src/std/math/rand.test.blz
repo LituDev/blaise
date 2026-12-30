@@ -1,0 +1,36 @@
+use std.math
+
+test "below stays below, and reaches every value" {
+  var r = new(3)
+  var seen: Array[Bool, 6] = filled(false)
+  for _i in 0..500 {
+    let x = int_n(r, n: 6)
+    if x < 6 { seen[x] = true }
+    let u = math.unit(uint64(r))
+    expect u >= 0.0 && u < 1.0
+  }
+  for s in seen { expect s }
+  expect int_n(r, n: 1) == 0
+}
+
+test "shuffled, and the bell curve" {
+  var r = new(5)
+  var xs: Array[U32, 52] = filled(0)
+  for i in 0..52 { xs[i] = i }
+  shuffle(r, xs)
+  var sum: U64 = 0
+  var moved: U32 = 0
+  for i in 0..52 {
+    sum = sum + xs[i] % 52
+    if xs[i] != i && moved < 100 { moved = moved + 1 }
+  }
+  expect sum == 1326 && moved > 40
+  var mean = 0.0
+  var square = 0.0
+  for _i in 0..20000 {
+    let x = norm_float64(r)
+    mean = mean + x / 20000.0
+    square = square + x * x / 20000.0
+  }
+  expect abs(mean) < 0.03 && abs(square - 1.0) < 0.05
+}

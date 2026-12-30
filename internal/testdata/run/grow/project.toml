@@ -1,0 +1,4 @@
+name = "grow"
+kind = "lib"
+stack_max = 65536
+heap_max = 1048576

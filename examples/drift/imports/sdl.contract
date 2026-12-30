@@ -1,0 +1,130 @@
+// The parts of SDL3 the game uses: a window, a renderer that fills
+// rectangles and draws debug text, the keyboard state and the clock.
+
+import cpp "SDL3/SDL.h" link "sdl3" {
+  type Window = owned "SDL_Window*" release "SDL_DestroyWindow"
+  type Renderer = owned "SDL_Renderer*" release "SDL_DestroyRenderer"
+  type Surface = owned "SDL_Surface*" release "SDL_DestroySurface"
+
+  /// A rectangle in render coordinates: SDL_FRect.
+  type Rect = struct "SDL_FRect" {
+    x: F32
+    y: F32
+    w: F32
+    h: F32
+  }
+
+  error SdlError {
+    Failed
+  }
+
+  /// Starts the video subsystem.
+  fn init() -> or SdlError
+    = "SDL_Init(SDL_INIT_VIDEO)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  /// Stops every subsystem.
+  fn quit()
+    = "SDL_Quit()"
+    nothrow from docs
+
+  fn create_window(title: Text[max 64], w: Int in 1..=4096, h: Int in 1..=4096) -> Window or SdlError
+    = "SDL_CreateWindow($title.cstr, $w, $h, SDL_WINDOW_HIGH_PIXEL_DENSITY)"
+    result null -> SdlError.Failed from docs
+    nul -> SdlError.Failed
+    nothrow from docs
+
+  fn create_renderer(win: inout Window) -> Renderer or SdlError
+    = "SDL_CreateRenderer($win, nullptr)"
+    result null -> SdlError.Failed from docs
+    nothrow from docs
+
+  /// Draws in a w by h space scaled to fit the window, letterboxed.
+  fn logical_size(ren: inout Renderer, w: Int in 1..=4096, h: Int in 1..=4096) -> or SdlError
+    = "SDL_SetRenderLogicalPresentation($ren, $w, $h, SDL_LOGICAL_PRESENTATION_LETTERBOX)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  /// Waits for the display before each present: 1 on, 0 off.
+  fn vsync(ren: inout Renderer, on: Int in 0..=1) -> or SdlError
+    = "SDL_SetRenderVSync($ren, $on)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  /// Reads pending events from the system into SDL's queue.
+  fn pump()
+    = "SDL_PumpEvents()"
+    nothrow from docs
+
+  /// Whether the queue holds a quit event (the window was closed).
+  fn quit_requested() -> Bool
+    = "SDL_HasEvent(SDL_EVENT_QUIT)"
+    nothrow from docs
+
+  /// Empties the queue: the game reads the keyboard state, not events.
+  fn flush()
+    = "SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST)"
+    nothrow from docs
+
+  /// Whether the key with this scancode is held now.
+  fn key_down(code: Int in 0..=511) -> Bool
+    = "SDL_GetKeyboardState(nullptr)[$code]"
+    nothrow from docs
+
+  /// Milliseconds since init.
+  fn ticks() -> U64
+    = "SDL_GetTicks()"
+    nothrow from docs
+
+  fn color(ren: inout Renderer, r: U8, g: U8, b: U8, a: U8) -> or SdlError
+    = "SDL_SetRenderDrawColor($ren, $r, $g, $b, $a)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  /// Blends what is drawn with what is below by its alpha.
+  fn blend(ren: inout Renderer) -> or SdlError
+    = "SDL_SetRenderDrawBlendMode($ren, SDL_BLENDMODE_BLEND)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  fn clear(ren: inout Renderer) -> or SdlError
+    = "SDL_RenderClear($ren)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  fn fill(ren: inout Renderer, r: Rect) -> or SdlError
+    = "SDL_RenderFillRect($ren, $r.ptr)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  /// Draws text in SDL's 8 by 8 pixel debug font.
+  fn text(ren: inout Renderer, x: F32, y: F32, t: Text[max 128]) -> or SdlError
+    = "SDL_RenderDebugText($ren, $x, $y, $t.cstr)"
+    result false -> SdlError.Failed from docs
+    nul -> SdlError.Failed
+    nothrow from docs
+
+  /// Scales what is drawn next; text drawn at scale 2 is 16 pixels high.
+  fn scale(ren: inout Renderer, sx: F32, sy: F32) -> or SdlError
+    = "SDL_SetRenderScale($ren, $sx, $sy)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  fn present(ren: inout Renderer) -> or SdlError
+    = "SDL_RenderPresent($ren)"
+    result false -> SdlError.Failed from docs
+    nothrow from docs
+
+  /// A copy of what has been drawn since the last present.
+  fn read_pixels(ren: inout Renderer) -> Surface or SdlError
+    = "SDL_RenderReadPixels($ren, nullptr)"
+    result null -> SdlError.Failed from docs
+    nothrow from docs
+
+  fn save_bmp(surface: inout Surface, path: Text[max 256]) -> or SdlError
+    = "SDL_SaveBMP($surface, $path.cstr)"
+    result false -> SdlError.Failed from docs
+    nul -> SdlError.Failed
+    nothrow from docs
+}

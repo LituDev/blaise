@@ -1,0 +1,65 @@
+use std.slices
+
+fn fill() -> or Full {
+  let _a = items.insert(Item { n: 1, name: "one" })?
+  let _b = items.insert(Item { n: 4, name: "four" })?
+  let _c = items.insert(Item { n: 6, name: "six" })?
+  let _d = marks.insert(Mark { n: 6 })?
+}
+
+/// A variable, and a function that only reads.
+fn above(k: U32) -> U32? {
+  let id = items.find(more(.n, k)) else return none
+  return some(items.at(id).n)
+}
+
+/// A loop in a function.
+fn listed(xs: View[U32]) -> U32? {
+  let id = items.find(has(xs, n: .n)) else return none
+  return some(items.at(id).n)
+}
+
+/// A function that is passed.
+fn any_of(xs: View[U32]) -> U32? {
+  let id = items.find(if .n > 0 {
+    let n = .n
+    slices.contains_func(xs, is_it: fn(x) -> x == n)
+    } else { false }) else return none
+  return some(items.at(id).n)
+}
+
+/// Another table, and a state.
+fn beside() -> U32? {
+  let id = items.find(if .n > 0 {
+    let n = .n
+    n > least.n && marks.find(.n == n) != none
+    } else { false }) else return none
+  return some(items.at(id).n)
+}
+
+/// Variables and a loop of its own.
+fn block() -> U32? {
+  let id = items.find(if .n > 0 {
+    var sum: U32 = 0
+    for i in 0..4 {
+      if i == 3 { break }
+      sum = sum + i
+    }
+    .n > sum
+    } else { false }) else return none
+  return some(items.at(id).n)
+}
+
+fn named(name: View[U8]) -> U32? {
+  let id = items.find(.name == name) else return none
+  return some(items.at(id).n)
+}
+
+fn cut(xs: View[U32]) -> U32 { return items.remove_where(has(xs, n: .n)) }
+
+fn more(n: U32, k: U32) -> Bool { return n > k }
+
+fn has(xs: View[U32], n: U32) -> Bool {
+  for x in xs { if x == n { return true } }
+  return false
+}

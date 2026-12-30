@@ -1,0 +1,21 @@
+fn f(xs: inout View[U8]) {
+  parallel for part in xs {
+    let _ = part.at
+  }
+  parallel for part in split(xs) {
+    let _ = part.at
+  }
+  parallel for part in split(size: 4) {
+    let _ = part.at
+  }
+  parallel for part in split(xs, size: 4) {
+    part.at
+  } in order {
+    let _ = 1
+  }
+  parallel for part in split(xs, size: 4) {
+    part.at
+  } then |at| {
+    let _ = at
+  }
+}

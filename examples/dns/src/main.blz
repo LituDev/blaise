@@ -1,0 +1,83 @@
+use dns.answers
+use dns.zone
+use std.net.udp
+use std.os
+
+// A DNS server for the names in a file: dns ZONE. PORT is the port (5353 when it
+// is not set; 0 lets the system choose).
+
+error DnsError { Usage, File(os.OsError), Socket(udp.UdpError) }
+
+fn main(sys: System) -> Exit
+  writes zone.records, zone.index
+{
+  run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("PORT=5353 dns ZONE")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or DnsError
+  writes zone.records, zone.index
+{
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    if e == Invalid { fail Usage }
+    5353
+  }
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at: 0, into: raw) else fail Usage
+  let path = utf8(raw) else fail Usage
+  load(sys.fs, path, log: sys.stderr)?
+  var socket = udp.bind(sys.net, port) else |e| fail Socket(e)
+  sys.stdout.write("answering on ")
+  sys.stdout.write_line(describe(udp.port(socket) else |e| fail Socket(e)))
+  serve(socket)?
+}
+
+fn load(fs: Fs, path: Text[max 4096], log: Out) -> or DnsError
+  writes zone.records, zone.index
+{
+  var file = os.open(fs, path) else |e| fail File(e)
+  var line: Bytes[max 4096] = []
+  var n: Count = 0
+  while true {
+    n = n + 1
+    let _ = os.read_line(file, into: line) else |e| match e {
+      End -> return
+      _   -> fail File(e)
+    }
+    zone.add_line(line) else |e| {
+      log.write("line ")
+      log.write(describe(n))
+      log.write(": ")
+      log.write_line(describe(e))
+    }
+  }
+}
+
+fn serve(socket: inout udp.Socket) -> or DnsError
+  reads zone.records, zone.index
+{
+  var query: Bytes[max 65536] = []
+  var out: Bytes[max 4096] = []
+  var from = udp.Peer { address: 0, port: 0 }
+  while true {
+    let _ = udp.receive(socket, into: query, from, within: 3600000) else |e| {
+      if e == Timeout { continue }
+      fail Socket(e)
+    }
+    if answers.answer(query, out) { reply(socket, to: from, out)? }
+  }
+}
+
+fn reply(socket: inout udp.Socket, to: udp.Peer, out: View[U8]) -> or DnsError {
+  // An answer that is lost is asked for again.
+  udp.send(socket, to, bytes: out) else |e| {
+    if e == Denied { fail Socket(e) }
+  }
+}

@@ -1,0 +1,459 @@
+use std.bytes
+use std.crypto.tls
+use std.encoding.hex
+use std.net.dns
+use std.net.http
+use std.net.http.pieces
+use std.net.url
+use std.slices
+
+const SLASH: U8 = 0x2F
+
+/// How long a write may wait before it is seen whether an answer has begun: a
+/// server may answer, and wait for that to be read, before it has read all.
+const TURN: Int in 0..=3600000 = 20
+/// What a head leaves free for a body that is read in pieces.
+const ROOM: Int in 0..=1024 = 1024
+
+/// The server a link leads to.
+type Server {
+  secure: Bool
+  host:   Text[max 253]
+  port:   U16
+}
+
+/// The address of a name, or why it has none.
+type Found {
+  address: U32
+  why:     dns.DnsError?
+}
+
+/// How far an answer has come. `at` is where in the bytes that came its body
+/// goes on, and `start` when the call began.
+type Progress {
+  conn:   Conn
+  start:  U64
+  limits: Limits
+  begun:  Bool
+  bare:   Bool
+  body:   http.Body
+  chunks: http.Chunks
+  at:     Int in 0..=2147483647
+}
+
+fn get(net: Net, clock: Clock, link: View[U8], limits: Limits, message: inout Bytes) -> Reply or ClientError {
+  let start = clock.millis()
+  var at: Bytes = []
+  at.append(link) else fail NoMemory
+  for _i in 0..=10 {
+    let left = left_of(limits.ms, since: start, now: clock.millis())
+    if left == 0 { fail Timeout }
+    var request: Bytes = []
+    write(request, method: "GET", link: at, lines: "", body: "")?
+    let reply = send(net, clock, link: at, request, limits: Limits { ms: left, most: limits.most }, message)?
+    if !moved(reply.response.status) { return reply }
+    let to = http.find(message, headers: reply.headers, name: "location") else return reply
+    var next: Bytes = []
+    resolve(at, to: message[to.at..to.at + to.len], out: next)?
+    at = next
+  }
+  fail Redirects
+}
+
+fn send(net: Net, clock: Clock, link: View[U8], request: View[U8], limits: Limits, message: inout Bytes) -> Reply or ClientError {
+  let start = clock.millis()
+  var reply = Reply {
+    response: http.Response { minor: 1, status: 100, reason: bytes.Span { at: 0, len: 0 }, size: 0 },
+    headers: [],
+    body: bytes.Span { at: 0, len: 0 },
+  }
+  let conn = dial(net, clock, link, start, ms: limits.ms)?
+  var p = Progress {
+    conn,
+    start,
+    limits,
+    begun: false,
+    bare: bytes.has_prefix(request, part: "HEAD "),
+    body: http.Body { framing: Length, len: 0 },
+    chunks: http.chunks(),
+    at: 0,
+  }
+  talk(net, clock, request, p, reply, message) else |e| {
+    net.drop(conn)
+    fail e
+  }
+  net.drop(conn)
+  let size = reply.response.size
+  if size > message.len { fail Malformed }
+  return Reply { response: reply.response, headers: copy(reply.headers), body: bytes.Span { at: size, len: message.len - size } }
+}
+
+fn open[max N](net: Net, clock: Clock, link: View[U8], request: View[U8], ms: Int in 0..=3600000) -> Coming[max N] or ClientError {
+  let start = clock.millis()
+  let conn = dial(net, clock, link, start, ms)?
+  var a: Coming[max N] = Coming {
+    conn,
+    ms,
+    response: http.Response { minor: 1, status: 100, reason: bytes.Span { at: 0, len: 0 }, size: 0 },
+    headers: [],
+    input: [],
+    rest: pieces.rest(http.Body { framing: UntilClose, len: 0 }),
+    over: false,
+  }
+  ask(net, clock, a, request, start) else |e| {
+    net.drop(conn)
+    fail e
+  }
+  return a
+}
+
+fn read[max N, max M](net: Net, clock: Clock, a: inout Coming[max N], into: inout Bytes[max M]) -> Bool or ClientError {
+  if a.over { return false }
+  let more = piece(net, clock, a, into) else |e| {
+    close(net, a)
+    fail e
+  }
+  if !more { close(net, a) }
+  return more
+}
+
+fn close[max N](net: Net, a: inout Coming[max N]) {
+  if !a.over { net.drop(a.conn) }
+  a.over = true
+}
+
+fn write(out: inout Bytes, method: View[U8], link: View[U8], lines: View[U8], body: View[U8]) -> or ClientError {
+  let u = url.parse(link) else fail BadLink
+  for x in method {
+    if x < 0x41 || x > 0x5A { fail Malformed }
+  }
+  out.append(method) else fail NoMemory
+  out.push(32) else fail NoMemory
+  if u.path.len == 0 { out.push(SLASH) else fail NoMemory }
+  target(link, part: u.path, out)?
+  if u.query is some(q) {
+    out.push(0x3F) else fail NoMemory
+    target(link, part: q, out)?
+  }
+  out.append(" HTTP/1.1\r\nHost: ") else fail NoMemory
+  place(link, u, out)?
+  out.append("\r\nConnection: close\r\n") else fail NoMemory
+  if body.len > 0 || method == "POST" || method == "PUT" || method == "PATCH" {
+    http.write_header(out, name: "Content-Length", value: describe(body.len)) else fail NoMemory
+  }
+  out.append(lines) else fail NoMemory
+  out.append("\r\n") else fail NoMemory
+  out.append(body) else fail NoMemory
+}
+
+fn resolve(from: View[U8], to: View[U8], out: inout Bytes) -> or ClientError {
+  let a = url.parse(from) else fail BadLink
+  let b = url.parse(to) else fail BadLink
+  if b.scheme.len > 0 {
+    let end = bytes.index_byte(to, b: 0x23) else min(to.len, 2147483647)
+    put(to, part: bytes.Span { at: 0, len: end }, out)?
+    return
+  }
+  put(from, part: a.scheme, out)?
+  out.append("://") else fail NoMemory
+  if b.host.len > 0 {
+    place(to, u: b, out)?
+    merge("", to: to, part: b.path, out)?
+  } else {
+    place(from, u: a, out)?
+    if a.path.at + a.path.len > from.len { fail BadLink }
+    merge(from[a.path.at..a.path.at + a.path.len], to, part: b.path, out)?
+  }
+  if b.query is some(q) {
+    out.push(0x3F) else fail NoMemory
+    put(to, part: q, out)?
+  } else if b.path.len == 0 && b.host.len == 0 {
+    let q = a.query else return
+    out.push(0x3F) else fail NoMemory
+    put(from, part: q, out)?
+  }
+}
+
+/// Adds host:port as a link has them.
+fn place(link: View[U8], u: url.Url, out: inout Bytes) -> or ClientError {
+  put(link, part: u.host, out)?
+  if u.port is some(p) {
+    out.push(0x3A) else fail NoMemory
+    out.append(describe(p)) else fail NoMemory
+  }
+}
+
+/// Adds the path of `to`, seen from the path `base`.
+fn merge(base: View[U8], to: View[U8], part: bytes.Span, out: inout Bytes) -> or ClientError {
+  if part.at + part.len > to.len { fail BadLink }
+  var whole: Bytes = []
+  if part.len == 0 {
+    whole.append(base) else fail NoMemory
+  } else if to[part.at] != SLASH {
+    if bytes.last_index_byte(base, b: SLASH) is some(i) {
+      if i < base.len { whole.append(base[0..i]) else fail NoMemory }
+    }
+    whole.push(SLASH) else fail NoMemory
+  }
+  whole.append(to[part.at..part.at + part.len]) else fail NoMemory
+  without_dots(whole, out)?
+}
+
+/// Adds a path with its . and .. acted on (RFC 3986, 5.2.4).
+fn without_dots(whole: View[U8], out: inout Bytes) -> or ClientError {
+  let start = out.len
+  if whole.len == 0 { return }
+  var at: Int in 0..=2147483647 = 1
+  var folder = false
+  while bytes.split_seq(whole, sep: SLASH, at) is some(p) {
+    let part = bytes.Span { at: p.at, len: p.len }
+    folder = false
+    if whole[part.at..part.at + part.len] == "." {
+      folder = true
+    } else if whole[part.at..part.at + part.len] == ".." {
+      folder = true
+      up(out, start)
+    } else {
+      out.push(SLASH) else fail NoMemory
+      out.append(whole[part.at..part.at + part.len]) else fail NoMemory
+    }
+  }
+  if folder { out.push(SLASH) else fail NoMemory }
+}
+
+/// Takes the last name off, with the slash before it.
+fn up(out: inout Bytes, start: Int in 0..=2147483647) {
+  while out.len > start {
+    let x = out.pop() else return
+    if x == SLASH { return }
+  }
+}
+
+fn put(xs: View[U8], part: bytes.Span, out: inout Bytes) -> or ClientError {
+  if part.at + part.len > xs.len { fail BadLink }
+  out.append(xs[part.at..part.at + part.len]) else fail NoMemory
+}
+
+/// Adds a part of a link, with what may not stand in a request escaped.
+fn target(link: View[U8], part: bytes.Span, out: inout Bytes) -> or ClientError {
+  if part.at + part.len > link.len { fail BadLink }
+  for x in link[part.at..part.at + part.len] {
+    if x > 32 && x < 127 {
+      out.push(x) else fail NoMemory
+    } else {
+      out.push(0x25) else fail NoMemory
+      hex.encode([x], out) else fail NoMemory
+    }
+  }
+}
+
+fn left_of(ms: Int in 0..=3600000, since: U64, now: U64) -> Int in 0..=3600000 {
+  if now < since { return ms }
+  return if now - since < ms { ms - (now - since) } else { 0 }
+}
+
+/// Connects to the server of a link, over TLS when that is https.
+fn dial(net: Net, clock: Clock, link: View[U8], start: U64, ms: Int in 0..=3600000) -> Conn or ClientError {
+  let server = server_of(link)?
+  let found = heavy find(net, name: server.host) within: ms else fail Timeout
+  if found.why != none { fail NoHost }
+  let conn = net.connect(dns.dotted(found.address), port: server.port, within: left_of(ms, since: start, now: clock.millis())) else |e| {
+    fail if e == Wait { Timeout } else { Unreachable }
+  }
+  if server.secure {
+    tls.connect(net, conn, host: server.host, roots: "", within: left_of(ms, since: start, now: clock.millis())) else |e| {
+      net.drop(conn)
+      fail why(e)
+    }
+  }
+  return conn
+}
+
+/// Sends the request, and reads until the head of the answer is there.
+fn ask[max N](net: Net, clock: Clock, a: inout Coming[max N], request: View[U8], start: U64) -> or ClientError {
+  var sent: Int in 0..=2147483647 = 0
+  while true {
+    let ms = left_of(a.ms, since: start, now: clock.millis())
+    if ms == 0 { fail Timeout }
+    if sent < request.len {
+      var refused = false
+      let n = net.write(a.conn, bytes: request[sent..request.len], within: min(ms, TURN)) else |e| {
+        refused = e != Wait
+        0
+      }
+      sent = if refused { 2147483647 } else { min(sent + n, 2147483647) }
+    }
+    var over = false
+    let _ = net.read(a.conn, into: a.input, within: if sent < request.len { 0 } else { ms }) else |e| {
+      over = e != Wait
+      0
+    }
+    if answered(a, bare: bytes.has_prefix(request, part: "HEAD "))? { return }
+    if over { fail CutOff }
+  }
+}
+
+/// Whether the head has come. Any 1xx before it is taken out.
+fn answered[max N](a: inout Coming[max N], bare: Bool) -> Bool or ClientError {
+  while true {
+    let r = http.read_response(a.input, headers: a.headers) else |e| {
+      if e == Partial && a.input.len < a.input.cap { return false }
+      fail if e == Malformed { Malformed } else { TooLong }
+    }
+    if r.status < 200 && r.status != 101 {
+      slices.delete(a.input, from: 0, to: r.size)
+      continue
+    }
+    var body = http.response_body(a.input, r, headers: a.headers) else fail Malformed
+    if bare { body = http.Body { framing: Length, len: 0 } }
+    let size = r.size
+    a.response = r
+    a.rest = pieces.rest(body)
+    if !pieces.is_over(a.rest) && a.input.cap - size < ROOM { fail TooLong }
+    return true
+  }
+}
+
+/// Moves some of the body to `into`, and waits for it when there is none.
+fn piece[max N, max M](net: Net, clock: Clock, a: inout Coming[max N], into: inout Bytes[max M]) -> Bool or ClientError {
+  let start = clock.millis()
+  let had = into.len
+  while true {
+    if a.response.size > a.input.len { fail Malformed }
+    pieces.read(a.rest, buf: a.input, from: a.response.size, into) else fail Malformed
+    if into.len > had || into.len == into.cap { return true }
+    if pieces.is_over(a.rest) { return false }
+    if a.input.len == a.input.cap { fail Malformed } // a line around a chunk that is too long
+    let ms = left_of(a.ms, since: start, now: clock.millis())
+    if ms == 0 { fail Timeout }
+    let _ = net.read(a.conn, into: a.input, within: ms) else |e| {
+      if e == Closed && a.rest.framing == UntilClose { return false }
+      fail if e == Wait { Timeout } else { CutOff }
+    }
+  }
+}
+
+/// On a thread: it takes as long as the system lets it.
+fn find(net: Net, name: Text[max 253]) -> Found {
+  let address = dns.lookup(net, name) else |e| return Found { address: 0, why: some(e) }
+  return Found { address, why: none }
+}
+
+fn moved(status: Int in 100..=999) -> Bool {
+  return status == 301 || status == 302 || status == 303 || status == 307 || status == 308
+}
+
+fn server_of(link: View[U8]) -> Server or ClientError {
+  let u = url.parse(link) else fail BadLink
+  if u.user != none || u.host.len == 0 { fail BadLink }
+  if u.scheme.at + u.scheme.len > link.len || u.host.at + u.host.len > link.len { fail BadLink }
+  let secure = bytes.equal_ascii_fold(link[u.scheme.at..u.scheme.at + u.scheme.len], b: "https")
+  if !secure && !bytes.equal_ascii_fold(link[u.scheme.at..u.scheme.at + u.scheme.len], b: "http") { fail BadLink }
+  var name: Bytes[max 253] = []
+  name.append(link[u.host.at..u.host.at + u.host.len]) else fail BadLink
+  let host = utf8(name) else fail BadLink
+  let port = u.port else if secure { 443 } else { 80 }
+  return Server { secure, host, port }
+}
+
+fn why(e: tls.TlsError) -> ClientError {
+  return match e {
+    Untrusted -> Untrusted
+    Expired   -> Untrusted
+    WrongName -> Untrusted
+    Timeout   -> Timeout
+    Closed    -> CutOff
+    _         -> Unreachable
+  }
+}
+
+/// Sends the request, and reads until the whole answer is there. The server
+/// may answer before it has read all.
+fn talk(
+  net: Net,
+  clock: Clock,
+  request: View[U8],
+  p: inout Progress,
+  reply: inout Reply,
+  message: inout Bytes
+) -> or ClientError {
+  var raw: Bytes = []
+  var sent: Int in 0..=2147483647 = 0
+  // While an answer comes, a write does not wait: its server may not read before
+  // that is taken.
+  var comes = false
+  while true {
+    let ms = left_of(p.limits.ms, since: p.start, now: clock.millis())
+    if ms == 0 { fail Timeout }
+    if sent < request.len {
+      var refused = false
+      let n = net.write(p.conn, bytes: request[sent..request.len], within: if comes { 0 } else { min(ms, TURN) }) else |e| {
+        refused = e != Wait
+        0
+      }
+      sent = if refused { 2147483647 } else { min(sent + n, 2147483647) }
+    }
+    var piece: Bytes[max 8192] = []
+    var over = false
+    var cut = false
+    let _ = net.read(p.conn, into: piece, within: if sent < request.len { 0 } else { ms }) else |e| {
+      over = e == Closed
+      cut = e != Closed && e != Wait
+      0
+    }
+    comes = piece.len > 0
+    raw.append(piece) else fail NoMemory
+    if advance(p, raw, reply, message)? { return }
+    if over && p.begun && p.body.framing == UntilClose { return }
+    if over || cut { fail CutOff }
+  }
+}
+
+/// Takes what came into the reply. True when it is whole.
+fn advance(p: inout Progress, raw: View[U8], reply: inout Reply, message: inout Bytes) -> Bool or ClientError {
+  if !p.begun {
+    let whole = head(p, raw, reply, message)?
+    if !whole { return false }
+  }
+  if p.at > raw.len { fail Malformed }
+  let had = max(message.len - reply.response.size, 0)
+  var done = false
+  if p.body.framing == Chunked {
+    // A chunk of one byte takes six.
+    if raw.len > p.limits.most * 8 + 65536 { fail TooLong }
+    done = http.read_chunks(p.chunks, buf: raw, at: p.at, out: message) else |e| {
+      fail if e == NoMemory { NoMemory } else { Malformed }
+    }
+  } else {
+    let rest = raw.len - p.at
+    let some_of = if p.body.framing == Length { clamp(p.body.len - had, lo: 0, hi: rest) } else { rest }
+    message.append(raw[p.at..p.at + some_of]) else fail NoMemory
+    p.at = narrow(p.at + some_of) else fail TooLong
+    done = p.body.framing == Length && had + some_of >= p.body.len
+  }
+  if message.len > reply.response.size + p.limits.most { fail TooLong }
+  return done
+}
+
+/// Reads the head once it has come, past any 1xx before it.
+fn head(p: inout Progress, raw: View[U8], reply: inout Reply, message: inout Bytes) -> Bool or ClientError {
+  while p.at <= raw.len {
+    let r = http.read_response(raw[p.at..], headers: reply.headers) else |e| {
+      if e == Partial && raw.len <= 65536 { return false }
+      fail if e == Malformed { Malformed } else { TooLong }
+    }
+    let from = p.at
+    p.at = narrow(from + r.size) else fail TooLong
+    if r.status >= 200 || r.status == 101 {
+      message.truncate(0)
+      message.append(raw[from..from + r.size]) else fail NoMemory
+      p.body = http.response_body(message, r, headers: reply.headers) else fail Malformed
+      if p.bare { p.body = http.Body { framing: Length, len: 0 } }
+      if p.body.framing == Length && p.body.len > p.limits.most { fail TooLong }
+      reply.response = r
+      p.begun = true
+      return true
+    }
+  }
+  return false
+}

@@ -1,0 +1,47 @@
+table rows: Row[max 2] {
+  n: U8
+}
+
+state log: Log = Log { xs: [] }
+
+fn first(n: U8) -> U8 {
+  return may(n) else |_e| {
+    let _first = log.xs.get(0)
+    return 0
+  }
+}
+
+fn looks(n: U8) -> U8 {
+  return may(n) else |_e| {
+    let _some = rows.find(.n == 1)
+    return 0
+  }
+}
+
+fn clock(n: U8, clock: Clock) -> U8 {
+  return may(n) else |_e| {
+    let _now = clock.millis()
+    return 0
+  }
+}
+
+fn notes(n: U8) -> U8 {
+  return may(n) else |_e| {
+    log.xs.truncate(0)
+    return 0
+  }
+}
+
+fn drops(n: U8, out: Out) -> U8 {
+  return may(n) else |_e| {
+    out.write_line("broke")
+    return 0
+  }
+}
+
+fn may(n: U8) -> U8 or Bad {
+  if n == 0 {
+    fail Broke
+  }
+  return n
+}

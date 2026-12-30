@@ -1,0 +1,18 @@
+// std.net.dns: the address of a name, for net.connect and std.net.udp.
+import cpp "stdint.h" {
+  error DnsError { Unknown, HasNul }
+
+  /// The first IPv4 address of `name`, as udp.Peer holds it. It waits as
+  /// long as the system does, often some seconds.
+  fn lookup(net: Net, name: Text[max 253]) -> U32 or DnsError
+    = "bz::dns::lookup($name.cstr)"
+    result negative -> DnsError.Unknown
+    nul -> DnsError.HasNul
+    nothrow
+
+  /// The same address as net.connect takes it: "127.0.0.1".
+  fn dotted(address: U32) -> Text[max 15]
+    = "bz::dns::dotted($address)"
+    nothrow
+    never blocks from docs
+}

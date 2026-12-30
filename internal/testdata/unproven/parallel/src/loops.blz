@@ -1,0 +1,324 @@
+use world
+
+fn writes_local() -> U32 {
+  var n: U32 = 0
+  parallel for part in split(0..8, size: 2) {
+    n = part.at
+  }
+  return n
+}
+
+fn writes_state() {
+  parallel for part in split(0..8, size: 2) {
+    log.lost = part.at
+  }
+}
+
+fn writes_through() {
+  parallel for part in split(0..8, size: 2) {
+    world.note(part.at)
+  }
+}
+
+fn writes_table() -> or Full {
+  parallel for part in split(0..8, size: 2) {
+    let _ = rows.insert(Row { n: part.at })?
+  }
+}
+
+fn fills_outside(xs: inout List[U32, max 64]) -> or Full {
+  parallel for part in split(0..8, size: 2) {
+    xs.push(part.at)?
+  }
+}
+
+fn sees_whole(xs: inout View[U32]) -> U32 {
+  var top: U32 = 0
+  parallel for part in split(xs, size: 2) {
+    if part.xs.len > 0 { part.xs[0] = 1 }
+    if part.at < xs.len { xs[part.at] } else { 0 }
+  } in order |x| {
+    top = max(top, x)
+  }
+  return top
+}
+
+fn second_sees_whole(xs: inout View[U32]) -> U32 {
+  var top: U32 = 0
+  parallel for part in split(xs, size: 2) {
+    if part.xs.len > 0 { part.xs[0] = 1 }
+    part.at
+  } in order |x| {
+    if x < xs.len { top = max(top, xs[x]) }
+  }
+  return top
+}
+
+fn split_twice(xs: inout View[U32]) {
+  parallel for part in split(xs, again: xs, size: 2) {
+    if part.xs.len > 0 && part.again.len > 0 { part.xs[0] = part.again[0] }
+  }
+}
+
+fn unequal(xs: inout View[U32], ys: View[U32]) {
+  parallel for part in split(xs, ys, size: 2) {
+    if part.xs.len > 0 { part.xs[0] = part.ys[0] }
+  }
+}
+
+fn no_size(xs: inout View[U32], size: U32) {
+  parallel for part in split(xs, size) {
+    if part.xs.len > 0 { part.xs[0] = 1 }
+  }
+}
+
+fn past_its_part(xs: inout View[U32]) {
+  parallel for part in split(xs, size: 2) {
+    part.xs[1] = 1
+  }
+}
+
+fn asks(c: Chan[U32, max 4]) {
+  parallel for part in split(0..8, size: 2) {
+    let _ = world.ask(c)
+  }
+}
+
+fn receives(c: Chan[U32, max 4]) -> or ChanError {
+  parallel for part in split(0..8, size: 2) {
+    let _ = c.recv(within: 5)?
+  }
+}
+
+fn polls(c: Chan[U32, max 4]) {
+  parallel for part in split(0..8, size: 2) {
+    let _ = world.poll(c)
+  }
+}
+
+fn starts() -> or TaskError {
+  parallel for part in split(0..8, size: 2) {
+    let t = go heavy world.run(part.at) else |e| fail e
+    t.join(within: 5)?
+  }
+}
+
+fn heaps() -> or NoMemory {
+  parallel for part in split(0..8, size: 2) {
+    let _ = world.heap(part.at)?
+  }
+}
+
+fn heaps_here() {
+  parallel for part in split(0..8, size: 2) {
+    let xs: List[U32] = []
+    let _ = xs.len + part.at
+  }
+}
+
+fn calls_c() {
+  parallel for part in split(0..8, size: 2) {
+    let _ = world.libs()
+  }
+}
+
+fn prints(out: Out) {
+  parallel for part in split(0..8, size: 2) {
+    out.write_line(describe(part.at))
+  }
+}
+
+fn reads_clock(clock: Clock) -> U64 {
+  var last: U64 = 0
+  parallel for part in split(0..8, size: 2) {
+    clock.millis() + 0 * part.at
+  } in order |t| {
+    last = t
+  }
+  return last
+}
+
+fn leaves() -> U32 {
+  parallel for part in split(0..8, size: 2) {
+    if part.at == 4 { return 1 }
+  }
+  return 0
+}
+
+fn breaks() {
+  parallel for part in split(0..8, size: 2) {
+    if part.at == 4 { break }
+  }
+}
+
+fn goes_on() {
+  parallel for part in split(0..8, size: 2) {
+    if part.at == 4 { continue }
+  }
+}
+
+fn second_leaves() -> U32 {
+  parallel for part in split(0..8, size: 2) {
+    part.at
+  } in order |x| {
+    if x == 4 { return x }
+  }
+  return 0
+}
+
+fn second_breaks() {
+  parallel for part in split(0..8, size: 2) {
+    part.at
+  } in order |x| {
+    if x == 4 { break }
+  }
+}
+
+fn second_changes_state() {
+  parallel for part in split(0..8, size: 2) {
+    world.look(part.at)
+  } in order |x| {
+    world.note(x)
+  }
+}
+
+fn second_changes_field() {
+  parallel for part in split(0..8, size: 2) {
+    log.lost + part.at
+  } in order |x| {
+    if x < 9 { log.lost = 0 }
+  }
+}
+
+fn second_changes_local() -> U64 {
+  var most: U64 = 0
+  parallel for part in split(0..8, size: 2) {
+    if part.at < most { 0 } else { 1 }
+  } in order |x| {
+    most = x
+  }
+  return most
+}
+
+fn second_waits(c: Chan[U32, max 4]) {
+  parallel for part in split(0..8, size: 2) {
+    part.at
+  } in order |x| {
+    if world.ask(c) == x { note_it() }
+  }
+}
+
+fn second_starts() -> or TaskError {
+  parallel for part in split(0..8, size: 2) {
+    part.at
+  } in order |x| {
+    let t = go heavy world.run(x)?
+    t.join(within: 10)?
+  }
+}
+
+fn second_changes_table() -> or Full {
+  parallel for part in split(0..8, size: 2) {
+    rows.len + part.at
+  } in order |x| {
+    let _ = rows.insert(Row { n: x })?
+  }
+}
+
+fn state_split_and_read() {
+  parallel for part in split(log.kept, size: 2) {
+    if part.kept.len > 0 { part.kept[0] = least(part.number) }
+  }
+}
+
+fn state_split_and_changed() {
+  parallel for part in split(log.kept, size: 2) {
+    part.kept.len
+  } in order |x| {
+    keep(x)
+  }
+}
+
+fn gives_nothing() {
+  parallel for part in split(0..8, size: 2) {
+    let _ = part.at
+  } in order |x| {
+    let _ = x
+  }
+}
+
+fn gives_a_view(xs: View[U8]) {
+  parallel for part in split(xs, size: 2) {
+    part.xs
+  } in order |x| {
+    let _ = x.len
+  }
+}
+
+fn gives_a_literal() {
+  parallel for part in split(0..8, size: 2) {
+    let _ = part.at
+    1
+  } in order |x| {
+    let _ = x
+  }
+}
+
+fn no_such_list(xs: View[U8]) {
+  parallel for part in split(xs, size: 2) {
+    let _ = part.ys.len
+  }
+}
+
+fn part_as_a_value(xs: View[U8]) {
+  parallel for part in split(xs, size: 2) {
+    let _ = part
+  }
+}
+
+fn part_named_twice(xs: View[U8]) {
+  parallel for part in split(xs, size: 2) {
+    let part = part.at
+  }
+}
+
+fn list_and_range(xs: View[U8]) {
+  parallel for part in split(xs, 0..8, size: 2) {
+    let _ = part.at
+  }
+}
+
+fn same_name(at: View[U8]) {
+  parallel for part in split(at, size: 2) {
+    let _ = part.end
+  }
+}
+
+fn not_a_list(t: U32) {
+  parallel for part in split(t, size: 2) {
+    let _ = part.at
+  }
+}
+
+fn no_name() {
+  parallel for part in split(make(), size: 2) {
+    let _ = part.at
+  }
+}
+
+fn changes_a_let() {
+  let xs: Array[U8, 4] = filled(0)
+  parallel for part in split(xs, size: 2) {
+    if part.xs.len > 0 { part.xs[0] = 1 }
+  }
+}
+
+fn least(n: U64) -> U32
+  reads log
+{ return if n < 8 { log.kept[n] } else { 0 } }
+
+fn keep(n: U64)
+  writes log
+{ if n < 8 { log.kept[n] = 0 } }
+
+fn note_it() {}

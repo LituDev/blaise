@@ -1,0 +1,71 @@
+use std.math32
+
+fn mul(a: Mat, b: Mat) -> Mat {
+  var out = Mat { m: filled(0.0) }
+  for c in 0..4 {
+    for r in 0..4 {
+      var sum: F32 = 0.0
+      for k in 0..4 { sum = sum + a.m[k * 4 + r] * b.m[c * 4 + k] }
+      out.m[c * 4 + r] = sum
+    }
+  }
+  return out
+}
+
+fn look(from: Vec, to: Vec) -> Mat {
+  let back = unit(Vec { x: from.x - to.x, y: from.y - to.y, z: from.z - to.z })
+  let right = unit(Vec { x: back.z, y: 0.0, z: 0.0 - back.x })
+  let up = cross(back, b: right)
+  return Mat {
+    m: [
+      right.x, up.x, back.x, 0.0,
+      right.y, up.y, back.y, 0.0,
+      right.z, up.z, back.z, 0.0,
+      0.0 - dot(right, b: from), 0.0 - dot(up, b: from), 0.0 - dot(back, b: from), 1.0
+    ]
+  }
+}
+
+fn perspective(slope: F32, aspect: F32, near: F32, far: F32) -> Mat {
+  let y = 1.0 / slope
+  return Mat {
+    m: [
+      y / aspect, 0.0, 0.0, 0.0,
+      0.0, y, 0.0, 0.0,
+      0.0, 0.0, far / (near - far), -1.0,
+      0.0, 0.0, near * far / (near - far), 0.0
+    ]
+  }
+}
+
+fn flat(w: F32, h: F32, far: F32) -> Mat {
+  return Mat {
+    m: [
+      1.0 / w, 0.0, 0.0, 0.0,
+      0.0, 1.0 / h, 0.0, 0.0,
+      0.0, 0.0, -1.0 / far, 0.0,
+      0.0, 0.0, 0.0, 1.0
+    ]
+  }
+}
+
+fn apply(m: Mat, p: Vec) -> Vec {
+  let w = m.m[3] * p.x + m.m[7] * p.y + m.m[11] * p.z + m.m[15]
+  return Vec {
+    x: (m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12]) / w,
+    y: (m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13]) / w,
+    z: (m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14]) / w
+  }
+}
+
+fn unit(v: Vec) -> Vec {
+  let n = math32.sqrt(dot(v, b: v))
+  if n > 0.0 { return Vec { x: v.x / n, y: v.y / n, z: v.z / n } }
+  return Vec { x: 0.0, y: 1.0, z: 0.0 }
+}
+
+fn dot(a: Vec, b: Vec) -> F32 { return a.x * b.x + a.y * b.y + a.z * b.z }
+
+fn cross(a: Vec, b: Vec) -> Vec {
+  return Vec { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}

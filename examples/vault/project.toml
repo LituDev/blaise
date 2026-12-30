@@ -1,0 +1,4 @@
+name       = "vault"
+kind       = "bin"
+stack_max  = 2097152
+[dependencies]

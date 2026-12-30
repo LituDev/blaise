@@ -1,0 +1,214 @@
+// skim: fly low and fast between towers, and gather gems.
+//
+// The arrows or W A S D steer; space starts anew after a crash; escape ends it.
+// SKIM_SHOT=file.png SKIM_FRAMES=n draws n frames without a window, steered by the
+// game itself, and keeps the last. SKIM_AUTO=true shows it in the window.
+
+use skim.mat
+use skim.scene
+use skim.world
+use gpu
+use std.image
+use std.image.png
+use std.os.files
+use std.time
+
+const SHADOW: Int in 1..=8192 = 2048
+
+const SKY: mat.Vec = mat.Vec { x: 0.10, y: 0.16, z: 0.30 }
+
+/// How far one sees.
+const SIGHT: F32 = 230.0
+
+/// A corner and the way its side looks; then what skim.scene says of a box.
+const LAYOUT: Text[max 16] = "3 3 | 3 3 3 3"
+
+const SOLID: gpu.Style = gpu.Style { depth_only: false, any_side: false, see_through: false, ignore_depth: false, lines: false }
+const OVER_ALL: gpu.Style = gpu.Style { depth_only: false, any_side: false, see_through: false, ignore_depth: true, lines: false }
+const ONLY_DEPTH: gpu.Style = gpu.Style { depth_only: true, any_side: false, see_through: false, ignore_depth: false, lines: false }
+
+/// The size of a picture that is kept.
+const SHOT: image.Size = image.Size { width: 1280, height: 720 }
+
+type Settings {
+  shot:   Text[max 1024]
+  frames: Int in 1..=100000
+  auto:   Bool
+}
+
+error Trouble { Setting(EnvError), Gpu(gpu.GpuError), Memory, File(files.FilesError), Picture(png.PngError) }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    var words: Bytes[max 4096] = []
+    let _ = gpu.message(words)
+    if utf8(words) is some(t) { sys.stderr.write_line(t) }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or Trouble {
+  let how = settings(sys.env)?
+  var g = opened(how) else |e| fail Gpu(e)
+  play(sys.clock, g, how)?
+  if how.shot.len > 0 { save(sys.fs, g, path: how.shot)? }
+}
+
+fn settings(env: Env) -> Settings or Trouble {
+  let shot: Text[max 1024] = env.parse("SKIM_SHOT") else |e| match e {
+    Absent  -> ""
+    Invalid -> fail Setting(e)
+  }
+  let frames: Int in 1..=100000 = env.parse("SKIM_FRAMES") else |e| match e {
+    Absent  -> 300
+    Invalid -> fail Setting(e)
+  }
+  let auto: Bool = env.parse("SKIM_AUTO") else |e| match e {
+    Absent  -> false
+    Invalid -> fail Setting(e)
+  }
+  return Settings { shot, frames, auto }
+}
+
+fn opened(how: Settings) -> gpu.Gpu or gpu.GpuError {
+  if how.shot.len > 0 {
+    let g = gpu.open_hidden(SHOT.width, h: SHOT.height)?
+    return g
+  }
+  let g = gpu.open("skim", w: 1280, h: 720, sync: true)?
+  return g
+}
+
+/// Until the window is closed or, without one, all frames are drawn.
+fn play(clock: Clock, g: inout gpu.Gpu, how: Settings) -> or Trouble {
+  let lit = pipeline(g, style: SOLID) else |e| fail Gpu(e)
+  let over = pipeline(g, style: OVER_ALL) else |e| fail Gpu(e)
+  let dark = shadow_pipeline(g) else |e| fail Gpu(e)
+  var shade = gpu.depth(g, w: SHADOW, h: SHADOW) else |e| fail Gpu(e)
+  var box = gpu.buffer(g, bytes: 1024) else |e| fail Gpu(e)
+  var many = gpu.buffer(g, bytes: 65536) else |e| fail Gpu(e)
+  var digits = gpu.buffer(g, bytes: 65536) else |e| fail Gpu(e)
+  var corners: List[F32] = []
+  scene.corners(corners) else |_e| fail Memory
+  gpu.fill(box, xs: corners) else |e| fail Gpu(e)
+
+  var w = world.new(gpu.nanos(g) % 1000000007)
+  if how.shot.len > 0 { w = world.new(7) }
+  var boxes: List[F32] = []
+  var last = gpu.nanos(g)
+  var seconds: F32 = 0.0
+  var frame: Int in 0..=100000 = 0
+  while gpu.events(g) && !gpu.key_down(g, key: gpu.KEY_ESCAPE) {
+    let now = gpu.nanos(g)
+    let since: F32 = to_f32((to_f64(now) - to_f64(last)) / 1000000000.0) else 0.0
+    var dt = clamp(since, 0.0, 0.05)
+    last = now
+    if how.shot.len > 0 {
+      if frame >= how.frames { return }
+      dt = 0.016
+    }
+    frame = min(frame + 1, 100000)
+    seconds = seconds + dt
+    if w.over && gpu.key_pressed(g, key: gpu.KEY_SPACE) { w = world.new(now % 1000000007) }
+    let input = if how.auto || how.shot.len > 0 { world.pilot(w) } else { steer(g) }
+    let _ = world.step(w, input, dt)
+
+    var f = gpu.begin(g) else |e| match e {
+      Hidden -> {
+        time.sleep(clock, ms: 20)
+        continue
+      }
+      _ -> fail Gpu(e)
+    }
+    let aspect = max(to_f32(gpu.width(f)) / to_f32(gpu.height(f)), 0.01)
+    scene.boxes(w, seconds, out: boxes) else |_e| fail Memory
+    gpu.fill(many, xs: boxes) else |e| fail Gpu(e)
+    scene.figures(w.score, over: w.over, aspect, out: boxes) else |_e| fail Memory
+    gpu.fill(digits, xs: boxes) else |e| fail Gpu(e)
+
+    let sun = scene.sunlight(w.ship)
+    shadows(f, shade, p: dark, box, many, sun) else |e| fail Gpu(e)
+    sees(f, to_screen: scene.camera(w.ship, aspect), sun) else |e| fail Gpu(e)
+    light(f, eye: scene.eye(w.ship), sight: SIGHT) else |e| fail Gpu(e)
+    gpu.pass(f, r: SKY.x, g: SKY.y, b: SKY.z) else |e| fail Gpu(e)
+    solid(f, shade, p: lit, box, many) else |e| fail Gpu(e)
+    sees(f, to_screen: mat.flat(aspect, h: 1.0, far: 1.0), sun) else |e| fail Gpu(e)
+    light(f, eye: scene.eye(w.ship), sight: 1000000000.0) else |e| fail Gpu(e)
+    solid(f, shade, p: over, box, many: digits) else |e| fail Gpu(e)
+    gpu.submit(f) else |e| fail Gpu(e)
+  }
+}
+
+/// Keeps how near all is to the sun.
+fn shadows(f: inout gpu.Frame, shade: inout gpu.Texture, p: gpu.Pipeline, box: gpu.Buffer, many: gpu.Buffer, sun: mat.Mat) -> or gpu.GpuError {
+  sees(f, to_screen: sun, sun)?
+  gpu.pass_into(f, t: shade, r: 0.0, g: 0.0, b: 0.0)?
+  gpu.use_pipeline(f, p)?
+  boxes_of(f, box, many)?
+}
+
+fn solid(f: inout gpu.Frame, shade: gpu.Texture, p: gpu.Pipeline, box: gpu.Buffer, many: gpu.Buffer) -> or gpu.GpuError {
+  gpu.use_pipeline(f, p)?
+  gpu.texture(f, slot: 0, t: shade, crisp: false)?
+  boxes_of(f, box, many)?
+}
+
+fn boxes_of(f: inout gpu.Frame, box: gpu.Buffer, many: gpu.Buffer) -> or gpu.GpuError {
+  gpu.vertices(f, b: box)?
+  gpu.instances(f, b: many)?
+  gpu.draw_all(f)?
+}
+
+fn sees(f: inout gpu.Frame, to_screen: mat.Mat, sun: mat.Mat) -> or gpu.GpuError {
+  var xs: List[F32, max 32] = []
+  xs.append(to_screen.m) else return
+  xs.append(sun.m) else return
+  gpu.vertex_uniforms(f, slot: 0, xs)?
+}
+
+fn light(f: inout gpu.Frame, eye: mat.Vec, sight: F32) -> or gpu.GpuError {
+  let sun = mat.unit(scene.SUN)
+  let xs: Array[F32, 12] = [sun.x, sun.y, sun.z, 0.0, SKY.x, SKY.y, SKY.z, 0.0, eye.x, eye.y, eye.z, sight]
+  gpu.fragment_uniforms(f, slot: 0, xs)?
+}
+
+/// Reads the keys.
+fn steer(g: gpu.Gpu) -> world.Input {
+  var input = world.Input { right: 0.0, up: 0.0 }
+  if gpu.key_down(g, key: gpu.KEY_RIGHT) || gpu.key_down(g, key: gpu.KEY_D) { input.right = input.right + 1.0 }
+  if gpu.key_down(g, key: gpu.KEY_LEFT) || gpu.key_down(g, key: gpu.KEY_A) { input.right = input.right - 1.0 }
+  if gpu.key_down(g, key: gpu.KEY_UP) || gpu.key_down(g, key: gpu.KEY_W) { input.up = input.up + 1.0 }
+  if gpu.key_down(g, key: gpu.KEY_DOWN) || gpu.key_down(g, key: gpu.KEY_S) { input.up = input.up - 1.0 }
+  return input
+}
+
+fn pipeline(g: inout gpu.Gpu, style: gpu.Style) -> gpu.Pipeline or gpu.GpuError {
+  let vertex = vertices(g)?
+  let fragment = gpu.fragment_shader(g, msl: embed("shaders/scene.metal"), spirv: embed("shaders/scene.frag.spv"), hlsl: embed("shaders/light.hlsl"), uses: gpu.Uses { uniforms: 1, textures: 1 })?
+  let p = gpu.pipeline(g, vertex, fragment, layout: LAYOUT, style)?
+  return p
+}
+
+fn shadow_pipeline(g: inout gpu.Gpu) -> gpu.Pipeline or gpu.GpuError {
+  let vertex = vertices(g)?
+  let fragment = gpu.fragment_shader(g, msl: embed("shaders/flat.metal"), spirv: embed("shaders/flat.frag.spv"), hlsl: embed("shaders/flat.hlsl"), uses: gpu.Uses { uniforms: 0, textures: 0 })?
+  let p = gpu.pipeline(g, vertex, fragment, layout: LAYOUT, style: ONLY_DEPTH)?
+  return p
+}
+
+fn vertices(g: inout gpu.Gpu) -> gpu.Shader or gpu.GpuError {
+  let s = gpu.vertex_shader(g, msl: embed("shaders/scene.metal"), spirv: embed("shaders/scene.vert.spv"), hlsl: embed("shaders/scene.hlsl"), uses: gpu.Uses { uniforms: 1, textures: 0 })?
+  return s
+}
+
+/// Keeps what was drawn last.
+fn save(fs: Fs, g: inout gpu.Gpu, path: Text[max 4096]) -> or Trouble {
+  var pixels: Bytes = []
+  for _i in 0..SHOT.width * SHOT.height * 4 { pixels.push(0) else |_e| fail Memory }
+  gpu.pixels(g, into: pixels) else |e| fail Gpu(e)
+  var file: Bytes = []
+  png.encode(pixels, size: SHOT, out: file) else |e| fail Picture(e)
+  files.write_file(fs, path, bytes: file) else |e| fail File(e)
+}

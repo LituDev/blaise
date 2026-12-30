@@ -1,0 +1,12 @@
+// XXH32 and XXH64 (Cyan4973/xxHash, doc/xxhash_spec.md): fast hashes of
+// bytes for tables and checksums, not for secrets.
+
+fn hash32(data: Bytes, seed: U32) -> U32
+
+fn hash64(data: Bytes, seed: U64) -> U64
+
+example "nothing, seed 0" {
+  let nothing: Bytes = []
+  expect hash32(nothing, seed: 0) == 0x02CC5D05
+  expect hash64(nothing, seed: 0) == 0xEF46DB3751D8E999
+}

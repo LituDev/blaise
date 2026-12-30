@@ -1,0 +1,422 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Blaise",
+  "scopeName": "source.blaise",
+  "patterns": [{"include": "#contract"}, {"include": "#code"}],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#test" },
+        { "include": "#text" },
+        { "include": "#use" },
+        { "include": "#declarations" },
+        { "include": "#function" },
+        { "include": "#clauses" },
+        { "include": "#select" },
+        { "include": "#parallel" },
+        { "include": "#places" },
+        { "include": "#keywords" },
+        { "include": "#numbers" },
+        { "include": "#types" },
+        { "include": "#calls" },
+        { "include": "#names" },
+        { "include": "#operators" },
+        { "include": "#parens" },
+        { "include": "#brackets" },
+        { "include": "#braces" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.documentation.blaise", "match": "(///).*$", "captures": {"1": {"name": "punctuation.definition.comment.blaise"}} },
+        { "name": "comment.line.double-slash.blaise", "match": "(//).*$", "captures": {"1": {"name": "punctuation.definition.comment.blaise"}} }
+      ]
+    },
+    "text": {
+      "name": "string.quoted.double.blaise",
+      "begin": "\"",
+      "beginCaptures": { "0": {"name": "punctuation.definition.string.begin.blaise"} },
+      "end": "\"|$",
+      "endCaptures": { "0": {"name": "punctuation.definition.string.end.blaise"} },
+      "patterns": [
+        { "name": "constant.character.escape.blaise", "match": "\\\\(?:[nrt\\\\\"]|u\\{[0-9A-Fa-f]{1,6}\\})" },
+        { "name": "invalid.illegal.blaise", "match": "\\\\.|\\$\\{" }
+      ]
+    },
+    "test": {
+      "begin": "\\b(test|example)\\s*(\")",
+      "beginCaptures": { "1": {"name": "storage.type.test.blaise"}, "2": {"name": "string.quoted.double.test.blaise"} },
+      "end": "\"|$",
+      "endCaptures": { "0": {"name": "string.quoted.double.test.blaise"} },
+      "patterns": [
+        { "name": "constant.character.escape.blaise", "match": "\\\\(?:[nrt\\\\\"]|u\\{[0-9A-Fa-f]{1,6}\\})" },
+        { "name": "invalid.illegal.blaise", "match": "\\\\.|\\$\\{" }
+      ],
+      "contentName": "string.quoted.double.test.blaise"
+    },
+    "use": {
+      "match": "\\b(use)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+      "captures": { "1": {"name": "keyword.control.import.blaise"}, "2": {"name": "entity.name.namespace.blaise"} }
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "begin": "\\b(enum|error)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "beginCaptures": { "1": {"name": "storage.type.blaise"}, "2": {"name": "entity.name.type.blaise"} },
+          "end": "(\\})|^(?=\\S)",
+          "endCaptures": { "1": {"name": "punctuation.section.braces.blaise"} },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#text" },
+            { "include": "#parens" },
+            { "include": "#brackets" },
+            { "name": "variable.other.enummember.blaise", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
+            { "include": "#numbers" },
+            { "include": "#operators" },
+            { "name": "punctuation.section.braces.blaise", "match": "\\{" },
+            { "include": "#punctuation" }
+          ]
+        },
+        {
+          "match": "\\b(type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": { "1": {"name": "storage.type.blaise"}, "2": {"name": "entity.name.type.blaise"} }
+        },
+        {
+          "match": "\\b(table|state)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": { "1": {"name": "storage.type.blaise"}, "2": {"name": "variable.other.global.blaise"} }
+        },
+        {
+          "match": "\\b(const)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": { "1": {"name": "storage.type.blaise"}, "2": {"name": "variable.other.constant.blaise"} }
+        },
+        {
+          "match": "\\b(let|var)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": { "1": {"name": "storage.type.blaise"}, "2": {"name": "variable.other.readwrite.blaise"} }
+        }
+      ]
+    },
+    "function": {
+      "patterns": [
+        {
+          "begin": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "beginCaptures": { "1": {"name": "storage.type.function.blaise"}, "2": {"name": "entity.name.function.blaise"} },
+          "end": "(\\))|(?=[{=])|^(?=\\S)",
+          "endCaptures": { "1": {"name": "punctuation.section.parens.blaise"} },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#brackets" },
+            {
+              "begin": "\\b(fn)\\s*(\\()",
+              "beginCaptures": { "1": {"name": "storage.type.function.blaise"}, "2": {"name": "punctuation.section.parens.blaise"} },
+              "end": "\\)",
+              "endCaptures": { "0": {"name": "punctuation.section.parens.blaise"} },
+              "patterns": [{"name": "variable.parameter.blaise", "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*(?:[,)]|$))"}, {"include": "#code"}]
+            },
+            {
+              "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*:)",
+              "captures": { "1": {"name": "variable.parameter.label.blaise"}, "2": {"name": "variable.parameter.blaise"} }
+            },
+            { "name": "variable.parameter.blaise", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)" },
+            { "name": "punctuation.section.parens.blaise", "match": "\\(" },
+            { "include": "#code" }
+          ]
+        },
+        {
+          "begin": "\\b(fn)\\s*(\\()",
+          "beginCaptures": { "1": {"name": "storage.type.function.blaise"}, "2": {"name": "punctuation.section.parens.blaise"} },
+          "end": "\\)",
+          "endCaptures": { "0": {"name": "punctuation.section.parens.blaise"} },
+          "patterns": [{"name": "variable.parameter.blaise", "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*(?:[,)]|$))"}, {"include": "#code"}]
+        }
+      ]
+    },
+    "clauses": {
+      "patterns": [
+        {
+          "begin": "\\b(reads|writes)\\b",
+          "beginCaptures": { "1": {"name": "keyword.other.clause.blaise"} },
+          "end": "$|(?=[{/])",
+          "patterns": [
+            { "include": "#contract-origin" },
+            {
+              "match": "\\b([A-Za-z_][A-Za-z0-9_]*)(\\.)(?=[A-Za-z_][A-Za-z0-9_]*)",
+              "captures": { "1": {"name": "entity.name.namespace.blaise"}, "2": {"name": "punctuation.accessor.blaise"} }
+            },
+            { "name": "variable.other.global.blaise", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
+            { "include": "#punctuation" }
+          ]
+        }
+      ]
+    },
+    "select": {
+      "begin": "\\b(select)\\s+(within)\\s*(:)([^{]*)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.blaise" },
+        "2": { "name": "variable.parameter.label.blaise" },
+        "3": { "name": "punctuation.separator.blaise" },
+        "4": { "patterns": [{"include": "#code"}] },
+        "5": { "name": "punctuation.section.braces.blaise" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": {"name": "punctuation.section.braces.blaise"} },
+      "patterns": [
+        { "name": "keyword.control.select.blaise", "match": "\\btimeout(?=\\s*->)" },
+        { "name": "keyword.control.select.blaise", "match": "\\bclosed(?=\\s*->)(?!\\s*->\\s*\\|)" },
+        { "name": "keyword.control.select.blaise", "match": "\\bready(?=\\s*->)" },
+        { "include": "#code" }
+      ]
+    },
+    "parallel": {
+      "patterns": [
+        {
+          "match": "\\b(parallel)\\s+(for)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\s+(split)(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "keyword.control.blaise" },
+            "2": { "name": "keyword.control.blaise" },
+            "3": { "name": "variable.other.readwrite.blaise" },
+            "4": { "name": "keyword.control.blaise" },
+            "5": { "name": "keyword.control.blaise" }
+          }
+        },
+        { "match": "\\b(parallel)\\s+(for)\\b", "captures": {"1": {"name": "keyword.control.blaise"}, "2": {"name": "keyword.control.blaise"}} },
+        {
+          "match": "(\\})\\s*(in)\\s+(order)(?=\\s*\\|)",
+          "captures": { "1": {"name": "punctuation.section.braces.blaise"}, "2": {"name": "keyword.control.blaise"}, "3": {"name": "keyword.control.blaise"} }
+        }
+      ]
+    },
+    "places": {
+      "patterns": [
+        {
+          "match": "\\b(go)\\s+(light|heavy)(?=\\s+(?!(?:else|in|is|or)\\b)[A-Za-z_])",
+          "captures": { "1": {"name": "keyword.control.blaise"}, "2": {"name": "storage.modifier.blaise"} }
+        },
+        {
+          "match": "\\b(heavy)(?=\\s+(?!(?:else|in|is|or)\\b)[A-Za-z_])",
+          "captures": { "1": {"name": "keyword.control.blaise"} }
+        },
+        {
+          "match": "\\b(in)\\s+(edit)(?=\\s+(?!(?:else|in|is|or)\\b)[A-Za-z_])",
+          "captures": { "1": {"name": "keyword.control.blaise"}, "2": {"name": "storage.modifier.blaise"} }
+        },
+        { "match": "\\b(Int)\\s+(in)\\b", "captures": {"1": {"name": "support.type.builtin.blaise"}, "2": {"name": "keyword.other.range.blaise"}} },
+        { "name": "storage.modifier.blaise", "match": "\\bmax(?=\\s+(?!(?:else|in|is|or)\\b)[A-Za-z0-9_])" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.blaise", "match": "\\b(?:break|continue|else|expect|fail|for|go|if|in|is|match|return|select|while)\\b" },
+        { "name": "keyword.control.import.blaise", "match": "\\b(?:import|use)\\b" },
+        { "name": "storage.type.blaise", "match": "\\b(?:const|enum|error|let|state|table|type|var)\\b" },
+        { "name": "storage.type.function.blaise", "match": "\\bfn\\b" },
+        { "name": "storage.modifier.blaise", "match": "\\b(?:inout|set|sink)\\b" },
+        { "name": "keyword.other.clause.blaise", "match": "\\b(?:ensures|reads|recurses|requires|writes)\\b" },
+        { "name": "keyword.other.blaise", "match": "\\b(?:old|or)\\b" },
+        { "name": "variable.language.result.blaise", "match": "\\bresult\\b" },
+        { "name": "constant.language.blaise", "match": "\\b(?:false|none|some|true)\\b" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.hex.blaise", "match": "\\b0[xX][0-9A-Fa-f]+(?:_[0-9A-Fa-f]+)*\\b" },
+        { "name": "constant.numeric.binary.blaise", "match": "\\b0[bB][01]+(?:_[01]+)*\\b" },
+        { "name": "constant.numeric.float.blaise", "match": "\\b[0-9]+(?:_[0-9]+)*\\.[0-9]+(?:_[0-9]+)*\\b" },
+        { "name": "constant.numeric.integer.blaise", "match": "\\b[0-9]+(?:_[0-9]+)*\\b" },
+        { "name": "invalid.illegal.number.blaise", "match": "\\b[0-9][A-Za-z0-9_]*" }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "match": "\\b(fail)\\s+([A-Z][A-Za-z0-9_]*)\\b(?!\\s*\\.)",
+          "captures": { "1": {"name": "keyword.control.blaise"}, "2": {"name": "variable.other.enummember.blaise"} }
+        },
+        {
+          "match": "\\b([A-Z][A-Za-z0-9_]*)(\\.)([A-Z][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "patterns": [{"include": "#type-names"}] },
+            "2": { "name": "punctuation.accessor.blaise" },
+            "3": { "name": "variable.other.enummember.blaise" }
+          }
+        },
+        { "include": "#type-names" }
+      ]
+    },
+    "type-names": {
+      "patterns": [
+        {
+          "name": "support.type.builtin.blaise",
+          "match": "\\b(?:Array|Bool|Bytes|Chan|Count|F32|F64|I16|I32|I64|I8|Int|List|Queue|Tasks|Text|U16|U32|U64|U8|View|Wrap)\\b"
+        },
+        { "name": "support.type.builtin.blaise", "match": "\\b(?:Args|Clock|Conn|Env|Fs|FsRead|Listener|Net|Out|System|Task)\\b" },
+        { "name": "support.type.builtin.blaise", "match": "\\b(?:ChanError|EnvError|Exit|Full|NetError|NoMemory|OutOfRange|Stale|TaskError)\\b" },
+        { "name": "variable.other.constant.blaise", "match": "\\b(?:[A-Z][A-Z0-9]*_[A-Z0-9_]*|[A-Z]{2,}[A-Z0-9_]*)\\b" },
+        { "name": "variable.other.enummember.blaise", "match": "\\b[A-Z][A-Za-z0-9_]*(?=\\()" },
+        { "name": "entity.name.type.blaise", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.blaise",
+          "match": "\\b(?:abs|bits|chan|clamp|copy|describe|embed|filled|floor|from_bits|hash_of|max|min|narrow|read_be|read_le|tasks|to_f32|to_f64|to_int|utf8|write_be|write_le)(?=\\()"
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)(\\.)(?=[A-Z][A-Za-z0-9_]*)",
+          "captures": { "1": {"name": "entity.name.namespace.blaise"}, "2": {"name": "punctuation.accessor.blaise"} }
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)(\\.)(?!(?:accept|append|append_back|at|close|closed|connect|drop|edit|edit_at|find|get|insert|join|listen|millis|parse|pop|port|push|read|recv|remove|remove_where|reserve|send|take|truncate|write|write_line)\\()(?=[a-z_][A-Za-z0-9_]*\\()",
+          "captures": { "1": {"name": "entity.name.namespace.blaise"}, "2": {"name": "punctuation.accessor.blaise"} }
+        },
+        { "name": "entity.name.function.blaise", "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\()" }
+      ]
+    },
+    "names": {
+      "patterns": [
+        {
+          "match": "(\\|)([A-Za-z_][A-Za-z0-9_]*)(\\|)",
+          "captures": {
+            "1": { "name": "punctuation.definition.parameters.blaise" },
+            "2": { "name": "variable.parameter.blaise" },
+            "3": { "name": "punctuation.definition.parameters.blaise" }
+          }
+        },
+        {
+          "match": "(\\.)([a-z_][A-Za-z0-9_]*)(?=\\()",
+          "captures": { "1": {"name": "punctuation.accessor.blaise"}, "2": {"name": "entity.name.function.member.blaise"} }
+        },
+        {
+          "match": "(\\.)([a-z_][A-Za-z0-9_]*)\\b",
+          "captures": { "1": {"name": "punctuation.accessor.blaise"}, "2": {"name": "variable.other.property.blaise"} }
+        },
+        { "name": "variable.other.readwrite.blaise", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.arrow.blaise", "match": "->" },
+        { "name": "keyword.operator.send.blaise", "match": "<-" },
+        { "name": "keyword.operator.range.blaise", "match": "\\.\\.=?" },
+        { "name": "keyword.operator.bitwise.blaise", "match": "<<|>>" },
+        { "name": "keyword.operator.logical.blaise", "match": "&&|\\|\\|" },
+        { "name": "keyword.operator.comparison.blaise", "match": "==|!=|<=|>=|<|>" },
+        { "name": "keyword.operator.assignment.blaise", "match": "[+*-]?=" },
+        { "name": "keyword.operator.logical.blaise", "match": "!" },
+        { "name": "keyword.operator.arithmetic.blaise", "match": "[+*/%-]" },
+        { "name": "keyword.operator.bitwise.blaise", "match": "[&|^]" },
+        { "name": "keyword.operator.optional.blaise", "match": "\\?" }
+      ]
+    },
+    "parens": {
+      "begin": "\\(",
+      "beginCaptures": { "0": {"name": "punctuation.section.parens.blaise"} },
+      "end": "\\)",
+      "endCaptures": { "0": {"name": "punctuation.section.parens.blaise"} },
+      "patterns": [{"name": "variable.parameter.label.blaise", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)"}, {"include": "#code"}]
+    },
+    "brackets": {
+      "begin": "\\[",
+      "beginCaptures": { "0": {"name": "punctuation.section.brackets.blaise"} },
+      "end": "\\]",
+      "endCaptures": { "0": {"name": "punctuation.section.brackets.blaise"} },
+      "patterns": [{"include": "#code"}]
+    },
+    "braces": {
+      "begin": "\\{",
+      "beginCaptures": { "0": {"name": "punctuation.section.braces.blaise"} },
+      "end": "(\\})(?:\\s*(in)\\s+(order)(?=\\s*\\|))?",
+      "endCaptures": { "1": {"name": "punctuation.section.braces.blaise"}, "2": {"name": "keyword.control.blaise"}, "3": {"name": "keyword.control.blaise"} },
+      "patterns": [{"name": "variable.other.property.blaise", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)"}, {"include": "#code"}]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.separator.comma.blaise", "match": "," },
+        { "name": "punctuation.separator.colon.blaise", "match": ":" },
+        { "name": "punctuation.accessor.blaise", "match": "\\." },
+        { "name": "invalid.illegal.semicolon.blaise", "match": ";" }
+      ]
+    },
+    "contract": {
+      "name": "meta.contract.blaise",
+      "begin": "\\b(import)\\s+(cpp|process)\\b([^{]*)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.import.blaise" },
+        "2": { "name": "keyword.other.contract.blaise" },
+        "3": { "patterns": [{"include": "#contract-link"}, {"include": "#code"}] },
+        "4": { "name": "punctuation.section.braces.blaise" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": {"name": "punctuation.section.braces.blaise"} },
+      "patterns": [{"include": "#contract-words"}, {"include": "#contract-text"}, {"include": "#code"}]
+    },
+    "contract-link": {
+      "name": "keyword.other.contract.blaise",
+      "match": "\\blink(?=\\s*\")"
+    },
+    "contract-text": {
+      "name": "string.quoted.double.blaise",
+      "begin": "\"",
+      "beginCaptures": { "0": {"name": "punctuation.definition.string.begin.blaise"} },
+      "end": "\"|$",
+      "endCaptures": { "0": {"name": "punctuation.definition.string.end.blaise"} },
+      "patterns": [
+        { "name": "constant.other.placeholder.blaise", "match": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:\\.(?:cap|cstr|len|ptr)\\b)?" },
+        { "name": "constant.character.escape.blaise", "match": "\\\\(?:[nrt\\\\\"]|u\\{[0-9A-Fa-f]{1,6}\\})" },
+        { "name": "invalid.illegal.blaise", "match": "\\\\.|\\$\\{" }
+      ]
+    },
+    "contract-origin": {
+      "match": "\\b(from)\\s+(type|annotation|docs|inferred)(?=\\s*(?:$|\\}|//))",
+      "captures": { "1": {"name": "keyword.other.contract.blaise"}, "2": {"name": "constant.language.origin.blaise"} }
+    },
+    "contract-words": {
+      "patterns": [
+        { "include": "#contract-origin" },
+        {
+          "match": "\\b(callback)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": { "1": {"name": "storage.type.blaise"}, "2": {"name": "entity.name.type.blaise"} }
+        },
+        { "name": "keyword.other.contract.blaise", "match": "\\b(?:owned|release|struct)(?=\\s*\")" },
+        {
+          "match": "^\\s*(result)\\s+(negative|zero|nonzero|null|false)(?=\\s*->)",
+          "captures": { "1": {"name": "keyword.other.contract.blaise"}, "2": {"name": "constant.language.blaise"} }
+        },
+        { "match": "^\\s*(sets)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*\\.)", "captures": {"1": {"name": "keyword.other.contract.blaise"}} },
+        { "match": "^\\s*(throws)(?=\\s+[A-Za-z_][A-Za-z0-9_]*)", "captures": {"1": {"name": "keyword.other.contract.blaise"}} },
+        { "match": "^\\s*(nothrow)(?=\\s*(?:$|//|\\}|from\\b))", "captures": {"1": {"name": "keyword.other.contract.blaise"}} },
+        {
+          "match": "\\b(never)\\s+(blocks)(?=\\s*(?:$|//|\\}|from\\b))",
+          "captures": { "1": {"name": "keyword.other.contract.blaise"}, "2": {"name": "keyword.other.contract.blaise"} }
+        },
+        {
+          "match": "^\\s*(no)\\s+(library)\\s+(callbacks)\\b",
+          "captures": {
+            "1": { "name": "keyword.other.contract.blaise" },
+            "2": { "name": "keyword.other.contract.blaise" },
+            "3": { "name": "keyword.other.contract.blaise" }
+          }
+        },
+        { "match": "^\\s*(nul|traps)(?=\\s*->)", "captures": {"1": {"name": "keyword.other.contract.blaise"}} },
+        {
+          "match": "^\\s*(timeout)\\s+([0-9][0-9_]*)\\s+(ms)(?=\\s*->)",
+          "captures": {
+            "1": { "name": "keyword.other.contract.blaise" },
+            "2": { "patterns": [{"include": "#numbers"}] },
+            "3": { "name": "keyword.other.contract.blaise" }
+          }
+        },
+        {
+          "match": "^\\s*(during)\\s+(call|library)\\b",
+          "captures": { "1": {"name": "keyword.other.contract.blaise"}, "2": {"name": "keyword.other.contract.blaise"} }
+        },
+        {
+          "match": "^\\s*(on)\\s+(thread)\\b",
+          "captures": { "1": {"name": "keyword.other.contract.blaise"}, "2": {"name": "keyword.other.contract.blaise"} }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,30 @@
+/// How long `slots` makes an array: a constant names an array's length.
+const SLOTS: Int in 1..=64 = 8
+
+/// The most `capped` gives: the solver knows a float constant's value.
+const TOP: F64 = 10.0
+
+/// What grow_seen walks and grows.
+type Seen {
+  xs: List[Int in 0..=100, max 16]
+}
+
+state seen: Seen = Seen { xs: [] }
+
+/// Doubles each element of a list by walking a copy of it and appending
+/// to the list itself: the walk sees the list as it was when it began.
+fn doubled(xs: List[Int in 0..=100, max 16]) -> List[Int in 0..=100, max 16]
+
+/// The same through a state, which a function the loop calls changes.
+fn grow_seen() -> Int in 0..=16
+  writes seen
+
+/// The length of an Array[U8, SLOTS].
+fn slots() -> Int in 0..=64
+
+/// v cut to 0..=TOP, as an integer.
+fn capped(v: F64) -> Int in 0..=10
+
+/// v cut to the last slot, as an integer: the solver knows the float of a
+/// constant integer.
+fn capped_slot(v: F64) -> Int in 0..=7

@@ -1,0 +1,58 @@
+// std.crypto.ecdsa: signatures (FIPS 186-5) on the curves P-256, P-384 and
+// P-521, by OpenSSL. What is signed is a digest, as std.crypto.sha256 gives.
+// Private keys are PKCS#8 and public ones SubjectPublicKeyInfo, both in DER,
+// which is what std.encoding.pem finds in a file of keys.
+import cpp "stdint.h" link "openssl" {
+  /// BadKey: not a key in DER, or of another kind. Forged: what came was not
+  /// made with that key.
+  error KeyError { BadKey = -1, Forged = -2, TooLong = -7, Failed }
+
+  /// A new private key on P-256, the usual one.
+  fn generate_p256(sys: System, out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::generate(\"EC\", \"P-256\", 0, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// A new private key on P-384.
+  fn generate_p384(sys: System, out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::generate(\"EC\", \"P-384\", 0, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// A new private key on P-521.
+  fn generate_p521(sys: System, out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::generate(\"EC\", \"P-521\", 0, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The public key that goes with a private one.
+  fn public_key(key: View[U8], out: set Bytes[max 512]) -> Int in 0..=512 or KeyError
+    = "bz::pki::public_of(EVP_PKEY_EC, $key.ptr, $key.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Signs a digest; the signature is in DER, as Go's SignASN1 gives it.
+  fn sign(key: View[U8], digest: View[U8], out: set Bytes[max 160]) -> Int in 0..=160 or KeyError
+    = "bz::pki::sign(EVP_PKEY_EC, bz::pki::Pad::None, $key.ptr, $key.len, $digest.ptr, $digest.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+    requires digest.len == 32 || digest.len == 48 || digest.len == 64
+
+  /// Fails with Forged unless the signature is of this digest, by this key.
+  fn verify(public: View[U8], digest: View[U8], signature: View[U8]) -> or KeyError
+    = "bz::pki::verify(EVP_PKEY_EC, bz::pki::Pad::None, $public.ptr, $public.len, $digest.ptr, $digest.len, $signature.ptr, $signature.len)"
+    result nonzero -> KeyError
+    nothrow
+    never blocks from docs
+    requires digest.len == 32 || digest.len == 48 || digest.len == 64
+}

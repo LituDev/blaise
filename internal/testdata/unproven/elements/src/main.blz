@@ -1,0 +1,75 @@
+// Wrong claims about remainders and element fields: each must be refused.
+
+type Sub {
+  from: Int in 0..=100
+  to:   Int in 0..=100
+}
+
+fn mod_branch(i: Int in 0..=10, n: Int in 0..=10) {
+  var k: Int in 0..=10 = 0
+  if n > 0 {
+    k = i % n
+  }
+  need(i + 5, b: i)
+}
+
+fn mod_loop(xs: List[Int in 0..=10, max 8], i: Int in 0..=10) {
+  for _j in 0..xs.len {
+    let _r = i % xs.len
+  }
+  need(i + 5, b: i)
+}
+
+fn need(a: Int in 0..=100, b: Int in 0..=100)
+  requires a < b
+{
+}
+
+fn after_write(xs: inout List[Sub, max 8]) {
+  if xs.len < 2 || xs[0].to < 50 {
+    return
+  }
+  xs[0].to = 3
+  need(10, b: xs[0].to)
+}
+
+fn alias(xs: inout List[Sub, max 8], j: Int in 0..=7) {
+  if xs.len < 8 || xs[0].to < 50 {
+    return
+  }
+  xs[j].to = 3
+  need(10, b: xs[0].to)
+}
+
+fn other_field(xs: inout List[Sub, max 8]) {
+  if xs.len < 2 || xs[0].to < 50 {
+    return
+  }
+  xs[0].from = 3
+  need(10, b: xs[0].to)
+  xs[1] = Sub { from: 1, to: 2 }
+  need(10, b: xs[0].to)
+  need(1, b: xs[1].to)
+}
+
+fn popped(xs: inout List[Sub, max 8]) {
+  if xs.len < 2 || xs[0].to < 50 {
+    return
+  }
+  xs = [Sub { from: 0, to: 0 }]
+  need(10, b: xs[0].to)
+}
+
+fn looped(xs: inout List[Sub, max 8]) {
+  if xs.len < 2 || xs[0].to < 50 {
+    return
+  }
+  for i in 0..xs.len {
+    xs[i].to = 0
+  }
+  need(10, b: xs[0].to)
+}
+
+fn main(_sys: System) -> Exit {
+  return Exit.Success
+}

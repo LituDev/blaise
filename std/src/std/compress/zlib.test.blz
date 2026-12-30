@@ -1,0 +1,61 @@
+use std.compress.flate
+use std.math.bits
+
+/// Whether xs, packed and unpacked, is what it was.
+fn returns(xs: View[U8]) -> Bool or flate.FlateError {
+  var small: Bytes = []
+  var again: Bytes = []
+  compress(xs, out: small) else fail NoMemory
+  decompress(small, most: xs.len, out: again)?
+  return again == xs
+}
+
+test "what goes in comes out" {
+  let same1 = returns("") else fail
+  expect same1
+  let same2 = returns("a") else fail
+  expect same2
+  let same3 = returns("abcabcabcabcabcabcabc, and abcabc again") else fail
+  expect same3
+}
+
+test "a long run is short, and noise is kept as it is" {
+  var run: Bytes = []
+  run.push(7) else fail
+  run.append_back(1, count: 99999) else fail
+  var out: Bytes = []
+  flate.compress(run, out) else fail
+  expect out.len < 200
+  let same4 = returns(run) else fail
+  expect same4
+  var noise: Bytes = []
+  var x: Wrap[U32] = 1
+  for _i in 0..70000 {
+    x = x * 1664525 + 1013904223
+    noise.push(bits(x) >> 24) else fail
+  }
+  out.truncate(0)
+  flate.compress(noise, out) else fail
+  expect out.len < noise.len + 32
+  let same5 = returns(noise) else fail
+  expect same5
+}
+
+/// Enough of literals and short copies that std.internal.lanes reads it, with codes of
+/// every length.
+test "blocks that are read in four places at once" {
+  var xs: Bytes = []
+  var x: Wrap[U32] = 7
+  for i in 0..200000 {
+    x = x * 1664525 + 1013904223
+    let r = bits(x) >> 8
+    // The rarer a byte, the longer its code.
+    if r % 5 == 0 && i > 3000 {
+      xs.append_back(1 + (r >> 4) % 2999, count: 3 + (r >> 9) % 40) else fail
+    } else {
+      xs.push(min(bits.trailing_zeros(r | 0x100000), 20) * 11 + (r >> 20) % 3) else fail
+    }
+  }
+  let same6 = returns(xs) else fail
+  expect same6
+}

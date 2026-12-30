@@ -1,0 +1,121 @@
+fn new[T, max N]() -> Links[T, max N] {
+  return Links { links: [], first: 0, last: 0, free: 0, len: 0 }
+}
+
+fn push_front[T, max N](l: inout Links[T, max N], x: T) -> Place or Full {
+  let i = place_for(l, x)?
+  let after = l.first
+  link(l, i, before: 0, after)
+  return name(l, i)
+}
+
+fn push_back[T, max N](l: inout Links[T, max N], x: T) -> Place or Full {
+  let i = place_for(l, x)?
+  let before = l.last
+  link(l, i, before, after: 0)
+  return name(l, i)
+}
+
+fn front[T, max N](l: Links[T, max N]) -> Place? {
+  return if l.first == 0 { none } else { some(name(l, i: l.first)) }
+}
+
+fn back[T, max N](l: Links[T, max N]) -> Place? {
+  return if l.last == 0 { none } else { some(name(l, i: l.last)) }
+}
+
+fn next[T, max N](l: Links[T, max N], p: Place) -> Place? {
+  if !here(l, p) || p.at >= l.links.len { return none }
+  let i = l.links[p.at].after
+  return if i == 0 { none } else { some(name(l, i)) }
+}
+
+fn prev[T, max N](l: Links[T, max N], p: Place) -> Place? {
+  if !here(l, p) || p.at >= l.links.len { return none }
+  let i = l.links[p.at].before
+  return if i == 0 { none } else { some(name(l, i)) }
+}
+
+fn get[T, max N](l: Links[T, max N], p: Place) -> T? {
+  if !here(l, p) || p.at >= l.links.len { return none }
+  return some(copy(l.links[p.at].value))
+}
+
+fn remove[T, max N](l: inout Links[T, max N], p: Place) -> T? {
+  if !here(l, p) || p.at >= l.links.len { return none }
+  unlink(l, i: p.at + 1)
+  let was = copy(l.links[p.at].value)
+  let turn: Wrap[U32] = l.links[p.at].turn
+  l.links[p.at].turn = bits(turn + 1)
+  l.links[p.at].used = false
+  l.links[p.at].after = l.free
+  l.free = p.at + 1
+  return some(was)
+}
+
+fn move_to_front[T, max N](l: inout Links[T, max N], p: Place) -> Bool {
+  if !here(l, p) || p.at >= l.links.len { return false }
+  unlink(l, i: p.at + 1)
+  let after = l.first
+  link(l, i: p.at + 1, before: 0, after)
+  return true
+}
+
+fn here[T, max N](l: Links[T, max N], p: Place) -> Bool
+  ensures !result || p.at < l.links.len
+{
+  return p.at < l.links.len && l.links[p.at].used && l.links[p.at].turn == p.turn
+}
+
+fn name[T, max N](l: Links[T, max N], i: U32) -> Place {
+  if i == 0 || i > l.links.len { return Place { at: 0, turn: 0 } }
+  return Place { at: i - 1, turn: l.links[i - 1].turn }
+}
+
+/// A place for x that is not linked yet, counted from 1.
+fn place_for[T, max N](l: inout Links[T, max N], x: T) -> U32 or Full {
+  let i = l.free
+  if i > 0 && i <= l.links.len {
+    l.free = l.links[i - 1].after
+    l.links[i - 1].value = copy(x)
+    l.links[i - 1].used = true
+    return i
+  }
+  l.links.push(Link { value: copy(x), before: 0, after: 0, turn: 0, used: true })?
+  return l.links.len
+}
+
+fn link[T, max N](l: inout Links[T, max N], i: U32, before: U32, after: U32) {
+  if i == 0 || i > l.links.len { return }
+  l.links[i - 1].before = before
+  l.links[i - 1].after = after
+  join(l, a: before, b: i)
+  join(l, a: i, b: after)
+  l.len = min(l.len + 1, 4294967295)
+}
+
+fn unlink[T, max N](l: inout Links[T, max N], i: U32)
+  ensures l.links.len == old(l.links.len)
+{
+  if i == 0 || i > l.links.len { return }
+  let a = l.links[i - 1].before
+  let b = l.links[i - 1].after
+  join(l, a, b)
+  l.len = max(l.len, 1) - 1
+}
+
+/// Puts b after a. Without the one, the other is the first or the last.
+fn join[T, max N](l: inout Links[T, max N], a: U32, b: U32)
+  ensures l.links.len == old(l.links.len)
+{
+  if a == 0 {
+    l.first = b
+  } else if a <= l.links.len {
+    l.links[a - 1].after = b
+  }
+  if b == 0 {
+    l.last = a
+  } else if b <= l.links.len {
+    l.links[b - 1].before = a
+  }
+}

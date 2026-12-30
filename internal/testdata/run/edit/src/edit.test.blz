@@ -1,0 +1,54 @@
+use std.slices
+
+fn first_byte(a: Text[max 4], b: Text[max 4]) -> Bool {
+  return a.len > 0 && b.len > 0 && a[0] < b[0]
+}
+
+test "every holder of the elements" {
+  var array: Array[U8, 5] = [1, 2, 3, 4, 5]
+  reverse(array)
+  expect array == [5, 4, 3, 2, 1]
+  var list: List[U8, max 9] = [1, 2, 3]
+  reverse(list)
+  expect list == [3, 2, 1]
+  var grown: Bytes = []
+  grown.append(array) else fail
+  reverse(grown[1..4])
+  let turned: Array[U8, 5] = [5, 2, 3, 4, 1]
+  expect grown == turned[0..]
+  shift(grown, x: 9)
+  let shifted: Array[U8, 5] = [9, 5, 2, 3, 4]
+  expect grown == shifted[0..]
+  var none_at_all: List[U8, max 2] = []
+  reverse(none_at_all)
+  expect largest(none_at_all) == 0
+}
+
+test "sorting what is not growable" {
+  var ws: List[Text[max 4], max 4] = ["c", "a", "b"]
+  slices.sort_func(ws, before: first_byte)
+  expect ws[0] == "a" && ws[2] == "c"
+  var ns: Array[I64, 6] = [6, 5, 4, 3, 2, 1]
+  slices.sort(ns[1..5])
+  expect ns == [6, 2, 3, 4, 5, 1]
+  slices.sort(ns)
+  expect slices.is_sorted(ns)
+}
+
+test "records, fields, bytes and states" {
+  var items: List[Item, max 3] = [Item { n: 1, w: 7 }, Item { n: 255, w: 8 }]
+  count_up(items)
+  expect items[0].n == 2 && items[1].n == 255 && items[1].w == 8
+  var bytes: Array[U8, 3] = [0, 0, 7]
+  head(bytes, n: 0x0102)
+  expect bytes == [1, 2, 7]
+  expect largest(bytes) == 7
+  var p = Pack { name: "p", words: [1, 2, 3] }
+  fill_words(p)
+  expect p.words == [3, 1, 2] && p.name == "p"
+  expect bump_state() == 7
+  var rows: Array[Array[U8, 2], 2] = [[1, 2], [3, 4]]
+  reverse(rows[1])
+  reverse(rows)
+  expect rows[0] == [4, 3]
+}

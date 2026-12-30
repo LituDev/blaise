@@ -1,0 +1,42 @@
+// Paths with slashes, as in links and archives and on Unix. They are only
+// text: no file is looked at.
+
+use std.bytes
+
+error MatchError { BadPattern }
+
+/// Adds the shortest path that means the same as `xs` to `out`: no //, no /./,
+/// and no name before a /../. Of an empty one, ".".
+fn clean(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Adds `a`/`b`, clean, to `out`. An empty part counts for nothing.
+fn join(a: View[U8], b: View[U8], out: inout Bytes) -> or NoMemory
+
+/// The last name in it, without the slashes after it; of "" and "/" nothing.
+fn base(xs: View[U8]) -> bytes.Span
+  ensures result.at + result.len <= xs.len
+
+/// Adds all but the last name, clean, to `out`.
+fn dir(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+/// The end of the last name from its last dot on: ".txt", or nothing.
+fn ext(xs: View[U8]) -> bytes.Span
+  ensures result.at + result.len <= xs.len
+
+fn is_abs(xs: View[U8]) -> Bool
+
+/// Whether it stays below where it starts: it is neither absolute nor empty,
+/// and no .. in it leads out. For names that come from outside.
+fn is_local(xs: View[U8]) -> Bool
+
+/// Whether all of `name` is as `pattern` says: * is any run of characters but
+/// /, ? one of them, [a-z] and [^a-z] one of a class, and \ takes what
+/// follows as it is.
+fn matches(pattern: View[U8], name: View[U8]) -> Bool or MatchError
+
+example "a name" {
+  let p: Text[max 20] = "/a/b.tar.gz"
+  let b = base(p)
+  expect b.at == 3 && b.len == 8
+  expect ext(p).len == 3
+}

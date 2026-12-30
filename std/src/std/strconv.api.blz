@@ -1,0 +1,50 @@
+// Numbers and quoted text, written and read. describe(n) also writes an
+// integer in decimal, and std.fmt.fixed a chosen number of digits.
+
+/// Syntax: not such a value from the first byte to the last. Range: one that
+/// the type does not hold.
+error NumError { Syntax, Range, NoMemory }
+
+/// A decimal integer, with a - or a + before it or not.
+fn atoi(xs: View[U8]) -> I64 or NumError
+
+/// The same in base 2 to 36, with letters of either case. In base 0 the
+/// number says which: 0x, 0o, 0b, a leading 0 for octal, else decimal; and _
+/// may stand between digits.
+fn parse_int(xs: View[U8], base: Int in 0..=36) -> I64 or NumError
+  requires base != 1
+
+/// As parse_int, with no sign.
+fn parse_uint(xs: View[U8], base: Int in 0..=36) -> U64 or NumError
+  requires base != 1
+
+/// A number such as -12.5e3, in at most 511 bytes. Range past what an F64
+/// holds; one too small to hold is 0.
+fn parse_float(xs: View[U8]) -> F64 or NumError
+
+/// 1, t, T, true, True, TRUE and the same of false.
+fn parse_bool(xs: View[U8]) -> Bool or NumError
+
+fn format_int(n: I64, base: Int in 2..=36) -> Text[max 65]
+
+fn format_uint(n: U64, base: Int in 2..=36) -> Text[max 64]
+
+/// The shortest text that reads back as `x`.
+fn format_float(x: F64) -> Text[max 32]
+
+/// Adds `xs` to `out` in double quotes, with escapes for what does not print:
+/// \n, \", \x00. Text beyond ASCII is kept as it is.
+fn quote(xs: View[U8], out: inout Bytes) -> or NumError
+
+/// Adds what the quoted `xs` stands for to `out`. Between backquotes nothing
+/// is an escape.
+fn unquote(xs: View[U8], out: inout Bytes) -> or NumError
+
+example "there and back" {
+  let x = parse_float("0.1") else fail
+  expect format_float(x) == "0.1"
+  let n = parse_int("-ff", base: 16) else fail
+  expect n == -255 && format_int(n, base: 2) == "-11111111"
+  let m = parse_uint("0x_FF", base: 0) else fail
+  expect m == 255
+}

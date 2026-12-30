@@ -1,0 +1,16 @@
+test "a part is as deep as its loop, on whatever thread" {
+  let n = tree(3) else fail
+  expect n == 13
+  let deep = tree(4) else |e| {
+    expect e == Deep
+    return
+  }
+  expect deep == 0
+}
+
+test "two tasks each have a loop" {
+  let out = two_tasks() else fail
+  expect out.len == 8
+  expect out[0] == digest(300, size: 1)
+  expect out[1] == digest(500, size: 1)
+}

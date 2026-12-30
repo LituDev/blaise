@@ -1,0 +1,112 @@
+fn run(out: Chan[U64, max 1]) {
+  let sum = all() else |_e| {
+    out.close()
+    return
+  }
+  out.send(sum, within: 1000) else |_e| {
+    out.close()
+  }
+}
+
+fn all() -> U64 or Full {
+  var sum: U64 = 0
+  let got0 = job0(1)?
+  sum = sum + got0
+  let got1 = job1(2)?
+  sum = sum + got1
+  let got2 = job2(3)?
+  sum = sum + got2
+  let got3 = job3(4)?
+  sum = sum + got3
+  let got4 = job4(5)?
+  sum = sum + got4
+  let got5 = job5(6)?
+  sum = sum + got5
+  let got6 = job6(7)?
+  sum = sum + got6
+  let got7 = job7(8)?
+  sum = sum + got7
+  let got8 = job8(9)?
+  sum = sum + got8
+  let got9 = job9(10)?
+  sum = sum + got9
+  let got10 = job10(11)?
+  sum = sum + got10
+  let got11 = job11(12)?
+  sum = sum + got11
+  return sum
+}
+
+// A frame of 180 kB: twelve of them side by side come to more than the
+// task's stack.
+fn job0(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job1(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job2(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job3(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job4(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job5(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job6(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job7(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job8(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job9(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job10(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}
+
+fn job11(seed: U8) -> U8 or Full {
+  var t: Bytes[max 180000] = [seed]
+  t.append_back(1, count: 179999)?
+  return t[179999]
+}

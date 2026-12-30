@@ -1,0 +1,9 @@
+fn lost_after(lost: Count, seq: Wrap[U16], next: Wrap[U16]) -> Count {
+  return lost + bits(seq - next)
+}
+
+test "the distance wraps at the sequence numbers' width" {
+  // 1 - 65535 is 2 modulo 2^16; modulo 2^32 it would be 4294901762.
+  expect lost_after(0, seq: 1, next: 65535) == 2
+  expect lost_after(4294967294, seq: 3, next: 1) == 4294967296
+}

@@ -1,0 +1,76 @@
+use std.math.rand
+
+type Point {
+  x: I32
+  y: I32
+}
+
+test "put, get, change and remove" {
+  var m: Map[Text[max 8], U32, max 4] = new()
+  expect get(m, key: "a") == none
+  put(m, key: "a", v: 1) else fail
+  put(m, key: "b", v: 2) else fail
+  put(m, key: "a", v: 3) else fail
+  expect m.entries.len == 2
+  expect get(m, key: "a") == some(3)
+  expect remove(m, key: "a") == some(3)
+  expect remove(m, key: "a") == none
+  expect get(m, key: "b") == some(2) && !has(m, key: "a")
+}
+
+test "a full map still takes a key it has" {
+  var m: Map[U8, U8, max 2] = new()
+  put(m, key: 1, v: 1) else fail
+  put(m, key: 2, v: 2) else fail
+  put(m, key: 2, v: 9) else fail
+  put(m, key: 3, v: 3) else |e| {
+    expect e == Full
+    expect get(m, key: 2) == some(9)
+    return
+  }
+  fail
+}
+
+test "a record is a key" {
+  var m: Map[Point, Text[max 4], max 8] = new()
+  put(m, key: Point { x: -1, y: 2 }, v: "here") else fail
+  expect get(m, key: Point { x: -1, y: 2 }) == some("here")
+  expect get(m, key: Point { x: 2, y: -1 }) == none
+}
+
+/// The map against an array that holds the same.
+test "as an array would" {
+  var r = rand.new(5)
+  var m: Map[U8, U32, max 200] = new()
+  var a: Array[U32?, 256] = filled(none)
+  var n: U32 = 0
+  for i in 0..20000 {
+    let k: U8 = rand.uint64(r) >> 56
+    if rand.uint64(r) >> 63 == 0 {
+      if n == 200 && a[k] == none { continue }
+      if a[k] == none { n = min(n + 1, 256) }
+      a[k] = some(i)
+      put(m, key: k, v: i) else fail
+    } else {
+      if a[k] != none { n = max(n, 1) - 1 }
+      expect remove(m, key: k) == a[k]
+      a[k] = none
+    }
+    expect m.entries.len == n
+  }
+  for k in 0..256 {
+    expect get(m, key: k) == a[k]
+  }
+}
+
+test "two maps, and entries taken out by a rule" {
+  var a: Map[U8, U8, max 8] = new()
+  var b: Map[U8, U8, max 8] = new()
+  for i in 0..8 {
+    put(a, key: i, v: i * 2) else fail
+    put(b, key: 7 - i, v: 14 - i * 2) else fail
+  }
+  expect equal(a, b) && get_or(a, key: 3, other: 9) == 6 && get_or(a, key: 30, other: 9) == 9
+  delete_func(a, is_it: fn(k, _v) -> k % 2 == 0)
+  expect a.entries.len == 4 && !has(a, key: 4) && has(a, key: 5) && !equal(a, b)
+}

@@ -1,0 +1,66 @@
+fn atoi(line: Text[max 14]) -> I32 {
+  var n: Int in 0..=99_999_999_999 = 0
+  var neg = false
+  for i in 0..line.len {
+    let c = line[i]
+    if i == 0 && c == 45 {
+      neg = true
+      continue
+    }
+    if c < 48 || c > 57 { break }
+    if n > 2147483648 { break }
+    n = n * 10 + (c - 48)
+  }
+  // past the range of an int it saturates, as strtol does
+  let r: I32 = narrow(clamp(if neg { -n } else { n }, lo: -2147483648, hi: 2147483647)) else return 0
+  return r
+}
+
+fn atoi_bytes(packet: Bytes[max 14]) -> I32 {
+  var n: Int in 0..=99_999_999_999 = 0
+  var neg = false
+  for i in 0..packet.len {
+    let c = packet[i]
+    if i == 0 && c == 45 {
+      neg = true
+      continue
+    }
+    if c < 48 || c > 57 { break }
+    if n > 2147483648 { break }
+    n = n * 10 + (c - 48)
+  }
+  // past the range of an int it saturates, as strtol does
+  let r: I32 = narrow(clamp(if neg { -n } else { n }, lo: -2147483648, hi: 2147483647)) else return 0
+  return r
+}
+
+fn to_short(x: I32) -> I16 {
+  let low: U16 = bits(x) & 0xFFFF
+  return from_bits(low)
+}
+
+fn rand_i32(seed: U32) -> I32 {
+  return from_bits(rand_u32(seed))
+}
+
+fn rand_i8(seed: U32) -> I8 {
+  let low: U8 = rand_u32(seed) & 0xFF
+  return from_bits(low)
+}
+
+fn rand_i16(seed: U32) -> I16 {
+  let low: U16 = rand_u32(seed) & 0xFFFF
+  return from_bits(low)
+}
+
+fn rand_i64(seed: U32) -> I64 {
+  let hi = rand_u32(seed)
+  let next: Wrap[U32] = seed
+  let lo: U64 = rand_u32(bits(next + 1))
+  return from_bits((hi << 32) | lo)
+}
+
+fn rand_u32(seed: U32) -> U32 {
+  let s: Wrap[U32] = seed
+  return bits(s * 1103515245 + 12345)
+}

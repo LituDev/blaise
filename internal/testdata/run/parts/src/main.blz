@@ -1,0 +1,61 @@
+use work
+
+fn main(sys: System) -> Exit
+  writes work.log
+{
+  let out = sys.stdout
+  changes(out, bad: [], turn: 1000)
+  changes(out, bad: [200, 77, 78, 150], turn: 1000)
+  changes(out, bad: [299], turn: 40)
+  changes(out, bad: [31], turn: 10)
+  changes(out, bad: [], turn: 0)
+  for n in 20..60 { first_of_many(out, n) }
+  let found = work.hits(1000, every: 7) else |e| {
+    out.write_line(describe(e))
+    return Exit.Failure
+  }
+  for h in found { out.write_line(h.name) }
+  for n in 0..40 { out.write_line(describe(work.digest(n * 37, size: n % 5 + 1))) }
+  for n in 0..6 { out.write_line(tree_line(n)) }
+  out.write_line(describe(work.looked_up(500)))
+  out.write_line(describe(work.nested(150)))
+  var xs = start()
+  out.write_line(describe(work.turns_with_loops(xs)))
+  for x in xs { out.write_line(describe(x)) }
+  let sums = work.two_tasks() else |e| {
+    out.write_line(describe(e))
+    return Exit.Failure
+  }
+  for s in sums { out.write_line(describe(s)) }
+  return Exit.Success
+}
+
+fn changes(out: Out, bad: View[U32], turn: U32)
+  writes work.log
+{
+  var xs = start()
+  work.change(xs, bad, turn) else |e| out.write_line(describe(e))
+  for x in xs { out.write_line(describe(x)) }
+  for i in 0..work.seen_len() { out.write_line(describe(work.seen_at(i))) }
+  work.change_all(xs, bad) else |e| out.write_line(describe(e))
+  for x in xs { out.write_line(describe(x)) }
+}
+
+// Many parts fail, next to each other: the first of them is the one given.
+fn first_of_many(out: Out, n: U32) {
+  var xs = start()
+  if n <= xs.len {
+    work.change_all(xs[0..n], bad: [4, 7, 9, 11, 12, 15, 16, 18]) else |e| out.write_line(describe(e))
+  }
+}
+
+fn start() -> Array[U32, 300] {
+  var xs: Array[U32, 300] = filled(0)
+  for i in 0..300 { xs[i] = i }
+  return xs
+}
+
+fn tree_line(n: U32) -> Text[max 128] {
+  let t = work.tree(n) else |e| return describe(e)
+  return describe(t)
+}

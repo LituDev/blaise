@@ -1,0 +1,22 @@
+src/keep.blz:1:6: C002 Holder holds a growable list in a record field; a growable list can only be a local, a parameter or a result
+src/keep.blz:2:7: C002 a View can only be a parameter, read or inout; it does not outlive the call
+src/keep.blz:5:27: C002 a View can only be a parameter, read or inout; it does not outlive the call
+src/keep.blz:6:10: C022 xs is not this function's to give away, and a growable list is never copied without being asked; take it as sink, or append it to a new list
+src/keep.blz:10:6: V002 index 0 is not proven below xs.len (expected 0 <= 0 < xs.len)
+src/keep.blz:13:19: C002 a View can only be a parameter, read or inout; it does not outlive the call
+src/keep.blz:17:11: C030 parameter xs is never used (expected _xs if it is not used on purpose)
+src/keep.blz:17:15: C002 a growable list cannot be an element; it can only be a local, a parameter or a result
+src/keep.blz:17:20: C002 a View can only be a parameter, read or inout; it does not outlive the call
+src/keep.blz:22:7: C030 value kept is never used (expected _kept if it is not used on purpose)
+src/keep.blz:22:13: C002 a View can only be a parameter, read or inout; it does not outlive the call
+src/keep.blz:22:24: C022 xs is not this function's to give away, and a growable list is never copied without being asked; take it as sink, or append it to a new list
+src/keep.blz:23:7: C030 value moved is never used (expected _moved if it is not used on purpose)
+src/keep.blz:23:15: C022 xs is not this function's to give away, and a growable list is never copied without being asked; take it as sink, or append it to a new list
+src/keep.blz:25:10: V001 take(xs) + take(words) + xs[0] has range 0..=765, not proven to fit U8 (expected 0 <= take(xs) + take(words) + xs[0] <= 255)
+src/keep.blz:25:26: C002 expected View[U8], found Array[U16, 2] (expected View[U8])
+src/keep.blz:25:38: V002 index 0 is not proven below xs.len (expected 0 <= 0 < xs.len)
+src/keep.blz:31:8: C003 own overlaps an inout or set argument
+src/keep.blz:37:8: C003 p overlaps an inout or set argument
+src/keep.blz:39:16: C003 p is passed twice; arguments may not overlap when one is inout
+src/keep.blz:41:14: V002 index 0 is not proven below p.a.len (expected 0 <= 0 < p.a.len)
+src/keep.blz:41:23: V002 index 0 is not proven below p.b.len (expected 0 <= 0 < p.b.len)

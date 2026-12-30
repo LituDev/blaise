@@ -1,0 +1,183 @@
+use std.math.bits
+
+const ALL: U64 = 0xFFFF_FFFF_FFFF_FFFF
+
+/// The sums, for each cell of a row, of it and the two beside it: a word has one
+/// bit of 64 sums.
+type Row {
+  ones: Array[U64, 64]
+  twos: Array[U64, 64]
+}
+
+fn clear() {
+  for i in 0..WORDS { field.now[i] = 0 }
+}
+
+fn is_alive(x: Int in 0..=4095, y: Int in 0..=4095) -> Bool {
+  return ((field.now[(y + 1) * STRIDE + x / 64 + 1] >> (x % 64)) & 1) == 1
+}
+
+fn set_alive(x: Int in 0..=4095, y: Int in 0..=4095) {
+  let one: Wrap[U64] = 1
+  let at = (y + 1) * STRIDE + x / 64 + 1
+  field.now[at] = field.now[at] | bits(one << (x % 64))
+}
+
+fn step_twice() {
+  join_edges(field.now)
+  advance(field.now, after: field.after)
+  join_edges(field.after)
+  advance(field.after, after: field.now)
+}
+
+fn step() {
+  join_edges(field.now)
+  advance(field.now, after: field.after)
+  for i in 0..WORDS { field.now[i] = field.after[i] }
+}
+
+fn population() -> Count {
+  var n: Count = 0
+  for y in 1..=SIDE {
+    for x in 1..=64 { n = n + bits.ones_count(field.now[y * STRIDE + x]) }
+  }
+  return n
+}
+
+fn place(rle: View[U8]) -> or PatternError {
+  clear()
+  var at: Int in 0..=2147483647 = 0
+  var wide: Int in 0..=4096 = 0
+  var high: Int in 0..=4096 = 0
+  // Lines that start with # say what it is, and the one with x and y how large.
+  while at < rle.len && (rle[at] == 35 || rle[at] == 120) {
+    if rle[at] == 120 {
+      wide = number(rle, at)?
+      high = number(rle, at)?
+    }
+    while at < rle.len && rle[at] != 10 { at = after(at)? }
+    at = after(at)?
+  }
+  cells(rle, from: at, x: 2048 - wide / 2, y: 2048 - high / 2)?
+}
+
+fn after(at: Int in 0..=2147483647) -> Int in 1..=2147483647 or PatternError
+  ensures result == at + 1
+{
+  if at == 2147483647 { fail TooLarge }
+  return at + 1
+}
+
+/// The next number in a line.
+fn number(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=4096 or PatternError {
+  while at < xs.len && xs[at] != 10 && (xs[at] < 48 || xs[at] > 57) { at = after(at)? }
+  return count(xs, at)?
+}
+
+/// The number that starts here, 0 when none does.
+fn count(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=4096 or PatternError {
+  var n: Int in 0..=4096 = 0
+  while at < xs.len && xs[at] >= 48 && xs[at] <= 57 {
+    n = narrow(n * 10 + (xs[at] - 48)) else fail TooLarge
+    at = after(at)?
+  }
+  return n
+}
+
+fn cells(rle: View[U8], from: Int in 0..=2147483647, x: Int in 0..=2048, y: Int in 0..=2048) -> or PatternError
+  writes field
+{
+  var at = from
+  var right: Int in 0..=4096 = x
+  var down: Int in 0..=4096 = y
+  while at < rle.len {
+    let n = max(count(rle, at)?, 1)
+    if at >= rle.len { fail Malformed }
+    let c = rle[at]
+    at = after(at)?
+    if c == 33 { return }
+    if c == 36 {
+      down = narrow(down + n) else fail TooLarge
+      right = x
+    } else if c == 98 || c == 111 {
+      if c == 111 { fill(right, y: down, n)? }
+      right = narrow(right + n) else fail TooLarge
+    } else if c != 10 && c != 13 && c != 32 {
+      fail Malformed
+    }
+  }
+  fail Malformed
+}
+
+fn fill(x: Int in 0..=4096, y: Int in 0..=4096, n: Int in 1..=4096) -> or PatternError
+  writes field
+{
+  if x + n > 4096 || y > 4095 { fail TooLarge }
+  for i in 0..n { set_alive(x + i, y) }
+}
+
+/// Copies each edge behind the other.
+fn join_edges(xs: inout Array[U64, 270468]) {
+  for y in 1..=SIDE {
+    xs[y * STRIDE] = xs[y * STRIDE + 64]
+    xs[y * STRIDE + 65] = xs[y * STRIDE + 1]
+  }
+  for x in 0..STRIDE {
+    xs[x] = xs[SIDE * STRIDE + x]
+    xs[(SIDE + 1) * STRIDE + x] = xs[STRIDE + x]
+  }
+}
+
+/// Works out the generation after `now`. The sums of a row serve three times: for
+/// the row above, for itself and for the row below.
+fn advance(now: Array[U64, 270468], after: inout Array[U64, 270468]) {
+  let none_yet = Row { ones: filled(0), twos: filled(0) }
+  var rows: Array[Row, 3] = filled(none_yet)
+  add_up(now, y: 0, out: rows[0])
+  add_up(now, y: 1, out: rows[1])
+  for y in 1..=SIDE {
+    add_up(now, y: y + 1, out: rows[(y + 1) % 3])
+    decide(rows[(y + 2) % 3], own: rows[y % 3], down: rows[(y + 1) % 3], now, after, y)
+  }
+}
+
+fn add_up(now: Array[U64, 270468], y: Int in 0..=4097, out: inout Row) {
+  let row = y * STRIDE
+  for x in 0..64 {
+    let own = now[row + x + 1]
+    let l = west(now[row + x], x: own)
+    let r = east(own, right: now[row + x + 2])
+    out.ones[x] = l ^ own ^ r
+    out.twos[x] = (l & own) | (r & (l ^ own))
+  }
+}
+
+/// A cell lives when it and its neighbours are three, or four of which it is one.
+fn decide(up: Row, own: Row, down: Row, now: Array[U64, 270468], after: inout Array[U64, 270468], y: Int in 1..=4096) {
+  let row = y * STRIDE + 1
+  for x in 0..64 {
+    let a = up.ones[x] ^ own.ones[x]
+    let ones = a ^ down.ones[x]
+    let carried = (up.ones[x] & own.ones[x]) | (down.ones[x] & a)
+    // How many of these four twos there are says the rest of the sum.
+    let b = up.twos[x] ^ own.twos[x]
+    let c = down.twos[x] ^ carried
+    let two_b = up.twos[x] & own.twos[x]
+    let two_c = down.twos[x] & carried
+    let several = two_b | two_c | (b & c)
+    let three = ones & (b ^ c) & (several ^ ALL)
+    let four = several & ((ones | (b ^ c) | (two_b & two_c)) ^ ALL)
+    after[row + x] = three | (four & now[row + x])
+  }
+}
+
+/// The cells one to the west of each, the lowest bit being the most western.
+fn west(left: U64, x: U64) -> U64 {
+  let w: Wrap[U64] = x
+  return bits(w << 1) | (left >> 63)
+}
+
+fn east(x: U64, right: U64) -> U64 {
+  let w: Wrap[U64] = right
+  return (x >> 1) | bits(w << 63)
+}

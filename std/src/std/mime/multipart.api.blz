@@ -1,0 +1,63 @@
+// Several parts in one body, as forms that send files and mail have them. What
+// is read is all there; the parts are places in it.
+
+use std.bytes
+
+type Reader {
+  at:       Int in 0..=2147483647
+  boundary: Text[max 70]
+  begun:    Bool
+  /// Whether lines end in "\n" alone.
+  short: Bool
+}
+
+type Part {
+  /// Its header lines, and what follows them.
+  head: bytes.Span
+  body: bytes.Span
+}
+
+/// Boundary: one that is empty, too long, or has a character it may not have.
+error MultipartError { Malformed, Boundary, NoMemory }
+
+/// `boundary` is the parameter of that name in Content-Type: see std.mime.
+fn new(boundary: View[U8]) -> Reader or MultipartError
+
+/// Reads the next part; false after the last.
+fn next(r: inout Reader, xs: View[U8], p: inout Part) -> Bool or MultipartError
+
+fn blank() -> Part
+
+/// The value of a part's header, in any case.
+fn header(xs: View[U8], p: Part, name: View[U8]) -> bytes.Span?
+  ensures result == none || result.at + result.len <= xs.len
+
+/// Adds a parameter of its Content-Disposition to `out`: "name" is the name of
+/// the field, and "filename" of the file, which may have a path in it that is
+/// not to be followed. False when it has none.
+fn field(xs: View[U8], p: Part, name: View[U8], out: inout Bytes) -> Bool or MultipartError
+
+/// A boundary that no one can guess, so that no part has it in it.
+fn boundary(sys: System) -> Text[max 70]
+
+fn write_field(out: inout Bytes, boundary: View[U8], name: View[U8], value: View[U8]) -> or MultipartError
+
+/// Adds a file; `kind` is its media type.
+fn write_file(out: inout Bytes, boundary: View[U8], name: View[U8], file: View[U8], kind: View[U8], body: View[U8]) -> or MultipartError
+
+/// Ends the body.
+fn finish(out: inout Bytes, boundary: View[U8]) -> or MultipartError
+
+example "a form" {
+  var out: Bytes = []
+  write_field(out, boundary: "xYz", name: "who", value: "me") else fail
+  finish(out, boundary: "xYz") else fail
+  var r = new("xYz") else fail
+  var p = blank()
+  let more = next(r, xs: out, p) else fail
+  var name: Bytes = []
+  let there = field(out, p, name: "name", out: name) else fail
+  expect more && there && name == "who" && p.body.len == 2
+  let end = next(r, xs: out, p) else fail
+  expect !end
+}

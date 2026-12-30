@@ -1,0 +1,3 @@
+enum Kind { Up, Down, Up }
+
+fn f(p: Point, _k: Kind) -> U8

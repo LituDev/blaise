@@ -1,0 +1,263 @@
+use std.unicode.utf8
+
+const QUOTE: U8 = 0x22
+const ESCAPE: U8 = 0x5C
+
+fn start() -> Reader {
+  return Reader { at: 0, depth: 0, objects: filled(false), next: Value }
+}
+
+fn next(r: inout Reader, src: View[U8]) -> Token or JsonError {
+  blanks(r, src)
+  if r.next == More {
+    let c = peek(r, src)?
+    if c != 0x2C { return close(r, c) }
+    r.at = r.at + 1
+    r.next = if inside(r) { Key } else { Value }
+    blanks(r, src)
+  }
+  if r.next == Nothing {
+    if r.at < src.len { fail Malformed }
+    return Token { kind: End, at: r.at, len: 0 }
+  }
+  let c = peek(r, src)?
+  if (r.next == FirstKey && c == 0x7D) || (r.next == FirstValue && c == 0x5D) { return close(r, c) }
+  if r.next == Key || r.next == FirstKey {
+    if c != QUOTE { fail Malformed }
+    let key = string(r, src, kind: Key)?
+    blanks(r, src)
+    let colon = peek(r, src)?
+    if colon != 0x3A { fail Malformed }
+    r.at = r.at + 1
+    r.next = Value
+    return key
+  }
+  if c == 0x7B { return open(r, kind: Object) }
+  if c == 0x5B { return open(r, kind: List) }
+  let t = scalar(r, src, c)?
+  r.next = if r.depth == 0 { Nothing } else { More }
+  return t
+}
+
+fn skip(r: inout Reader, src: View[U8], t: Token) -> or JsonError {
+  if t.kind != Object && t.kind != List { return }
+  var depth: Int in 0..=2147483647 = 1
+  while depth > 0 {
+    let inner = next(r, src)?
+    let k = inner.kind
+    if k == Object || k == List { depth = min(depth + 1, 2147483647) }
+    if k == ObjectEnd || k == ListEnd { depth = depth - 1 }
+    if k == End { fail Malformed }
+  }
+}
+
+fn text(src: View[U8], t: Token, out: inout Bytes) -> or JsonError {
+  if (t.kind != Key && t.kind != Str) || t.at + t.len > src.len { fail Malformed }
+  let end = t.at + t.len
+  var at: Int in 0..=2147483647 = t.at
+  while at < end {
+    let from = at
+    while at < end && src[at] != ESCAPE { at = at + 1 }
+    out.append(src[from..at]) else fail NoMemory
+    if at < end { escape(src[0..end], at, out)? }
+  }
+}
+
+fn quote(xs: View[U8], out: inout Bytes) -> or JsonError {
+  out.push(QUOTE) else fail NoMemory
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let c = xs[at]
+    if c < 0x20 {
+      let six: Array[U8, 6] = [ESCAPE, 0x75, 0x30, 0x30, 0x30 + (c >> 4), if (c & 15) < 10 { 0x30 + (c & 15) } else { 0x57 + (c & 15) }]
+      out.append(six) else fail NoMemory
+      at = at + 1
+    } else {
+      let from = at
+      let _ = utf8.decode_rune(xs, at) else |e| match e {
+        Malformed -> fail Malformed
+        NoMemory  -> fail NoMemory
+      }
+      if c == QUOTE || c == ESCAPE { out.push(ESCAPE) else fail NoMemory }
+      if from <= at { out.append(xs[from..at]) else fail NoMemory }
+    }
+  }
+  out.push(QUOTE) else fail NoMemory
+}
+
+// ---- tokens
+
+fn inside(r: Reader) -> Bool {
+  return r.depth > 0 && r.objects[r.depth - 1]
+}
+
+fn blanks(r: inout Reader, src: View[U8]) {
+  while r.at < src.len && (src[r.at] == 32 || src[r.at] == 10 || src[r.at] == 13 || src[r.at] == 9) { r.at = r.at + 1 }
+}
+
+fn peek(r: Reader, src: View[U8]) -> U8 or JsonError
+  ensures r.at < src.len
+{
+  if r.at >= src.len { fail Malformed }
+  return src[r.at]
+}
+
+fn open(r: inout Reader, kind: Kind) -> Token or JsonError {
+  if r.depth == 256 { fail TooDeep }
+  r.objects[r.depth] = kind == Object
+  r.depth = r.depth + 1
+  r.next = if kind == Object { FirstKey } else { FirstValue }
+  let at = r.at
+  r.at = min(at + 1, 2147483647)
+  return Token { kind, at, len: 1 }
+}
+
+/// The } or ] that `c` must be.
+fn close(r: inout Reader, c: U8) -> Token or JsonError {
+  let object = inside(r)
+  if r.depth == 0 || c != (if object { 0x7D } else { 0x5D }) { fail Malformed }
+  r.depth = r.depth - 1
+  r.next = if r.depth == 0 { Nothing } else { More }
+  let at = r.at
+  r.at = min(at + 1, 2147483647)
+  return Token { kind: if object { ObjectEnd } else { ListEnd }, at, len: 1 }
+}
+
+fn scalar(r: inout Reader, src: View[U8], c: U8) -> Token or JsonError {
+  if c == QUOTE { return string(r, src, kind: Str) }
+  if c == 0x74 { return word(r, src, what: "true", kind: Yes) }
+  if c == 0x66 { return word(r, src, what: "false", kind: No) }
+  if c == 0x6E { return word(r, src, what: "null", kind: Null) }
+  return number(r, src)
+}
+
+fn word(r: inout Reader, src: View[U8], what: View[U8], kind: Kind) -> Token or JsonError {
+  let at = r.at
+  if at + what.len > src.len || src[at..at + what.len] != what { fail Malformed }
+  r.at = at + what.len
+  return Token { kind, at, len: what.len }
+}
+
+fn number(r: inout Reader, src: View[U8]) -> Token or JsonError {
+  let from = r.at
+  var at = from
+  if at < src.len && src[at] == 0x2D { at = at + 1 }
+  let zero = at < src.len && src[at] == 0x30
+  let whole = digits(src, at)
+  if whole == 0 || (zero && whole > 1) { fail Malformed }
+  if at < src.len && src[at] == 0x2E {
+    at = at + 1
+    if digits(src, at) == 0 { fail Malformed }
+  }
+  if at < src.len && (src[at] == 0x65 || src[at] == 0x45) {
+    at = at + 1
+    if at < src.len && (src[at] == 0x2D || src[at] == 0x2B) { at = at + 1 }
+    if digits(src, at) == 0 { fail Malformed }
+  }
+  r.at = at
+  return Token { kind: Number, at: from, len: max(at - from, 0) }
+}
+
+/// Steps over digits, and says how many.
+fn digits(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=2147483647
+{
+  var n: Int in 0..=2147483647 = 0
+  while at < xs.len && xs[at] >= 0x30 && xs[at] <= 0x39 {
+    at = at + 1
+    n = min(n + 1, 2147483647)
+  }
+  return n
+}
+
+/// The string whose quote is next.
+fn string(r: inout Reader, src: View[U8], kind: Kind) -> Token or JsonError {
+  var at: Int in 0..=2147483647 = min(r.at + 1, 2147483647)
+  let from = at
+  while at < src.len {
+    let c = src[at]
+    if c == QUOTE {
+      r.at = at + 1
+      return Token { kind, at: from, len: max(at - from, 0) }
+    }
+    if c < 0x20 { fail Malformed }
+    if c == ESCAPE {
+      let size = escaped(src[at..])?
+      at = at + size
+    } else if c < 0x80 {
+      at = at + 1
+    } else {
+      let _ = utf8.decode_rune(src, at) else fail Malformed
+    }
+  }
+  fail Malformed
+}
+
+// ---- escapes
+
+/// The length of the escape that starts `xs`.
+fn escaped(xs: View[U8]) -> Int in 2..=6 or JsonError
+  ensures result <= xs.len
+{
+  if xs.len < 2 { fail Malformed }
+  if xs[1] == 0x75 {
+    let _ = hex4(xs)?
+    return 6
+  }
+  let _ = plain(xs[1])?
+  return 2
+}
+
+/// What \c stands for.
+fn plain(c: U8) -> U8 or JsonError {
+  return match c {
+    0x22 -> 0x22
+    0x5C -> 0x5C
+    0x2F -> 0x2F
+    0x62 -> 8
+    0x66 -> 12
+    0x6E -> 10
+    0x72 -> 13
+    0x74 -> 9
+    _    -> fail Malformed
+  }
+}
+
+/// The number in the \uXXXX that starts `xs`.
+fn hex4(xs: View[U8]) -> Int in 0..=65535 or JsonError
+  ensures xs.len >= 6
+{
+  if xs.len < 6 || xs[0] != ESCAPE || xs[1] != 0x75 { fail Malformed }
+  var n: U32 = 0
+  for i in 2..6 {
+    let c = xs[i]
+    let low = c | 32
+    let d: U32 = if c >= 0x30 && c <= 0x39 { c - 0x30 } else if low >= 0x61 && low <= 0x66 { low - 0x57 } else { fail Malformed }
+    n = ((n & 0xFFF) << 4) | d
+  }
+  return n & 0xFFFF
+}
+
+/// Adds what the escape at `at` stands for, and steps past it: two \u in a
+/// row can be the halves of one character.
+fn escape(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> or JsonError
+  requires at < xs.len
+{
+  let size = escaped(xs[at..])?
+  if size == 2 {
+    out.push(plain(xs[at + 1])?) else fail NoMemory
+    at = at + 2
+    return
+  }
+  var c: Int in 0..=1114111 = hex4(xs[at..])?
+  at = at + 6
+  if c >= 0xD800 && c < 0xDC00 {
+    let low = hex4(xs[at..])?
+    if low < 0xDC00 || low > 0xDFFF { fail Malformed }
+    c = 0x10000 + (c - 0xD800) * 1024 + (low - 0xDC00)
+    at = at + 6
+  }
+  utf8.append_rune(c, out) else |e| match e {
+    Malformed -> fail Malformed
+    NoMemory  -> fail NoMemory
+  }
+}

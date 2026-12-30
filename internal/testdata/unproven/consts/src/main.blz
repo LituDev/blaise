@@ -1,0 +1,29 @@
+// Record constants that are not constant values: each is refused.
+
+const A: Face = Face { size: 14.0 }
+const B: Face = Face { size: 1.0, weight: 50 }
+const C: Face = Other { n: 1 }
+const D: Face = Face { size: 1.0, weight: 400, extra: 1 }
+const E: Face = make()
+const F: Holder = Holder { xs: [1, 2] }
+
+type Face {
+  size:   F32
+  weight: Int in 100..=900
+}
+
+type Other {
+  n: Int in 0..=9
+}
+
+type Holder {
+  xs: List[Int in 0..=9, max 4]
+}
+
+fn make() -> Face {
+  return Face { size: 1.0, weight: 400 }
+}
+
+fn main(_sys: System) -> Exit {
+  return Exit.Success
+}

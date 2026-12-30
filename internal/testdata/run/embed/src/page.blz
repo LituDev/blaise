@@ -1,0 +1,11 @@
+fn count(x: U8) -> Int in 0..=5120 {
+  var n: Int in 0..=5120 = 0
+  for y in embed("pages/bytes.bin") {
+    if x == y { n = min(n + 1, 5120) }
+  }
+  return n
+}
+
+fn size(xs: View[U8]) -> Count {
+  return min(xs.len, 1000000)
+}

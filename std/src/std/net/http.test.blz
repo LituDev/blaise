@@ -1,0 +1,17 @@
+fn told(head: View[U8]) -> Body or HttpError {
+  var headers: List[Header, max 64] = []
+  let r = read_request(head, headers)?
+  return request_body(head, r, headers)
+}
+
+// Servers that disagree on where a request ends can be made to take a part of one
+// for another.
+test "a length said twice has to be written the same" {
+  let same = told("POST / HTTP/1.1\r\nContent-Length: 6\r\nContent-Length: 6\r\n\r\n") else fail
+  expect same.len == 6
+  let _ = told("POST / HTTP/1.1\r\nContent-Length: 6\r\nContent-Length: 06\r\n\r\n") else |e| {
+    expect e == Malformed
+    return
+  }
+  fail
+}

@@ -1,0 +1,68 @@
+// Zip archives. The list of files is at the end of one, so all of it has to be
+// there: std.os reads a file whole.
+
+use std.bytes
+use std.time
+
+/// A file of an archive. The spans are places in the archive.
+type Entry {
+  name: bytes.Span
+  /// Its length, and how much of the archive it takes.
+  size:   Int in 0..=2147483647
+  packed: Int in 0..=2147483647
+  sum:    U32
+  /// 0 for a file that is not packed, 8 for one that is by deflate.
+  method: U16
+  /// As the clock on the wall was, to two seconds; none when it is no time.
+  modified: time.Date?
+  /// What Unix has as its mode, or 0.
+  mode: U16
+  /// Where the file starts, and whether it is behind a password.
+  at:     Int in 0..=2147483647
+  locked: Bool
+}
+
+/// The list of files, and where in it a walk is.
+type Files {
+  at:   Int in 0..=2147483647
+  left: Int in 0..=2147483647
+  /// What stands before the archive, such as a program that unpacks it.
+  before: Int in 0..=2147483647
+}
+
+/// Packed: in a way that is not known here. Changed: what comes out is not what
+/// was put in.
+error ZipError { Malformed, Packed, Locked, Changed, TooLong, NoMemory }
+
+fn blank() -> Entry
+
+/// Finds the list of files.
+fn open(xs: View[U8]) -> Files or ZipError
+
+/// Reads the next file into `e`; false after the last. A name may be anything,
+/// .. too: ask std.path.is_local before writing where it says.
+fn next(xs: View[U8], files: inout Files, e: inout Entry) -> Bool or ZipError
+
+/// Adds what a file holds to `out`, `most` bytes at the most.
+fn read(xs: View[U8], e: Entry, most: Int in 0..=2147483647, out: inout Bytes) -> or ZipError
+
+/// Adds a file to the archive `out`, packed when that makes it smaller, and to
+/// `index` what `finish` needs. A folder has a name that ends in / and no body.
+fn write(out: inout Bytes, index: inout Bytes, name: View[U8], body: View[U8], modified: time.Date) -> or ZipError
+
+/// Ends the archive.
+fn finish(out: inout Bytes, index: View[U8]) -> or ZipError
+
+example "there and back" {
+  var out: Bytes = []
+  var index: Bytes = []
+  write(out, index, name: "a.txt", body: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", modified: time.date(1700000000000)) else fail
+  finish(out, index) else fail
+  var files = open(out) else fail
+  var e = blank()
+  let more = next(out, files, e) else fail
+  expect more && e.size == 40 && e.packed < 40
+  var text: Bytes = []
+  read(out, e, most: 100, out: text) else fail
+  expect text.len == 40 && text[39] == 0x61
+}

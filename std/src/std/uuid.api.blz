@@ -1,0 +1,24 @@
+// Names that no other has: 128 bits, written as
+// f81d4fae-7dec-11d0-a765-00a0c91e6bf6 (RFC 9562).
+
+type Uuid {
+  bytes: Array[U8, 16]
+}
+
+error UuidError { Malformed }
+
+/// One by chance alone.
+fn v4(sys: System) -> Uuid
+
+/// One that starts with the time, so that later ones sort after.
+fn v7(sys: System) -> Uuid
+
+fn format(u: Uuid) -> Text[max 36]
+
+/// Reads the 36 characters that `format` writes, of either case.
+fn parse(xs: View[U8]) -> Uuid or UuidError
+
+example "there and back" {
+  let u = parse("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6") else fail
+  expect format(u) == "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"
+}

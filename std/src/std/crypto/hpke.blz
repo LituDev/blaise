@@ -1,0 +1,88 @@
+use std.crypto.aes
+use std.crypto.ecdh
+use std.crypto.gcm
+use std.crypto.hkdf
+
+/// What comes before the 32 bytes of an X25519 key in its DER.
+const PREFIX: Array[U8, 12] = [0x30, 0x2A, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x6E, 0x03, 0x21, 0x00]
+/// "KEM" and 0x0020; "HPKE", 0x0020, 0x0001 and 0x0002.
+const KEM: Array[U8, 5] = [0x4B, 0x45, 0x4D, 0x00, 0x20]
+const SUITE: Array[U8, 10] = [0x48, 0x50, 0x4B, 0x45, 0x00, 0x20, 0x00, 0x01, 0x00, 0x02]
+
+type Agreed {
+  key:   Array[U8, 32]
+  nonce: Array[U8, 12]
+}
+
+fn seal(sys: System, public: View[U8], info: View[U8], plain: View[U8], out: inout Bytes) -> or HpkeError {
+  if public.len != 44 { fail BadKey }
+  var own: Bytes[max 512] = []
+  let _ = ecdh.generate_x25519(sys, out: own) else fail BadKey
+  var sent: Bytes[max 512] = []
+  let _ = ecdh.public_x25519(own, out: sent) else fail BadKey
+  if sent.len != 44 { fail BadKey }
+  let s = agree(own, peer: public, sent: sent[12..44], to: public[12..44], info)?
+  out.append(sent[12..44]) else fail NoMemory
+  let key = aes.new(s.key) else fail BadKey
+  gcm.seal(key, nonce: s.nonce, plain, also: "", out) else fail NoMemory
+}
+
+fn open(key: View[U8], info: View[U8], sealed: View[U8], out: inout Bytes) -> or HpkeError {
+  if sealed.len < 48 { fail Forged }
+  var public: Bytes[max 512] = []
+  let _ = ecdh.public_x25519(key, out: public) else fail BadKey
+  if public.len != 44 { fail BadKey }
+  var peer: Bytes[max 44] = []
+  peer.append(PREFIX) else fail BadKey
+  peer.append(sealed[0..32]) else fail BadKey
+  let s = agree(key, peer, sent: sealed[0..32], to: public[12..44], info) else |e| {
+    fail if e == BadKey { Forged } else { e }
+  }
+  let k = aes.new(s.key) else fail BadKey
+  gcm.open(k, nonce: s.nonce, sealed: sealed[32..], also: "", out) else |e| {
+    fail if e == Forged { Forged } else { NoMemory }
+  }
+}
+
+/// The key and nonce that both sides come to (RFC 9180, 4.1 and 5.1).
+fn agree(own: View[U8], peer: View[U8], sent: View[U8], to: View[U8], info: View[U8]) -> Agreed or HpkeError {
+  var dh: Bytes[max 66] = []
+  let _ = ecdh.shared(own, peer, out: dh) else fail BadKey
+  let eae = extract("", suite: KEM, label: "eae_prk", xs: dh)?
+  var both: Bytes = []
+  both.append(sent) else fail NoMemory
+  both.append(to) else fail NoMemory
+  var shared: Array[U8, 32] = filled(0)
+  expand(eae, suite: KEM, label: "shared_secret", info: both, key: shared)?
+  var context: Bytes = []
+  context.push(0) else fail NoMemory
+  context.append(extract("", suite: SUITE, label: "psk_id_hash", xs: "")?) else fail NoMemory
+  context.append(extract("", suite: SUITE, label: "info_hash", xs: info)?) else fail NoMemory
+  let secret = extract(shared, suite: SUITE, label: "secret", xs: "")?
+  var s = Agreed { key: filled(0), nonce: filled(0) }
+  expand(secret, suite: SUITE, label: "key", info: context, key: s.key)?
+  expand(secret, suite: SUITE, label: "base_nonce", info: context, key: s.nonce)?
+  return s
+}
+
+fn extract(salt: View[U8], suite: View[U8], label: View[U8], xs: View[U8]) -> Array[U8, 32] or HpkeError {
+  var all: Bytes = []
+  all.append("HPKE-v1") else fail NoMemory
+  all.append(suite) else fail NoMemory
+  all.append(label) else fail NoMemory
+  all.append(xs) else fail NoMemory
+  return hkdf.extract(all, salt)
+}
+
+fn expand(prk: View[U8], suite: View[U8], label: View[U8], info: View[U8], key: inout View[U8]) -> or HpkeError
+  requires key.len <= 255
+{
+  var all: Bytes = []
+  all.push(0) else fail NoMemory
+  all.push(key.len) else fail NoMemory
+  all.append("HPKE-v1") else fail NoMemory
+  all.append(suite) else fail NoMemory
+  all.append(label) else fail NoMemory
+  all.append(info) else fail NoMemory
+  hkdf.expand(prk, info: all, key) else fail NoMemory
+}

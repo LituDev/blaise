@@ -1,0 +1,64 @@
+type Point {
+  x: F64
+}
+
+fn first[T, max N](r: Ring[T, max N]) -> T {
+  return copy(r.items[N - 1])
+}
+
+fn less[T](a: T, b: T) -> Bool {
+  return a < b
+}
+
+fn add[T: Ordered](a: T, b: T) -> T {
+  return a + b
+}
+
+fn hashed[T: Equal](a: T) -> U64 {
+  return hash_of(a)
+}
+
+fn total[T: Number](a: T, b: T) -> T {
+  return a + b
+}
+
+fn most[T: Ordered](a: T, b: T) -> Bool {
+  return a < b
+}
+
+fn by[T, U](x: T, f: fn(T) -> U) -> U {
+  return f(x)
+}
+
+fn change[T](xs: inout View[T], f: fn(T) -> T) {
+  for i in 0..xs.len { xs[i] = f(xs[i]) }
+}
+
+fn made[T]() -> T? {
+  return none
+}
+
+fn uses(sys: System, n: U32, r: Ring[U8, 4], s: Ring[max 4, max 4]) {
+  let p = Point { x: 1.0 }
+  let _a = most(p, b: p)
+  let _b = total(n, b: n)
+  let _c = by(n, f: fn(x) -> 3)
+  let _d = by(n, f: fn(x, y) -> x)
+  let _e = by(n, f: fn(x) { return x })
+  let _f = by(n, f: fn(x) -> x + missing)
+  let _g: U32 = by(n, f: fn(x) -> x + 1)
+  var xs: List[U32, max 4] = [1]
+  change(xs, f: fn(x) -> xs.len)
+  let _i: U32 = by(n, f: fn(x) {
+    sys.stdout.write_line("no")
+    return x
+  })
+  let _j = fn(x) -> x
+  let _k = made()
+  let _l: U32 = by(n, f: fn(x) {
+    n = x
+    return x
+  })
+  let _m = hash_of(p)
+  let _n = by(1, f: fn(x) -> n)
+}

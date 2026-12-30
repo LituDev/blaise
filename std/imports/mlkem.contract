@@ -1,0 +1,42 @@
+// std.crypto.mlkem: ML-KEM (FIPS 203), a secret that two sides share, and that a
+// quantum computer cannot find out either. By OpenSSL, 3.5 or later.
+//
+// One side sends its public key, the other answers with what `encapsulate`
+// gives, and both have the secret. `size` is 768, the usual one, or 1024. A
+// private key is a seed of 64 bytes. std.crypto.tls uses it on its own.
+import cpp "stdint.h" link "openssl" {
+  /// BadKey: not a public key. Malformed: not from `encapsulate`. Unsupported:
+  /// the program runs with an OpenSSL before 3.5.
+  error KemError { BadKey = -1, Malformed = -3, Unsupported = -13, Failed }
+
+  /// A new private key.
+  fn generate(sys: System, seed: inout Array[U8, 64]) -> or KemError
+    = "bz::pki::random($seed.ptr, 64)"
+    result false -> KemError.Failed
+    nothrow
+    never blocks from docs
+
+  fn public_key(seed: Array[U8, 64], size: Int in 768..=1024, out: set Bytes[max 1568]) -> Int in 0..=1568 or KemError
+    = "bz::pki::public_of_seed(bz::pki::kem_of($size), $seed.ptr, 64, $out.ptr, $out.cap)"
+    result negative -> KemError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+    requires size == 768 || size == 1024
+
+  /// Makes a secret for who has a public key, and what to send them.
+  fn encapsulate(sys: System, public: View[U8], secret: inout Array[U8, 32], out: set Bytes[max 1568]) -> Int in 0..=1568 or KemError
+    = "bz::pki::encapsulate($public.ptr, $public.len, $secret.ptr, $out.ptr, $out.cap)"
+    result negative -> KemError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The secret of what was sent. When that was changed on the way it is
+  /// another secret, and not a failure.
+  fn decapsulate(seed: Array[U8, 64], sent: View[U8], secret: inout Array[U8, 32]) -> or KemError
+    = "bz::pki::decapsulate($seed.ptr, $sent.ptr, $sent.len, $secret.ptr)"
+    result nonzero -> KemError
+    nothrow
+    never blocks from docs
+}

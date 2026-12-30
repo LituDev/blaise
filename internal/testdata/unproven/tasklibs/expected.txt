@@ -1,0 +1,6 @@
+src/main.blz:44:12: C024 fill releases a value of a foreign library; a callback cannot call foreign code, unless C calls it `during call` or `during library`
+src/main.blz:49:11: C028 work calls library res, which one also calls through work; a library keeps state of its own, so a task's libraries are its own
+src/main.blz:55:11: C028 one calls library res, which main also calls through work; a library keeps state of its own, so a task's libraries are its own
+src/main.blz:60:11: C028 makes calls library ui, which main also calls when it releases a value of it; a library keeps state of its own, so a task's libraries are its own
+src/main.test.blz:4:11: C028 work calls library res, which this test also calls through work
+src/main.test.blz:11:11: C028 makes calls library ui, which this test also calls when it releases a value of it

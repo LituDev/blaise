@@ -1,0 +1,292 @@
+/// Bits, read from the highest of each byte.
+type Reader {
+  at:   Int in 0..=2147483647
+  bits: Wrap[U64]
+  have: Int in 0..=64
+  /// For the checksums, which are CRC-32 with the highest bit first.
+  sums: Array[U32, 256]
+}
+
+/// The codes of one table: how many there are of each length, where those of a
+/// length start, and the symbols in order.
+type Codes {
+  count:   Array[Int in 0..=258, 21]
+  symbols: Array[Int in 0..=257, 258]
+}
+
+fn decompress(xs: View[U8], most: Int in 0..=2147483647, out: inout Bytes) -> or Bzip2Error {
+  var r = Reader { at: 0, bits: 0, have: 0, sums: sums() }
+  let limit = out.len + most
+  // Files may stand one after another.
+  while true {
+    one_file(r, xs, most: limit, out)?
+    // What is left of the last byte is nothing.
+    r.have = r.have - r.have % 8
+    if r.have == 0 && r.at >= xs.len { return }
+  }
+}
+
+fn sums() -> Array[U32, 256] {
+  var out: Array[U32, 256] = filled(0)
+  for i in 0..256 {
+    var c: Wrap[U32] = i
+    c = c << 24
+    for _k in 0..8 { c = if bits(c) >> 31 == 1 { (c << 1) ^ 0x04C11DB7 } else { c << 1 } }
+    out[i] = bits(c)
+  }
+  return out
+}
+
+fn one_file(r: inout Reader, xs: View[U8], most: Int in 0..=4294967294, out: inout Bytes) -> or Bzip2Error {
+  let magic = take(r, xs, n: 24)?
+  let level = take(r, xs, n: 8)?
+  if magic != 0x425A68 || level < 0x31 || level > 0x39 { fail Malformed }
+  var block: List[U32] = []
+  var whole: Wrap[U32] = 0
+  while true {
+    let high = take(r, xs, n: 24)?
+    let low = take(r, xs, n: 24)?
+    let sum = take(r, xs, n: 32)?
+    if high == 0x177245 && low == 0x385090 {
+      if bits(whole) != sum { fail Malformed }
+      return
+    }
+    if high != 0x314159 || low != 0x265359 { fail Malformed }
+    let got = one_block(r, xs, size: (level - 0x30) * 100000, block, most, out)?
+    if got != sum { fail Malformed }
+    whole = ((whole << 1) | (whole >> 31)) ^ sum
+  }
+}
+
+fn fill(r: inout Reader, xs: View[U8]) {
+  while r.have <= 56 && r.at < xs.len {
+    r.bits = (r.bits << 8) | xs[r.at]
+    r.have = r.have + 8
+    r.at = r.at + 1
+  }
+}
+
+fn take(r: inout Reader, xs: View[U8], n: Int in 0..=32) -> U32 or Bzip2Error {
+  if n < 1 { return 0 }
+  if r.have < n { fill(r, xs) }
+  if r.have < n { fail Malformed }
+  r.have = r.have - n
+  return (bits(r.bits) >> min(r.have, 63)) & (4294967295 >> (32 - n))
+}
+
+/// The next symbol. `codes` are looked through from the shortest.
+fn symbol(r: inout Reader, xs: View[U8], codes: Codes) -> Int in 0..=257 or Bzip2Error {
+  if r.have < 20 { fill(r, xs) }
+  var code: Int in 0..=2097151 = 0
+  var first: Int in 0..=2097151 = 0
+  var at: Int in 0..=258 = 0
+  for len in 1..21 {
+    if r.have < len { fail Malformed }
+    let left: Int in 0..=63 = clamp(r.have - len, lo: 0, hi: 63)
+    code = narrow(code * 2 + ((bits(r.bits) >> left) & 1)) else fail Malformed
+    first = narrow(first * 2) else fail Malformed
+    let n = codes.count[len]
+    if code >= first && code - first < n {
+      r.have = left
+      let i = at + code - first
+      if i > 257 { fail Malformed }
+      return codes.symbols[i]
+    }
+    at = min(at + n, 258)
+    first = narrow(first + n) else fail Malformed
+  }
+  fail Malformed
+}
+
+/// Reads the lengths of the codes of `n` symbols, and puts those in order.
+fn code_table(r: inout Reader, xs: View[U8], n: Int in 0..=258) -> Codes or Bzip2Error {
+  var codes = Codes { count: filled(0), symbols: filled(0) }
+  var lens: Array[Int in 0..=20, 258] = filled(0)
+  let first = take(r, xs, n: 5)?
+  var len: Int in -1..=32 = first & 31
+  for i in 0..n {
+    while true {
+      if len < 1 || len > 20 { fail Malformed }
+      let more = take(r, xs, n: 1)?
+      if more == 0 { break }
+      let down = take(r, xs, n: 1)?
+      len = if down == 0 { len + 1 } else { len - 1 }
+    }
+    lens[i] = clamp(len, lo: 1, hi: 20)
+  }
+  var at: Int in 0..=258 = 0
+  for l in 1..21 {
+    for i in 0..n {
+      if lens[i] == l && at < 258 && codes.count[l] < 258 {
+        codes.symbols[at] = min(i, 257)
+        codes.count[l] = codes.count[l] + 1
+        at = at + 1
+      }
+    }
+  }
+  return codes
+}
+
+/// The bytes that are in the block, in order.
+fn used(r: inout Reader, xs: View[U8]) -> List[U8, max 256] or Bzip2Error {
+  var out: List[U8, max 256] = []
+  let rows = take(r, xs, n: 16)?
+  for i in 0..16 {
+    if ((rows >> (15 - i)) & 1) == 0 { continue }
+    let row = take(r, xs, n: 16)?
+    for j in 0..16 {
+      if ((row >> (15 - j)) & 1) == 1 { out.push(i * 16 + j) else fail Malformed }
+    }
+  }
+  return out
+}
+
+/// Which table each fifty symbols go by, as numbers of a list in which the one
+/// just used comes to the front.
+fn choices(r: inout Reader, xs: View[U8], tables: Int in 0..=7, out: inout List[Int in 0..=5, max 32768]) -> or Bzip2Error {
+  let n = take(r, xs, n: 15)?
+  if n == 0 { fail Malformed }
+  var order: Array[Int in 0..=5, 6] = [0, 1, 2, 3, 4, 5]
+  for _i in 0..n {
+    var k: Int in 0..=6 = 0
+    while true {
+      let more = take(r, xs, n: 1)?
+      if more == 0 { break }
+      if k >= 5 || k + 1 >= tables { fail Malformed }
+      k = k + 1
+    }
+    if k > 5 { fail Malformed }
+    let it = order[k]
+    while k > 0 {
+      order[k] = order[k - 1]
+      k = k - 1
+    }
+    order[0] = it
+    out.push(it) else fail Malformed
+  }
+}
+
+/// Reads one block, and gives the checksum of what it stands for.
+fn one_block(r: inout Reader, xs: View[U8], size: Int in 0..=900000, block: inout List[U32], most: Int in 0..=4294967294, out: inout Bytes) -> U32 or Bzip2Error {
+  let mixed = take(r, xs, n: 1)?
+  // Blocks mixed by a table are of versions before 1996, and are not read.
+  if mixed == 1 { fail Malformed }
+  let origin = take(r, xs, n: 24)?
+  var front = used(r, xs)?
+  if front.len == 0 { fail Malformed }
+  let tables = take(r, xs, n: 3)?
+  if tables < 2 || tables > 6 { fail Malformed }
+  var which: List[Int in 0..=5, max 32768] = []
+  choices(r, xs, tables, out: which)?
+  var codes: List[Codes, max 6] = []
+  for _i in 0..tables { codes.push(code_table(r, xs, n: front.len + 2)?) else fail Malformed }
+  symbols(r, xs, which, codes, front, block)?
+  if block.len > size || origin >= block.len { fail Malformed }
+  thread(block)
+  return write(r.sums, block, origin, most, out)
+}
+
+/// Links each byte to the one that follows it: in the upper 24 bits.
+fn thread(block: inout List[U32]) {
+  var starts: Array[Int in 0..=2147483647, 256] = filled(0)
+  for x in block { starts[x & 255] = min(starts[x & 255] + 1, 2147483647) }
+  var sum: Int in 0..=2147483647 = 0
+  for i in 0..256 {
+    let n = starts[i]
+    starts[i] = sum
+    sum = min(sum + n, 2147483647)
+  }
+  for i in 0..block.len {
+    let b = block[i] & 255
+    let to = starts[b]
+    if to < block.len && i < 16777216 { block[to] = (block[to] & 255) | (i << 8) }
+    starts[b] = min(to + 1, 2147483647)
+  }
+}
+
+/// Follows the links. After four equal bytes comes how many more there are.
+fn write(sums: Array[U32, 256], block: List[U32], origin: U32, most: Int in 0..=4294967294, out: inout Bytes) -> U32 or Bzip2Error {
+  if origin >= block.len { fail Malformed }
+  var at: U32 = block[origin] >> 8
+  var sum: U32 = 4294967295
+  var last: U8 = 0
+  var run: Int in 0..=4 = 0
+  for _i in 0..block.len {
+    if at >= block.len { fail Malformed }
+    let x = block[at]
+    at = x >> 8
+    let b = x & 255
+    if run == 4 {
+      sum = copies(sums, sum, b: last, n: b, most, out)?
+      run = 0
+    } else {
+      sum = copies(sums, sum, b, n: 1, most, out)?
+      run = run_of(run, same: b == last)
+      last = b
+    }
+  }
+  return sum ^ 4294967295
+}
+
+/// How many equal bytes there are in a row with one more.
+fn run_of(run: Int in 0..=4, same: Bool) -> Int in 1..=4 {
+  return if same && run > 0 { min(run + 1, 4) } else { 1 }
+}
+
+/// Adds n times b, and gives the checksum with them.
+fn copies(sums: Array[U32, 256], sum: U32, b: U8, n: U8, most: Int in 0..=4294967294, out: inout Bytes) -> U32 or Bzip2Error {
+  if out.len + n > most { fail TooLong }
+  var now: Wrap[U32] = sum
+  for _k in 0..n {
+    now = (now << 8) ^ sums[(bits(now) >> 24) ^ b]
+    out.push(b) else fail NoMemory
+  }
+  return bits(now)
+}
+
+/// Reads the symbols of a block: 0 and 1 write how often the first of `front`
+/// comes, in base 2 with digits 1 and 2, and each other one is a place in it.
+fn symbols(r: inout Reader, xs: View[U8], which: List[Int in 0..=5, max 32768], codes: List[Codes, max 6], front: inout List[U8, max 256], block: inout List[U32]) -> or Bzip2Error {
+  block.truncate(0)
+  let end = front.len + 1
+  var repeat: Int in 0..=4294967295 = 0
+  var worth: Int in 0..=4194304 = 1
+  for k in 0..which.len * 50 {
+    // Each table is used for fifty symbols.
+    if k / 50 >= which.len || which[k / 50] >= codes.len { fail Malformed }
+    let s = symbol(r, xs, codes: codes[which[k / 50]])?
+    if s < 2 {
+      repeat = min(repeat + worth * (s + 1), 4294967295)
+      if repeat > 900000 { fail Malformed }
+      worth = min(worth * 2, 4194304)
+      continue
+    }
+    if repeat > 0 {
+      if block.len + repeat > 900000 || front.len == 0 { fail Malformed }
+      again(block, b: front[0], n: repeat)?
+      repeat = 0
+      worth = 1
+    }
+    if s == end { return }
+    let at = s - 1
+    if at >= front.len || block.len >= 900000 { fail Malformed }
+    let b = to_front(front, at)
+    block.push(b) else fail NoMemory
+  }
+  fail Malformed
+}
+
+fn again(block: inout List[U32], b: U8, n: Int in 0..=4294967295) -> or Bzip2Error {
+  for _k in 0..n { block.push(b) else fail NoMemory }
+}
+
+/// Moves the byte at `at` to the front, and gives it.
+fn to_front(front: inout List[U8, max 256], at: Int in 0..=255) -> U8
+  requires at < front.len
+  ensures front.len == old(front.len)
+{
+  let b = front[at]
+  for back in 0..at { front[at - back] = front[at - back - 1] }
+  front[0] = b
+  return b
+}

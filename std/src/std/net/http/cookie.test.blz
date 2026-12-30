@@ -1,0 +1,7 @@
+use std.bytes
+
+test "a blank before the value is part of it, one after is not" {
+  var at: Int in 0..=2147483647 = 0
+  expect next("c= x ; d=\" y\"", at) == some(Cookie { name: bytes.Span { at: 0, len: 1 }, value: bytes.Span { at: 2, len: 2 } })
+  expect next("c= x ; d=\" y\"", at) == some(Cookie { name: bytes.Span { at: 7, len: 1 }, value: bytes.Span { at: 10, len: 2 } })
+}

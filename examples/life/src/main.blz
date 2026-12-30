@@ -1,0 +1,150 @@
+use life.field
+use std.fmt
+use std.image.gif
+use std.math.rand
+use std.os
+use std.os.files
+use std.strconv
+
+// life OUT.gif [PATTERN.rle] [GENERATIONS]: the pattern as a moving picture, the
+// glider gun when none is named. life bench: how fast a full field goes.
+
+/// The part of the field that the picture shows, each cell as 3 by 3 points.
+const WIDE: U32 = 240
+const HIGH: U32 = 160
+
+/// Cells that die fade in this many pictures.
+const FADE: U8 = 24
+
+type Trail {
+  heat: Array[U8, 38400]
+}
+
+error LifeError { Usage, Pattern(field.PatternError), Picture(gif.GifError), File(files.FilesError), NoMemory }
+
+state trail: Trail = Trail { heat: filled(0) }
+
+fn main(sys: System) -> Exit
+  writes trail, field.field
+{
+  run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("life OUT.gif [PATTERN.rle] [GENERATIONS]")
+      sys.stderr.write_line("life bench")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or LifeError
+  writes trail, field.field
+{
+  let first = argument(sys.args, at: 0)?
+  if first == "bench" {
+    bench(sys.clock, out: sys.stdout)
+    return
+  }
+  var generations: Int in 1..=100000 = 600
+  if os.arg_count(sys.args) > 1 {
+    var rle: Bytes = []
+    files.read_file(sys.fs, path: argument(sys.args, at: 1)?, most: 16777216, out: rle) else |e| fail File(e)
+    field.place(rle) else |e| fail Pattern(e)
+  } else {
+    field.place(embed("patterns/gun.rle")) else |e| fail Pattern(e)
+  }
+  if os.arg_count(sys.args) > 2 {
+    let n = strconv.atoi(argument(sys.args, at: 2)?) else fail Usage
+    if n < 1 || n > 100000 { fail Usage }
+    generations = n
+  }
+  var file: Bytes = []
+  film(generations, file)?
+  files.write_file(sys.fs, path: first, bytes: file) else |e| fail File(e)
+}
+
+fn argument(args: Args, at: Int in 0..=2) -> Text[max 4096] or LifeError {
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(args, at, into: raw) else fail Usage
+  return utf8(raw) else fail Usage
+}
+
+fn film(generations: Int in 1..=100000, file: inout Bytes) -> or LifeError
+  writes trail, field.field
+{
+  gif.write_head(file, m: gif.Movie { width: WIDE * 3, height: HIGH * 3, shared: 0, loops: 0 }) else |e| fail Picture(e)
+  var frame = gif.blank()
+  frame.width = WIDE * 3
+  frame.height = HIGH * 3
+  frame.delay = 3
+  colours(frame)
+  for _i in 0..generations / 2 {
+    var points: Bytes = []
+    draw(points)?
+    gif.write_frame(file, f: frame, pixels: points) else |e| fail Picture(e)
+    field.step_twice()
+  }
+  gif.finish(file) else |e| fail Picture(e)
+}
+
+/// From night blue over violet and orange to the light yellow of living cells.
+fn colours(f: inout gif.Frame) {
+  f.count = 32
+  for i in 0..32 {
+    let t = to_f64(i) / 24.0
+    let red: U8 = to_int(clamp(12.0 + 250.0 * t * 1.1, lo: 0.0, hi: 255.0)) else 0
+    let green: U8 = to_int(clamp(14.0 + 215.0 * t * t * t, lo: 0.0, hi: 235.0)) else 0
+    let blue: U8 = to_int(clamp(34.0 + 150.0 * t * (1.6 - t), lo: 0.0, hi: 255.0)) else 0
+    f.colours[i] = 0xFF00_0000 | (blue << 16) | (green << 8) | red
+  }
+}
+
+fn draw(points: inout Bytes) -> or LifeError
+  writes trail
+  reads field.field
+{
+  points.reserve(WIDE * HIGH * 9) else fail NoMemory
+  for y in 0..HIGH {
+    var line: Bytes[max 720] = []
+    for x in 0..WIDE {
+      let at = y * WIDE + x
+      var h = trail.heat[at]
+      if field.is_alive(2048 - WIDE / 2 + x, y: 2048 - HIGH / 2 + y) {
+        h = FADE
+      } else if h > 14 {
+        h = 14
+      } else if h > 0 {
+        h = h - 1
+      }
+      trail.heat[at] = h
+      let cell: Array[U8, 3] = filled(h)
+      if line.len <= 717 { line.append(cell) else fail NoMemory }
+    }
+    for _i in 0..3 { points.append(line) else fail NoMemory }
+  }
+}
+
+/// A third of all cells alive at first, and 2000 generations.
+fn bench(clock: Clock, out: Out)
+  writes field.field
+{
+  var r = rand.new(1)
+  field.clear()
+  for y in 0..field.SIDE {
+    for x in 0..field.SIDE {
+      if rand.int_n(r, n: 3) == 0 { field.set_alive(x, y) }
+    }
+  }
+  let before = clock.millis()
+  for _i in 0..1000 { field.step_twice() }
+  let after = clock.millis()
+  let took = if after > before { after - before } else { 1 }
+  out.write(describe(field.population()))
+  out.write(" alive after 2000 generations, ")
+  out.write(describe(took))
+  out.write(" ms, ")
+  out.write(fmt.fixed(2000.0 * 16777216.0 / to_f64(took) / 1000000.0, digits: 1))
+  out.write_line(" billion cells a second")
+}

@@ -1,0 +1,89 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false # there is no go.sum: nothing is fetched
+      - name: Vet
+        run: go vet ./...
+      - name: Lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+      - name: Formatting of the examples
+        run: go run ./cmd/blaise fmt --check internal/testdata/spec examples bench/ports std
+
+  # All tests, with both compilers, on several machines: see tools/test-shard.sh.
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [clang++, g++-14]
+        part: [0, 1, 2, 3, 4]
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install z3 and the libraries
+        run: sudo apt-get update && sudo apt-get install -y z3 libopus-dev libssl-dev libsqlite3-dev pkg-config
+      - name: Test
+        run: tools/test-shard.sh ${{ matrix.part }} 4
+
+  # The programs are built for Windows on Linux, and run on Windows.
+  windows-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install z3 and MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y z3 g++-mingw-w64-x86-64-posix
+      - name: Build
+        run: tools/build-windows-tests.sh windows-tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests
+          path: windows-tests
+          retention-days: 3
+
+  windows:
+    needs: windows-build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-tests
+          path: windows-tests
+      - name: Test
+        shell: pwsh
+        run: tools/run-windows-tests.ps1 windows-tests
+
+  cpp-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install clang-format and clang-tidy
+        run: pip install clang-format==23.1.5 clang-tidy==23.1.4
+      - name: Lint the C++ runtime
+        run: tools/lint-cpp.sh

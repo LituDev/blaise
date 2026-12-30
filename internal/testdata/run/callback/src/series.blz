@@ -1,0 +1,9 @@
+use calc
+
+fn squares(n: Int in 0..=100) -> I64 {
+  return calc.sum(n, term: square)
+}
+
+fn square(i: Int in 0..=99) -> I32 {
+  return i * i
+}

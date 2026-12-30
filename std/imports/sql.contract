@@ -1,0 +1,182 @@
+// std.database.sql: any SQL database, the same way. What opens one is its driver:
+// std.database.sqlite, or a contract of your own.
+//
+//   var db = sqlite.connect(sys.fs, path: "app.db", wait_ms: 5000)?
+//   sql.exec(db, sql: "create table if not exists users (name text, age int)")?
+//   let tx = sql.begin(db)?
+//   var add = sql.prepare(db, sql: "insert into users values (?, ?)")?
+//   sql.bind_text(add, at: 1, x: name)?
+//   sql.bind_int(add, at: 2, x: age)?
+//   let _ = sql.step(add)?
+//   sql.commit(tx)?
+//
+//   var all = sql.prepare(db, sql: "select name, age from users where age > ?")?
+//   sql.bind_int(all, at: 1, x: 30)?
+//   while sql.step(all)? {
+//     let name = sql.text(all, at: 0)?
+//     let age = sql.int(all, at: 1)
+//   }
+//
+// What comes from outside goes in with bind_, never into the SQL. The SQL is the
+// database's own, and so is how it writes the places of values: ? or $1.
+import cpp "sql.hpp" {
+  /// A connection. What is prepared may outlive it, and go to other tasks: they
+  /// take turns.
+  type Db = owned "bz::sql::Db*" release "bz::sql::drop"
+
+  /// A prepared statement.
+  type Stmt = owned "bz::sql::Stmt*" release "bz::sql::drop"
+
+  /// Changes that are kept together, by `commit`, or not at all: without it they
+  /// are undone where this goes out of scope.
+  type Tx = owned "bz::sql::Tx*" release "bz::sql::undo"
+
+  /// `message` has the words. Busy: another connection is writing. Constraint: a
+  /// unique, foreign or check rule said no. Mismatch: the column is NULL or no text.
+  /// Misuse: more than one statement, or none, or a value bound while the statement
+  /// is under way. Lost: the connection is gone. Unsupported: not by this database.
+  error SqlError {
+    Denied = -2
+    Busy = -3
+    NoMemory = -4
+    ReadOnly = -5
+    Constraint = -6
+    Mismatch = -7
+    TooBig = -8
+    Misuse = -9
+    Range = -10
+    CantOpen = -11
+    Lost = -12
+    Unsupported = -13
+    HasNul = -100
+    Failed
+  }
+
+  /// Runs one or more statements that need no values and give none.
+  fn exec(db: inout Db, sql: Text[max 65536]) -> or SqlError
+    = "bz::sql::exec($db, $sql.cstr)"
+    result nonzero -> SqlError
+    nul -> SqlError.HasNul
+    nothrow
+
+  /// Makes one statement ready to run.
+  fn prepare(db: inout Db, sql: View[U8]) -> Stmt or SqlError
+    = "bz::sql::prepare($db, $sql.ptr, $sql.len)"
+    result null -> SqlError
+    nothrow
+
+  /// From here on all that this connection changes is of the transaction, by
+  /// statements prepared before too. Misuse when one is open.
+  fn begin(db: inout Db) -> Tx or SqlError
+    = "bz::sql::begin($db)"
+    result null -> SqlError
+    nothrow
+
+  /// Keeps the changes. When it fails they are undone.
+  fn commit(tx: sink Tx) -> or SqlError
+    = "bz::sql::commit($tx)"
+    result nonzero -> SqlError
+    nothrow
+
+  /// Undoes the changes now.
+  fn rollback(tx: sink Tx)
+    = "bz::sql::undo($tx)"
+    nothrow
+
+  /// What went wrong last, in the database's words.
+  fn message(db: Db, into: set Bytes[max 1024]) -> Int in 0..=1024
+    = "bz::sql::message($db, $into.ptr, $into.cap)"
+    sets into.len = result
+    nothrow
+
+  /// Rows that the last insert, update or delete changed.
+  fn changes(db: Db) -> I64
+    = "bz::sql::changes($db)"
+    nothrow
+
+  /// The number that the last insert was given as its key. Not every database
+  /// tells: elsewhere "insert ... returning id" gives a row.
+  fn last_id(db: Db, id: set I64) -> or SqlError
+    = "bz::sql::last_id($db, $id.ptr)"
+    result nonzero -> SqlError
+    nothrow
+
+  /// Gives the first place a value with 1. They stay for the next run too.
+  fn bind_int(s: inout Stmt, at: Int in 1..=32766, x: I64) -> or SqlError
+    = "$s->own->bind_int($at, $x)"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_float(s: inout Stmt, at: Int in 1..=32766, x: F64) -> or SqlError
+    = "$s->own->bind_float($at, $x)"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_text(s: inout Stmt, at: Int in 1..=32766, x: View[U8]) -> or SqlError
+    = "$s->own->bind_text($at, {$x.ptr, $x.len})"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_blob(s: inout Stmt, at: Int in 1..=32766, x: View[U8]) -> or SqlError
+    = "$s->own->bind_blob($at, {$x.ptr, $x.len})"
+    result nonzero -> SqlError
+    nothrow
+
+  fn bind_null(s: inout Stmt, at: Int in 1..=32766) -> or SqlError
+    = "$s->own->bind_null($at)"
+    result nonzero -> SqlError
+    nothrow
+
+  /// Runs up to the next row; false when there is none left. The statement then
+  /// starts anew at the next step.
+  fn step(s: inout Stmt) -> Bool or SqlError
+    = "bz::sql::step($s)"
+    result negative -> SqlError
+    nothrow
+
+  /// Ends a run before its last row, so that values can be bound again.
+  fn reset(s: inout Stmt)
+    = "bz::sql::reset($s)"
+    nothrow
+
+  fn columns(s: Stmt) -> Int in 0..=32767
+    = "$s->own->columns()"
+    nothrow
+
+  /// What a column is called.
+  fn name(s: Stmt, at: Int in 0..=32766) -> Text[max 256] or SqlError
+    = "bz::sql::c_name<256>($s, $at)"
+    result null -> SqlError
+    nothrow
+
+  /// Columns count from 0. Where there is no row or no such column, it is NULL.
+  fn is_null(s: Stmt, at: Int in 0..=32766) -> Bool
+    = "!$s->here($at) || $s->own->is_null($at)"
+    nothrow
+
+  /// 0 for NULL.
+  fn int(s: Stmt, at: Int in 0..=32766) -> I64
+    = "$s->here($at) ? $s->own->as_int($at) : 0"
+    nothrow
+
+  fn float(s: Stmt, at: Int in 0..=32766) -> F64
+    = "$s->here($at) ? $s->own->as_float($at) : 0"
+    nothrow
+
+  /// Fails with TooBig for more than 4096 bytes; `read` takes any.
+  fn text(s: Stmt, at: Int in 0..=32766) -> Text[max 4096] or SqlError
+    = "bz::sql::c_text<4096>($s, $at)"
+    result null -> SqlError
+    nothrow
+
+  /// The bytes of a text or a blob, from `start` on; none past its end.
+  fn read(s: Stmt, at: Int in 0..=32766, start: Int in 0..=2147483647, into: set Bytes[max 65536]) -> Int in 0..=65536
+    = "bz::sql::read($s, $at, $start, $into.ptr, $into.cap)"
+    sets into.len = result
+    nothrow
+
+  /// How many bytes that are.
+  fn size(s: Stmt, at: Int in 0..=32766) -> Int in 0..=2147483647
+    = "bz::sql::bytes($s, $at).len"
+    nothrow
+}

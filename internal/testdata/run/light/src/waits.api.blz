@@ -1,0 +1,53 @@
+// Waits in every kind of place, in functions that light tasks run. The tests
+// run as heavy tasks too, and must give the same (TestLightAndHeavy).
+
+/// What each of the functions below reads from and answers on.
+type Desk {
+  asks:  Chan[U32, max 2]
+  gives: Chan[U32, max 2]
+}
+
+type Pair {
+  a: U32
+  b: U32
+}
+
+/// Waits in loops, matches and branches.
+fn nested(d: Desk)
+
+/// Does what nested does, under the name of nested and the word for what runs it.
+fn nested_run(d: Desk)
+
+/// Waits in the places of an expression.
+fn places(d: Desk)
+
+/// Leaves with owned lists in hand, in every way.
+fn owner(d: Desk)
+
+/// Gives owned lists to a function, and to a channel.
+fn mover(d: Desk, lists: Chan[Bytes, max 1])
+
+/// Waits in loops over tables and states.
+fn tables(d: Desk)
+  writes items, small
+
+/// Loops over lists that live across waits.
+fn inline_lists(d: Desk)
+
+/// Makes values too large for a stack.
+fn big(d: Desk)
+
+/// Waits in the arms of a select.
+fn chooser(d: Desk, other: Chan[Pair, max 1], back: Chan[Pair, max 1])
+
+/// Starts tasks of its own.
+fn parent(d: Desk, c: Chan[U32, max 1])
+
+/// Walks lists, waiting at each element, that nothing names afterwards.
+fn walks(d: Desk)
+
+/// Holds lists it was given, or may have given away, on every way out.
+fn holder(d: Desk)
+
+/// Lends what has no name to a function that waits.
+fn lender(d: Desk)

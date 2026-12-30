@@ -1,0 +1,21 @@
+// Fields of one record as separate arguments, and text added to bytes.
+
+type Pair {
+  left:  Bytes[max 8]
+  right: Bytes[max 8]
+}
+
+type Both {
+  pair:  Pair
+  count: Int in 0..=100
+}
+
+/// Moves what `from` holds to the end of `to`.
+fn pour(to: inout Bytes[max 8], from: inout Bytes[max 8]) -> or Full
+
+/// Pours right into left, and counts the bytes of left twice over.
+fn level(b: inout Both) -> or Full
+  writes kept
+
+/// "n=" and the number, then the text.
+fn line(n: Int in 0..=99, rest: Text[max 8], out: inout Bytes) -> or NoMemory

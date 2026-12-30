@@ -1,0 +1,4 @@
+test "only the first page is there" {
+  expect page("/") == some("Hello, World!")
+  expect page("/nothing") == none
+}

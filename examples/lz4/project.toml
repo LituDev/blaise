@@ -1,0 +1,4 @@
+name       = "lz4"
+kind       = "lib"
+stack_max  = 524288
+[dependencies]

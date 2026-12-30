@@ -1,0 +1,7 @@
+use text
+
+fn sum(a: U8, b: U8) -> I32 or text.TextError {
+  let x = text.digit(a)?
+  let y = text.digit(b)?
+  return narrow(x + y) else fail Threw
+}

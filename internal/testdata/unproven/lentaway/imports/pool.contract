@@ -1,0 +1,11 @@
+import cpp "pool.h" {
+  type Buf = owned "void*" release "pool_free"
+
+  fn eats(b: sink Buf)
+    = "pool_eat($b)"
+    nothrow
+
+  fn look(b: Buf) -> I32
+    = "pool_look($b)"
+    nothrow
+}

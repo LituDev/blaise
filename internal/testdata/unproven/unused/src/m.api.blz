@@ -1,0 +1,14 @@
+use unit
+
+error ParseError { Empty }
+
+/// The first byte.
+fn head(xs: Bytes[max 8], hint: U8) -> U8 or ParseError
+  requires hint < 200
+
+/// Twice x.
+fn twice(x: Int in 0..=100, spare: U8) -> Int in 0..=200
+
+/// The grams of w. unit is named only in this signature, which the .blz
+/// repeats.
+fn grams(w: unit.Weight) -> U8

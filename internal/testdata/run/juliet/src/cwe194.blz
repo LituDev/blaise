@@ -1,0 +1,58 @@
+use input
+
+// Juliet: CWE194_Unexpected_Sign_Extension__fgets_malloc_01.c
+fn cwe194_fgets_malloc_01_good(line: Text[max 14]) -> U32 {
+  let data = input.to_short(input.atoi(line))
+  // FIX: the count is checked on both sides
+  if data > 0 && data < 100 {
+    let size: U32 = data
+    return size
+  }
+  return 0
+}
+
+// Juliet: CWE194_Unexpected_Sign_Extension__fscanf_memcpy_01.c
+fn cwe194_fscanf_memcpy_01_good(data: I16) -> Int in 0..=100 {
+  let source: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  // FIX: the count is checked on both sides
+  if data >= 0 && data < 100 {
+    dest.append(source[0..data]) else return 0
+  }
+  return dest.len
+}
+
+// Juliet: CWE194_Unexpected_Sign_Extension__negative_memcpy_01.c
+fn cwe194_negative_memcpy_01_good() -> Int in 0..=100 {
+  let data: I16 = -1
+  let source: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  // FIX: the count is checked on both sides
+  if data >= 0 && data < 100 {
+    dest.append(source[0..data]) else return 0
+  }
+  return dest.len
+}
+
+// Juliet: CWE194_Unexpected_Sign_Extension__rand_malloc_01.c
+fn cwe194_rand_malloc_01_good(seed: U32) -> U32 {
+  let data = input.rand_i16(seed)
+  // FIX: the count is checked on both sides
+  if data > 0 && data < 100 {
+    let size: U32 = data
+    return size
+  }
+  return 0
+}
+
+// Juliet: CWE194_Unexpected_Sign_Extension__connect_socket_memcpy_01.c
+fn cwe194_connect_socket_memcpy_01_good(packet: Bytes[max 14]) -> Int in 0..=100 {
+  let data = input.to_short(input.atoi_bytes(packet))
+  let source: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  // FIX: the count is checked on both sides
+  if data >= 0 && data < 100 {
+    dest.append(source[0..data]) else return 0
+  }
+  return dest.len
+}

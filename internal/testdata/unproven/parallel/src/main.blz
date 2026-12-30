@@ -1,0 +1,4 @@
+fn main(sys: System) -> Exit {
+  sys.stdout.write_line("nothing here is proven")
+  return Exit.Success
+}

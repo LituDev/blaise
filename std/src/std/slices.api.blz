@@ -1,0 +1,97 @@
+// What is done with a list of any kind, an array, or a part of one: `xs[2..9]`.
+// The functions whose names end in _func take the function that decides; an
+// order is `before`, which says whether the first of two comes first.
+
+/// Whether x is in xs.
+fn contains[T: Equal](xs: View[T], x: T) -> Bool
+
+/// Where the first x is.
+fn index[T: Equal](xs: View[T], x: T) -> U32?
+  ensures result == none || (result else 0) < xs.len
+
+/// Where the first one is that `is_it` says yes to.
+fn index_func[T](xs: View[T], is_it: fn(T) -> Bool) -> U32?
+  ensures result == none || (result else 0) < xs.len
+
+fn contains_func[T](xs: View[T], is_it: fn(T) -> Bool) -> Bool
+
+fn all_func[T](xs: View[T], is_it: fn(T) -> Bool) -> Bool
+
+fn count_func[T](xs: View[T], is_it: fn(T) -> Bool) -> U32
+  ensures result <= xs.len
+
+/// The least and the greatest, the first of those that are equal.
+fn min_of[T: Ordered](xs: View[T]) -> T?
+
+fn max_of[T: Ordered](xs: View[T]) -> T?
+
+/// `fold(xs, from: 0, with: fn(sum, x) -> min(sum + x, 1000))`.
+fn fold[T, A](xs: View[T], from: A, with: fn(A, T) -> A) -> A
+
+/// A new list of what `to` gives for each.
+fn map[T, U](xs: View[T], to: fn(T) -> U) -> List[U] or NoMemory
+
+/// The same, in a list of the same capacity and with no memory asked for.
+fn map_fixed[T, U, max N](xs: List[T, max N], to: fn(T) -> U) -> List[U, max N]
+
+/// As map, up to the first that fails.
+fn try_map[T, U, E: Error, max N](xs: List[T, max N], to: fn(T) -> U or E) -> List[U, max N] or E
+
+/// A new list of those `is_it` says yes to.
+fn filter[T](xs: View[T], is_it: fn(T) -> Bool) -> List[T] or NoMemory
+
+fn filter_fixed[T, max N](xs: List[T, max N], is_it: fn(T) -> Bool) -> List[T, max N]
+
+/// Puts x at place `at`, and moves those from there on one on.
+fn insert[T, max N](xs: inout List[T, max N], at: Int in 0..=2147483647, x: T) -> or Full
+  requires at <= xs.len
+  ensures xs.len == old(xs.len) + 1
+
+/// Takes out xs[from..to].
+fn delete[T, max N](xs: inout List[T, max N], from: Int in 0..=2147483647, to: Int in 0..=2147483647)
+  requires from <= to && to <= xs.len
+  ensures xs.len == old(xs.len) - (to - from)
+
+/// Takes out those `is_it` says yes to, and keeps the order of the others.
+fn delete_func[T, max N](xs: inout List[T, max N], is_it: fn(T) -> Bool)
+
+/// Keeps one of each run of equal ones.
+fn compact[T: Equal, max N](xs: inout List[T, max N])
+
+/// Whether xs starts with `part`, or ends with it.
+fn has_prefix[T: Equal](xs: View[T], part: View[T]) -> Bool
+
+fn has_suffix[T: Equal](xs: View[T], part: View[T]) -> Bool
+
+/// -1, 0 or 1 by the first place where they differ, or else by their lengths.
+fn compare[T: Ordered](a: View[T], b: View[T]) -> Int in -1..=1
+
+fn reverse[T](xs: inout View[T])
+
+fn fill[T](xs: inout View[T], x: T)
+
+/// Orders a list of any kind, an array, or a part of one: `xs[2..9]`.
+/// Quicksort, or heapsort where that would be slow: no memory, and no order is
+/// bad for it. Elements neither of which comes before the other may end up either
+/// way round.
+fn sort_func[T](xs: inout View[T], before: fn(T, T) -> Bool)
+
+fn is_sorted_func[T](xs: View[T], before: fn(T, T) -> Bool) -> Bool
+
+/// The first place whose element does not come before `x`, in a sorted list:
+/// where `x` is, or where it would go.
+fn binary_search_func[T](xs: View[T], x: T, before: fn(T, T) -> Bool) -> Int in 0..=2147483647
+  ensures result <= xs.len
+
+fn sort(xs: inout View[I64])
+
+fn is_sorted(xs: View[I64]) -> Bool
+
+fn binary_search(xs: View[I64], x: I64) -> Int in 0..=2147483647
+  ensures result <= xs.len
+
+example "a place in the order" {
+  expect binary_search([1, 3, 3, 7], x: 3) == 1
+  expect binary_search([1, 3, 3, 7], x: 9) == 4
+  expect !is_sorted([2, 1])
+}

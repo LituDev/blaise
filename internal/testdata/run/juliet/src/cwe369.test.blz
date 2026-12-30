@@ -1,0 +1,76 @@
+test "cwe369_int_fgets_divide_01 good" {
+  expect cwe369_int_fgets_divide_01_good("7") == some(14)
+  expect cwe369_int_fgets_divide_01_good("0") == none
+  expect cwe369_int_fgets_divide_01_good("-3") == some(-33)
+}
+
+test "cwe369_int_fgets_modulo_01 good" {
+  expect cwe369_int_fgets_modulo_01_good("7") == some(2)
+  expect cwe369_int_fgets_modulo_01_good("0") == none
+  expect cwe369_int_fgets_modulo_01_good("-3") == some(1)
+}
+
+test "cwe369_int_fscanf_divide_01 good" {
+  expect cwe369_int_fscanf_divide_01_good(7) == some(14)
+  expect cwe369_int_fscanf_divide_01_good(0) == none
+  expect cwe369_int_fscanf_divide_01_good(-3) == some(-33)
+}
+
+test "cwe369_int_fscanf_modulo_01 good" {
+  expect cwe369_int_fscanf_modulo_01_good(7) == some(2)
+  expect cwe369_int_fscanf_modulo_01_good(0) == none
+  expect cwe369_int_fscanf_modulo_01_good(-3) == some(1)
+}
+
+test "cwe369_int_rand_divide_01 good" {
+  expect cwe369_int_rand_divide_01_good(1) == some(0)
+  expect cwe369_int_rand_divide_01_good(2) == some(0)
+  expect cwe369_int_rand_divide_01_good(3) == some(0)
+  expect cwe369_int_rand_divide_01_good(7) == some(0)
+  expect cwe369_int_rand_divide_01_good(12) == some(0)
+}
+
+test "cwe369_int_rand_modulo_01 good" {
+  expect cwe369_int_rand_modulo_01_good(1) == some(100)
+  expect cwe369_int_rand_modulo_01_good(2) == some(100)
+  expect cwe369_int_rand_modulo_01_good(3) == some(100)
+  expect cwe369_int_rand_modulo_01_good(7) == some(100)
+  expect cwe369_int_rand_modulo_01_good(12) == some(100)
+}
+
+test "cwe369_int_connect_socket_divide_01 good" {
+  expect cwe369_int_connect_socket_divide_01_good([55]) == some(14)
+  expect cwe369_int_connect_socket_divide_01_good([48]) == none
+  expect cwe369_int_connect_socket_divide_01_good([45, 51]) == some(-33)
+}
+
+test "cwe369_int_connect_socket_modulo_01 good" {
+  expect cwe369_int_connect_socket_modulo_01_good([55]) == some(2)
+  expect cwe369_int_connect_socket_modulo_01_good([48]) == none
+  expect cwe369_int_connect_socket_modulo_01_good([45, 51]) == some(1)
+}
+
+test "cwe369_int_zero_divide_01 good" {
+  expect cwe369_int_zero_divide_01_good() == none
+}
+
+test "cwe369_int_zero_modulo_01 good" {
+  expect cwe369_int_zero_modulo_01_good() == none
+}
+
+test "cwe369_float_fscanf_01 bad: the infinity has no int, and the conversion says so" {
+  expect cwe369_float_fscanf_01_bad(0.0) == none
+}
+
+test "cwe369_float_fscanf_01 good" {
+  expect cwe369_float_fscanf_01_good(0.0) == none
+  expect cwe369_float_fscanf_01_good(4.0) == some(25)
+}
+
+test "cwe369_float_zero_01 bad: the infinity has no int, and the conversion says so" {
+  expect cwe369_float_zero_01_bad() == none
+}
+
+test "cwe369_float_zero_01 good" {
+  expect cwe369_float_zero_01_good() == none
+}

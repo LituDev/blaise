@@ -1,0 +1,5 @@
+use scene
+
+fn moved(by: F32) -> scene.Camera
+
+fn total() -> F32

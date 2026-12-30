@@ -1,0 +1,154 @@
+use std.bytes
+
+fn by_name(extension: View[U8]) -> Text[max 80] {
+  if extension.len < 2 || extension.len > 8 || extension[0] != 0x2E { return "" }
+  return first_half(extension)
+}
+
+fn by_bytes(xs: View[U8]) -> Text[max 80] {
+  let all = min(xs.len, 512)
+  var from: Int in 0..=2147483647 = 0
+  while from < all && (xs[from] == 32 || (xs[from] >= 9 && xs[from] <= 13 && xs[from] != 11)) { from = from + 1 }
+  if html(xs[from..all]) { return "text/html; charset=utf-8" }
+  if bytes.has_prefix(xs[from..all], part: "<?xml") { return "text/xml; charset=utf-8" }
+  let t = marked(xs[0..all])
+  if t != "" { return t }
+  if film(xs[0..all]) { return "video/mp4" }
+  let u = marked_late(xs[0..all])
+  if u != "" { return u }
+  for i in from..all {
+    let c = xs[i]
+    if c <= 8 || c == 11 || (c >= 14 && c <= 26) || (c >= 28 && c <= 31) { return "application/octet-stream" }
+  }
+  return "text/plain; charset=utf-8"
+}
+
+fn first_half(e: View[U8]) -> Text[max 80] {
+  if one_of(e, all: ".gz ") { return "application/gzip" }
+  if one_of(e, all: ".json ") { return "application/json" }
+  if one_of(e, all: ".doc ") { return "application/msword" }
+  if one_of(e, all: ".bin .com .exe ") { return "application/octet-stream" }
+  if one_of(e, all: ".pdf ") { return "application/pdf" }
+  if one_of(e, all: ".ai .eps .ps ") { return "application/postscript" }
+  if one_of(e, all: ".rdf ") { return "application/rdf+xml" }
+  if one_of(e, all: ".rtf ") { return "application/rtf" }
+  if one_of(e, all: ".apk ") { return "application/vnd.android.package-archive" }
+  if one_of(e, all: ".xls ") { return "application/vnd.ms-excel" }
+  if one_of(e, all: ".ppt ") { return "application/vnd.ms-powerpoint" }
+  if one_of(e, all: ".pptx ") { return "application/vnd.openxmlformats-officedocument.presentationml.presentation" }
+  if one_of(e, all: ".xlsx ") { return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+  if one_of(e, all: ".docx ") { return "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
+  if one_of(e, all: ".wasm ") { return "application/wasm" }
+  if one_of(e, all: ".xht .xhtml ") { return "application/xhtml+xml" }
+  if one_of(e, all: ".zip ") { return "application/zip" }
+  if one_of(e, all: ".flac ") { return "audio/flac" }
+  if one_of(e, all: ".m4a ") { return "audio/mp4" }
+  if one_of(e, all: ".mp3 ") { return "audio/mpeg" }
+  if one_of(e, all: ".oga .ogg .opus ") { return "audio/ogg" }
+  if one_of(e, all: ".wav ") { return "audio/wav" }
+  if one_of(e, all: ".weba ") { return "audio/webm" }
+  if one_of(e, all: ".apng ") { return "image/apng" }
+  return second_half(e)
+}
+
+fn second_half(e: View[U8]) -> Text[max 80] {
+  if one_of(e, all: ".avif ") { return "image/avif" }
+  if one_of(e, all: ".bmp ") { return "image/bmp" }
+  if one_of(e, all: ".gif ") { return "image/gif" }
+  if one_of(e, all: ".jfif .jpeg .jpg .pjp .pjpeg ") { return "image/jpeg" }
+  if one_of(e, all: ".png ") { return "image/png" }
+  if one_of(e, all: ".svg ") { return "image/svg+xml" }
+  if one_of(e, all: ".tif .tiff ") { return "image/tiff" }
+  if one_of(e, all: ".ico ") { return "image/vnd.microsoft.icon" }
+  if one_of(e, all: ".webp ") { return "image/webp" }
+  if one_of(e, all: ".xbm ") { return "image/x-xbitmap" }
+  if one_of(e, all: ".eml ") { return "message/rfc822" }
+  if one_of(e, all: ".ics ") { return "text/calendar; charset=utf-8" }
+  if one_of(e, all: ".css ") { return "text/css; charset=utf-8" }
+  if one_of(e, all: ".csv ") { return "text/csv; charset=utf-8" }
+  if one_of(e, all: ".ehtml .htm .html .shtml ") { return "text/html; charset=utf-8" }
+  if one_of(e, all: ".js .mjs ") { return "text/javascript; charset=utf-8" }
+  if one_of(e, all: ".text .txt ") { return "text/plain; charset=utf-8" }
+  if one_of(e, all: ".vtt ") { return "text/vtt; charset=utf-8" }
+  if one_of(e, all: ".xbl .xml .xsl ") { return "text/xml; charset=utf-8" }
+  if one_of(e, all: ".mp4 ") { return "video/mp4" }
+  if one_of(e, all: ".ogv ") { return "video/ogg" }
+  if one_of(e, all: ".webm ") { return "video/webm" }
+  return ""
+}
+
+/// Whether `all`, whose names each have a space behind them, has e.
+fn one_of(e: View[U8], all: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  while bytes.split_seq(all, sep: 32, at) is some(s) {
+    if bytes.equal_ascii_fold(all[s.at..s.at + s.len], b: e) { return true }
+  }
+  return false
+}
+
+/// Whether it begins with a tag that pages begin with.
+fn html(xs: View[U8]) -> Bool {
+  return starts_with(xs, tags: "<!DOCTYPE HTML|<HTML|<HEAD|<SCRIPT|<IFRAME|<H1|<DIV|<FONT|<TABLE|<A|<STYLE|<TITLE|<B|<BODY|<BR|<P|<!--")
+}
+
+fn starts_with(xs: View[U8], tags: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  while bytes.split_seq(tags, sep: 0x7C, at) is some(s) {
+    if s.len < xs.len && (xs[s.len] == 32 || xs[s.len] == 0x3E) && bytes.equal_ascii_fold(tags[s.at..s.at + s.len], b: xs[0..s.len]) { return true }
+  }
+  return false
+}
+
+/// A file in parts: its name, a size, and then what is in it.
+fn holds(xs: View[U8], name: View[U8], kind: View[U8]) -> Bool {
+  return xs.len >= 8 && bytes.has_prefix(xs, part: name) && bytes.has_prefix(xs[8..], part: kind)
+}
+
+fn marked(xs: View[U8]) -> Text[max 80] {
+  if bytes.has_prefix(xs, part: "%PDF-") { return "application/pdf" }
+  if bytes.has_prefix(xs, part: "%!PS-Adobe-") { return "application/postscript" }
+  if xs.len >= 4 && xs[0] == 0xFE && xs[1] == 0xFF { return "text/plain; charset=utf-16be" }
+  if xs.len >= 4 && xs[0] == 0xFF && xs[1] == 0xFE { return "text/plain; charset=utf-16le" }
+  if xs.len >= 4 && xs[0] == 0xEF && xs[1] == 0xBB && xs[2] == 0xBF { return "text/plain; charset=utf-8" }
+  if xs.len >= 4 && xs[0] == 0 && xs[1] == 0 && (xs[2] == 1 || xs[2] == 2) && xs[3] == 0 { return "image/x-icon" }
+  if bytes.has_prefix(xs, part: "BM") { return "image/bmp" }
+  if bytes.has_prefix(xs, part: "GIF87a") { return "image/gif" }
+  if bytes.has_prefix(xs, part: "GIF89a") { return "image/gif" }
+  if holds(xs, name: "RIFF", kind: "WEBPVP") { return "image/webp" }
+  if xs.len >= 8 && xs[0] == 0x89 && bytes.has_prefix(xs[1..], part: "PNG\r\n\u{1A}\n") { return "image/png" }
+  if xs.len >= 3 && xs[0] == 0xFF && xs[1] == 0xD8 && xs[2] == 0xFF { return "image/jpeg" }
+  if holds(xs, name: "FORM", kind: "AIFF") { return "audio/aiff" }
+  if bytes.has_prefix(xs, part: "ID3") { return "audio/mpeg" }
+  if bytes.has_prefix(xs, part: "OggS\u{0}") { return "application/ogg" }
+  if bytes.has_prefix(xs, part: "MThd\u{0}\u{0}\u{0}\u{6}") { return "audio/midi" }
+  if holds(xs, name: "RIFF", kind: "AVI ") { return "video/avi" }
+  if holds(xs, name: "RIFF", kind: "WAVE") { return "audio/wave" }
+  return ""
+}
+
+/// A box called ftyp, with a kind of mp4 in it.
+fn film(xs: View[U8]) -> Bool {
+  if xs.len < 12 { return false }
+  let size: U32 = read_be(xs, at: 0)
+  if size > xs.len || size % 4 != 0 || xs[4..8] != "ftyp" { return false }
+  for i in 2..size / 4 {
+    let at = i * 4
+    if i != 3 && at + 3 <= xs.len && xs[at..at + 3] == "mp4" { return true }
+  }
+  return false
+}
+
+fn marked_late(xs: View[U8]) -> Text[max 80] {
+  if xs.len >= 4 && xs[0] == 0x1A && xs[1] == 0x45 && xs[2] == 0xDF && xs[3] == 0xA3 { return "video/webm" }
+  if xs.len >= 36 && xs[34..36] == "LP" { return "application/vnd.ms-fontobject" }
+  if xs.len >= 4 && xs[0] == 0x00 && xs[1] == 0x01 && xs[2] == 0x00 && xs[3] == 0x00 { return "font/ttf" }
+  if bytes.has_prefix(xs, part: "OTTO") { return "font/otf" }
+  if bytes.has_prefix(xs, part: "ttcf") { return "font/collection" }
+  if bytes.has_prefix(xs, part: "wOFF") { return "font/woff" }
+  if bytes.has_prefix(xs, part: "wOF2") { return "font/woff2" }
+  if xs.len >= 3 && xs[0] == 0x1F && xs[1] == 0x8B && xs[2] == 0x08 { return "application/x-gzip" }
+  if bytes.has_prefix(xs, part: "PK\u{3}\u{4}") { return "application/zip" }
+  if bytes.has_prefix(xs, part: "Rar!\u{1A}\u{7}\u{0}") || bytes.has_prefix(xs, part: "Rar!\u{1A}\u{7}\u{1}\u{0}") { return "application/x-rar-compressed" }
+  if bytes.has_prefix(xs, part: "\u{0}asm") { return "application/wasm" }
+  return ""
+}

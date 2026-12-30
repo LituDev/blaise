@@ -1,0 +1,51 @@
+test "cwe197_int_fgets_to_char_01 good" {
+  expect cwe197_int_fgets_to_char_01_good("100") == some(100)
+  expect cwe197_int_fgets_to_char_01_good("300") == none
+  expect cwe197_int_fgets_to_char_01_good("-129") == none
+  expect cwe197_int_fgets_to_char_01_good("127") == some(127)
+}
+
+test "cwe197_int_fscanf_to_short_01 good" {
+  expect cwe197_int_fscanf_to_short_01_good(100) == some(100)
+  expect cwe197_int_fscanf_to_short_01_good(300) == some(300)
+  expect cwe197_int_fscanf_to_short_01_good(-129) == some(-129)
+  expect cwe197_int_fscanf_to_short_01_good(70000) == none
+}
+
+test "cwe197_int_large_to_char_01 good" {
+  expect cwe197_int_large_to_char_01_good() == none
+}
+
+test "cwe197_int_rand_to_short_01 good" {
+  expect cwe197_int_rand_to_short_01_good(1) == none
+  expect cwe197_int_rand_to_short_01_good(2) == none
+  expect cwe197_int_rand_to_short_01_good(3) == none
+  expect cwe197_int_rand_to_short_01_good(7) == none
+  expect cwe197_int_rand_to_short_01_good(12) == none
+}
+
+test "cwe197_int_connect_socket_to_char_01 good" {
+  expect cwe197_int_connect_socket_to_char_01_good([49, 48, 48]) == some(100)
+  expect cwe197_int_connect_socket_to_char_01_good([51, 48, 48]) == none
+  expect cwe197_int_connect_socket_to_char_01_good([45, 49, 50, 57]) == none
+  expect cwe197_int_connect_socket_to_char_01_good([49, 50, 55]) == some(127)
+}
+
+test "cwe197_short_fgets_01 good" {
+  expect cwe197_short_fgets_01_good("100") == some(100)
+  expect cwe197_short_fgets_01_good("300") == none
+  expect cwe197_short_fgets_01_good("-129") == none
+  expect cwe197_short_fgets_01_good("127") == some(127)
+}
+
+test "cwe197_short_large_01 good" {
+  expect cwe197_short_large_01_good() == none
+}
+
+test "cwe197_short_rand_01 good" {
+  expect cwe197_short_rand_01_good(1) == none
+  expect cwe197_short_rand_01_good(2) == none
+  expect cwe197_short_rand_01_good(3) == none
+  expect cwe197_short_rand_01_good(7) == none
+  expect cwe197_short_rand_01_good(12) == none
+}

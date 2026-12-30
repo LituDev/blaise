@@ -1,0 +1,6 @@
+src/main.blz:31:3: V005 postcondition not proven at this return (expected result >= 0.0)
+src/main.blz:35:12: C015 of a float a clause takes comparisons, -, abs, min and max
+src/main.blz:36:12: C015 a float is compared with a float of its own type
+src/main.blz:37:12: C015 a float is compared with a float of its own type
+src/main.blz:46:11: V004 precondition of step not proven (expected dt >= 0.0 && dt <= MOST)
+src/main.blz:47:10: V004 precondition of step not proven (expected dt >= 0.0 && dt <= MOST)

@@ -1,0 +1,23 @@
+// Finds text in a long text quickly, after some work on it once: the places of
+// all its ends, in the order of what follows them.
+
+/// A run of places in the order.
+type Found {
+  from: Int in 0..=2147483647
+  to:   Int in 0..=2147483647
+}
+
+/// Fills `order`, four bytes for each of `xs`. It takes some seconds for
+/// a hundred million.
+fn build(xs: View[U8], order: inout List[U32]) -> or NoMemory
+
+/// Where `part` is: at the places order[from..to], in no order of their own.
+fn lookup(xs: View[U8], order: List[U32], part: View[U8]) -> Found
+  ensures result.from <= result.to && result.to <= order.len
+
+example "ana is in banana twice" {
+  var order: List[U32] = []
+  build("banana", order) else fail
+  let f = lookup("banana", order, part: "ana")
+  expect f.to - f.from == 2
+}

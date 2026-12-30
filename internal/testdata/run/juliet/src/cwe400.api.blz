@@ -1,0 +1,5 @@
+/// Juliet: CWE400_Resource_Exhaustion__fgets_for_loop_01.c
+fn cwe400_fgets_for_loop_01_good(line: Text[max 14]) -> U32
+
+/// Juliet: CWE400_Resource_Exhaustion__rand_fwrite_01.c
+fn cwe400_rand_fwrite_01_good(seed: U32) -> U32

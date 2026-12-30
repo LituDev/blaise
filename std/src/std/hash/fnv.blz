@@ -1,0 +1,11 @@
+fn sum32a(xs: View[U8]) -> U32 {
+  var h: Wrap[U32] = 0x811C9DC5
+  for x in xs { h = (h ^ x) * 0x01000193 }
+  return bits(h)
+}
+
+fn sum64a(xs: View[U8]) -> U64 {
+  var h: Wrap[U64] = 0xCBF29CE484222325
+  for x in xs { h = (h ^ x) * 0x100000001B3 }
+  return bits(h)
+}

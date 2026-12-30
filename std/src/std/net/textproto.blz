@@ -1,0 +1,142 @@
+use std.bytes
+
+const DOT: U8 = 0x2E
+
+fn next_header(xs: View[U8], at: inout Int in 0..=2147483647, name: inout bytes.Span, value: inout Bytes) -> Bool or TextError {
+  value.truncate(0)
+  let from = at
+  var next = at
+  let first = line(xs, at: next)?
+  if first.len == 0 {
+    at = next
+    return false
+  }
+  if first.at + first.len > xs.len { fail Malformed }
+  if xs[first.at] == 32 || xs[first.at] == 9 { fail Malformed }
+  let colon = bytes.index_byte(xs[first.at..first.at + first.len], b: 0x3A) else fail Malformed
+  if colon == 0 || first.at + colon > xs.len || !is_name(xs[first.at..first.at + colon]) { fail Malformed }
+  if colon + 1 > first.len { fail Malformed }
+  add(value, xs: xs[first.at + colon + 1..first.at + first.len])?
+  // Whether the next line goes on with this one shows in its first byte.
+  while true {
+    if next >= xs.len { fail Partial }
+    if xs[next] != 32 && xs[next] != 9 { break }
+    let more = line(xs, at: next)?
+    if more.at + more.len > xs.len { fail Malformed }
+    if value.len > 0 { value.push(32) else fail NoMemory }
+    add(value, xs: xs[more.at..more.at + more.len])?
+  }
+  name = bytes.Span { at: from, len: colon }
+  at = next
+  return true
+}
+
+fn canonical(name: View[U8], out: inout Bytes) -> or NoMemory {
+  if !is_name(name) {
+    out.append(name)?
+    return
+  }
+  var upper = true
+  for x in name {
+    if upper && x >= 0x61 && x <= 0x7A {
+      out.push(x - 32)?
+    } else if !upper && x >= 0x41 && x <= 0x5A {
+      out.push(x + 32)?
+    } else {
+      out.push(x)?
+    }
+    upper = x == 0x2D
+  }
+}
+
+fn read_response(xs: View[U8], at: inout Int in 0..=2147483647, text: inout Bytes) -> Int in 100..=999 or TextError {
+  text.truncate(0)
+  var next = at
+  var code: Int in 0..=999 = 0
+  // It has at most a line for every four bytes.
+  for _i in 0..xs.len {
+    let l = line(xs, at: next)?
+    if l.len < 3 || l.at + l.len > xs.len { fail Malformed }
+    let this = digits(xs[l.at..l.at + 3])
+    let ends = l.len == 3 || xs[l.at + 3] == 32
+    if this < 100 || (code != 0 && this != code) || (!ends && xs[l.at + 3] != 0x2D) { fail Malformed }
+    if code != 0 { text.push(10) else fail NoMemory }
+    if l.len > 4 { text.append(xs[l.at + 4..l.at + l.len]) else fail NoMemory }
+    code = this
+    if ends {
+      at = next
+      return this
+    }
+  }
+  fail Partial
+}
+
+fn write_dot(out: inout Bytes, xs: View[U8]) -> or NoMemory {
+  var last: U8 = 10
+  for x in xs {
+    if last == 10 && x == DOT { out.push(DOT)? }
+    if x == 10 && last != 13 { out.push(13)? }
+    out.push(x)?
+    last = x
+  }
+  if last != 10 { out.append(if last == 13 { "\n" } else { "\r\n" })? }
+  out.append(".\r\n")?
+}
+
+fn read_dot(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> or TextError {
+  var next = at
+  let had = out.len
+  while true {
+    let l = line(xs, at: next) else |e| {
+      out.truncate(min(had, out.len))
+      fail e
+    }
+    if l.at + l.len > xs.len { fail Malformed }
+    if l.len == 1 && xs[l.at] == DOT {
+      at = next
+      return
+    }
+    let from = if l.len > 0 && xs[l.at] == DOT { l.at + 1 } else { l.at }
+    if from <= l.at + l.len { out.append(xs[from..l.at + l.len]) else fail NoMemory }
+    out.push(10) else fail NoMemory
+  }
+}
+
+/// The line at `at`, without its end, and goes past that.
+fn line(xs: View[U8], at: inout Int in 0..=2147483647) -> bytes.Span or TextError {
+  if at > xs.len { fail Partial }
+  let end = bytes.index_byte(xs[at..], b: 10) else fail Partial
+  let from = at
+  at = narrow(from + end + 1) else fail Malformed
+  let short = end > 0 && from + end <= xs.len && xs[from + end - 1] == 13
+  return bytes.Span { at: from, len: if short { end - 1 } else { end } }
+}
+
+/// Adds a piece of a value without the blanks around it.
+fn add(value: inout Bytes, xs: View[U8]) -> or TextError {
+  var from: Int in 0..=2147483647 = 0
+  var end = xs.len
+  while from < end && (xs[from] == 32 || xs[from] == 9) { from = min(from + 1, 2147483647) }
+  while end > from && (xs[end - 1] == 32 || xs[end - 1] == 9) { end = end - 1 }
+  for x in xs[from..end] {
+    if (x < 32 && x != 9) || x == 127 { fail Malformed }
+    value.push(x) else fail NoMemory
+  }
+}
+
+fn digits(xs: View[U8]) -> Int in 0..=999 {
+  var n: Int in 0..=999 = 0
+  for x in xs {
+    if x < 0x30 || x > 0x39 || n > 99 { return 0 }
+    n = min(n * 10 + (x - 0x30), 999)
+  }
+  return n
+}
+
+fn is_name(xs: View[U8]) -> Bool {
+  for x in xs {
+    let letter = (x >= 0x41 && x <= 0x5A) || (x >= 0x61 && x <= 0x7A) || (x >= 0x30 && x <= 0x39)
+    if !letter && bytes.index_byte("!#$%&'*+-.^_`|~", b: x) == none { return false }
+  }
+  return xs.len > 0
+}

@@ -1,0 +1,41 @@
+// Links: https://user@example.com:8080/a/b?q=1&r=2#top.
+
+use std.bytes
+
+/// Where each part is in the text it was read from, as it is written there.
+/// `query` and `fragment` are none when there is no ? or #.
+type Url {
+  scheme:   bytes.Span
+  user:     bytes.Span?
+  host:     bytes.Span
+  port:     U16?
+  path:     bytes.Span
+  query:    bytes.Span?
+  fragment: bytes.Span?
+}
+
+/// What an escape is for: a name or value of a query, where a space is +, or
+/// one part of a path.
+enum Place { Query, Path }
+
+error UrlError { Malformed, NoMemory }
+
+fn parse(xs: View[U8]) -> Url or UrlError
+
+/// Adds `xs` to `out` with %20 and the like for what means something else there.
+fn escape(xs: View[U8], place: Place, out: inout Bytes) -> or NoMemory
+
+fn unescape(xs: View[U8], place: Place, out: inout Bytes) -> or UrlError
+
+/// Reads the next name=value of a query at `at`, which starts at 0 and goes
+/// past it, in place of what `name` and `value` held. False when there is none
+/// left. One without = has an empty value.
+fn next(query: View[U8], at: inout Int in 0..=2147483647, name: inout Bytes, value: inout Bytes) -> Bool or UrlError
+
+/// Adds name=value to the query in `out`, after an & unless it is the first.
+fn add(name: View[U8], value: View[U8], out: inout Bytes) -> or NoMemory
+
+example "parts" {
+  let u = parse("http://example.com:8080/a?b#c") else fail
+  expect u.port == some(8080) && u.host.at == 7 && u.host.len == 11
+}

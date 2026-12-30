@@ -1,0 +1,17 @@
+// SipHash-2-4: a hash for tables whose keys come from outside. With a seed that
+// nobody else knows, no one can choose keys that all have the same hash.
+
+/// Kept for as long as the hashes are: another seed gives other hashes.
+type Seed {
+  a: U64
+  b: U64
+}
+
+fn make_seed(sys: System) -> Seed
+
+fn sum64(seed: Seed, xs: View[U8]) -> U64
+
+example "the value in SipHash's paper" {
+  let seed = Seed { a: 0x0706050403020100, b: 0x0F0E0D0C0B0A0908 }
+  expect sum64(seed, xs: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) == 0xA129CA6149BE45E5
+}

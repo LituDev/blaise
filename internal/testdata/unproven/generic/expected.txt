@@ -1,0 +1,41 @@
+src/bodies.blz:2:6: C034 a function is only the whole type of a parameter: it is not a value, and cannot be kept or returned
+src/bodies.blz:6:10: C011 < is not defined for T and T
+src/bodies.blz:10:10: C011 == is not defined between T and T
+src/bodies.blz:13:14: C030 parameter x is never used (expected _x if it is not used on purpose)
+src/bodies.blz:14:10: C034 T may be any type, so no value of it can be built here
+src/bodies.blz:18:19: C002 describe renders an integer, a Bool, or an enum or error value, found T
+src/bodies.blz:22:18: V002 index 0 is not proven below xs.len (expected 0 <= 0 < xs.len)
+src/bodies.blz:28:10: C022 x was moved; use copy(...) where it was moved to keep using it (expected copy(x))
+src/bodies.blz:31:21: C030 parameter f is never used (expected _f if it is not used on purpose)
+src/bodies.blz:36:11: C003 f takes 1 arguments, found 2
+src/bodies.blz:37:7: C030 value g is never used (expected _g if it is not used on purpose)
+src/bodies.blz:37:11: C002 f is a function; call it
+src/bodies.blz:42:10: C023 endless calls itself; declare recurses max N else Variant
+src/bodies.blz:47:10: C034 grows calls itself with T = List[T, max 2]: a generic function calls itself with its own types and functions
+src/bodies.blz:50:10: C034 type parameter t starts with a capital, as a type does
+src/bodies.blz:54:13: C034 type parameter T is declared twice
+src/bodies.blz:58:10: C034 U8 already names something here; give the type parameter another name
+src/bodies.blz:62:11: C034 neither a parameter nor the result of unsaid has T in its type, so no call can say what it is
+src/bodies.blz:66:12: C034 a function is passed with the default convention
+src/bodies.blz:70:15: C034 a function is only the whole type of a parameter: it is not a value, and cannot be kept or returned
+src/bodies.blz:71:10: C002 next is a function; call it
+src/bodies.blz:75:23: C002 next is a function; call it
+src/bodies.blz:76:12: C001 bodies.Holder has no member f
+src/bodies.blz:79:14: C030 parameter x is never used (expected _x if it is not used on purpose)
+src/bodies.blz:80:20: C027 go neither starts a generic function nor stands in one
+src/calls.blz:10:23: C034 a function is expected here, named by itself (expected fn(T) -> T)
+src/calls.blz:11:23: C034 apply takes a function itself, and what is passed takes values
+src/calls.blz:12:23: C034 fails can fail, which the type of the parameter does not say
+src/calls.blz:13:23: C034 counts uses tables or state, which the function it is passed to does not declare
+src/calls.blz:14:23: C034 needs has preconditions, which the function it is passed to does not know of
+src/calls.blz:15:23: C034 apply takes a fn(U8) -> U8 here; narrower is fn(Int in 0..=9) -> U8
+src/calls.blz:16:23: C034 adds takes 2 arguments, and the parameter is fn(T) -> T
+src/calls.blz:17:23: C034 a function is expected here, named by itself (expected fn(T) -> T)
+src/calls.blz:19:11: C034 nothing in this call says what T of hold is: a literal has no type of its own (expected an argument or a result with a declared type)
+src/calls.blz:20:11: C034 T of hold cannot be Bytes: a type parameter stands for a value that can be copied and kept
+src/calls.blz:21:22: C010 300 is outside U8 (expected U8)
+src/calls.blz:22:11: C003 apply takes 2 arguments, found 1 (expected apply(x, f))
+src/calls.blz:28:10: V001 apply(n, f: half) + deeper(n, more: 1) has range 0..=510, not proven to fit U8 (expected 0 <= apply(n, f: half) + deeper(n, more: 1) <= 255)
+src/calls.blz:38:11: V001 sum / 2 + xs[seen.n] has range 0..=382, not proven to fit U8 (expected 0 <= sum / 2 + xs[seen.n] <= 255)
+src/calls.blz:38:24: V002 index seen.n is not proven below xs.len (expected 0 <= seen.n < xs.len)
+src/calls.blz:63:10: C034 deeper is called with a new type by each copy of itself, without end (in deeper_still with T = List[List[List[List[List[List[List[Bytes[max 2], max 2], max 2], max 2], max 2], max 2], max 2], max 2])

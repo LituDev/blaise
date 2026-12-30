@@ -1,0 +1,48 @@
+// What is known of a state must be forgotten when it may have changed.
+// Every function here reads `store.bytes[at]` after a check that no longer
+// holds, and must be rejected (V002).
+
+type Store {
+  bytes: Bytes[max 64]
+  count: Int in 0..=64
+}
+
+state store: Store = Store { bytes: [], count: 0 }
+
+fn clear()
+  writes store
+
+fn after_call(at: Int in 0..=63) -> U8
+  writes store
+
+fn after_assign(at: Int in 0..=63) -> U8
+  writes store
+
+fn after_branch(at: Int in 0..=63, cut: Bool) -> U8
+  writes store
+
+fn after_pop(at: Int in 0..=63) -> U8
+  writes store
+
+fn in_loop_assign(at: Int in 0..=63) -> U32
+  writes store
+
+fn in_loop_call(at: Int in 0..=63) -> U32
+  writes store
+
+fn in_loop_method(at: Int in 0..=63) -> U32
+  writes store
+
+fn in_while_cond(at: Int in 0..=63) -> Count
+  writes store
+
+fn after_set_param(at: Int in 0..=63) -> U8
+  writes store
+
+fn count_is_forgotten() -> Int in 0..=10
+  writes store
+
+fn empty(out: set Bytes[max 64])
+
+fn shrink() -> Bool
+  writes store

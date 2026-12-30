@@ -1,0 +1,9 @@
+test "a task does what its function says" {
+  let out: Chan[U8, max 4] = chan() else fail
+  lights([205, 1], out) else fail
+  heavies([207, 1], out) else fail
+  expect out.take() == some(5)
+  expect out.take() == some(7)
+  let n = asks([209, 1]) else fail
+  expect n == 9
+}

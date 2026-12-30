@@ -1,0 +1,1 @@
+void fragment_main() {}

@@ -1,0 +1,9 @@
+imports/far.contract:9:5: C024 a function of a process library waits for the other process: it cannot say never blocks
+src/main.test.blz:2:11: C036 looks is started by go light and may block: looks, which holds a value of os.File, whose release is not said to never block (expected go heavy looks(...), or heavy f(...) within: ms for the part that may block)
+src/main.test.blz:8:11: C028 deep calls library lib, which holds also calls through slow; a library keeps state of its own, so a task's libraries are its own
+src/main.test.blz:8:11: C036 deep is started by go light and may block: deep -> middle -> lib.waits, whose contract does not say `never blocks` (expected go heavy deep(...), or heavy f(...) within: ms for the part that may block)
+src/main.test.blz:20:11: C028 holds calls library lib, which middle also calls through waits; a library keeps state of its own, so a task's libraries are its own
+src/main.test.blz:20:11: C036 holds is started by go light and may block: holds, which holds a value of lib.Slow, whose release is not said to never block (expected go heavy holds(...), or heavy f(...) within: ms for the part that may block)
+src/main.test.blz:26:11: C028 called calls library lib, which middle also calls through waits; a library keeps state of its own, so a task's libraries are its own
+src/main.test.blz:26:11: C036 called is started by go light and may block: called, where C calls on_each, which waits: only a thread can wait inside C code (expected go heavy called(...), or heavy f(...) within: ms for the part that may block)
+src/main.test.blz:32:11: C028 fine calls library lib, which middle also calls through waits; a library keeps state of its own, so a task's libraries are its own

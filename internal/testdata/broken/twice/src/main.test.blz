@@ -1,0 +1,7 @@
+fn zero(a: U8) -> U8 {
+  return a
+}
+
+test "z" {
+  expect zero(1) == 1
+}

@@ -1,0 +1,6 @@
+name       = "brc"
+kind       = "bin"
+stack_max  = 8388608
+commit     = "on_use"
+task_max   = 64
+[dependencies]

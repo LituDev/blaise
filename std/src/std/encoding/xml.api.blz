@@ -1,0 +1,70 @@
+// XML, read a token at a time from bytes that are all there, and escaped to be
+// written. Names are places in what is read, with their prefix if they have
+// one; namespaces are not looked up, and a DOCTYPE is not acted on.
+
+use std.bytes
+
+/// Start and End: a tag, and `name`. <a/> gives both. Chars: text, or a CDATA
+/// section. Instruction: <?name ...?>. Directive: <!...>. Done: the end, with
+/// all elements closed.
+enum Kind { Start, End, Chars, Comment, Instruction, Directive, Done }
+
+type Token {
+  kind: Kind
+  name: bytes.Span
+  /// How many elements it is in; a Start and its End have the same.
+  depth: Int in 0..=128
+}
+
+/// `value` is as it is written, without its quotes: `unescape` reads it.
+type Attribute {
+  name:  bytes.Span
+  value: bytes.Span
+}
+
+type Reader {
+  at: Int in 0..=2147483647
+  /// The names of the elements that are open.
+  names: Array[bytes.Span, 128]
+  depth: Int in 0..=128
+  /// Whether the End of an <a/> is still to come.
+  empty: Bool
+}
+
+/// TooDeep: more than 128 elements in one another, or more than 64 attributes.
+error XmlError { Malformed, TooDeep, NoMemory }
+
+fn new() -> Reader
+
+/// Reads the next token. `text` is then what it says, with entities as the
+/// characters they stand for; `attributes` are those of a Start. Malformed for
+/// what is not XML, for a tag that closes another element, and for an encoding
+/// that is not UTF-8.
+fn next(r: inout Reader, xs: View[U8], attributes: inout List[Attribute, max 64], text: inout Bytes) -> Token or XmlError
+  ensures result.name.at + result.name.len <= xs.len
+
+/// The attribute of that name.
+fn find(xs: View[U8], attributes: List[Attribute, max 64], name: View[U8]) -> bytes.Span?
+  ensures result == none || result.at + result.len <= xs.len
+
+/// Adds what an attribute's value, or other text without tags, stands for.
+fn unescape(xs: View[U8], out: inout Bytes) -> or XmlError
+
+/// Adds `xs` so that it can stand between tags or in quotes. What XML cannot
+/// hold becomes U+FFFD.
+fn escape(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+example "an element" {
+  let file = "<a href='x'>1 &lt; 2</a>"
+  var r = new()
+  var attributes: List[Attribute, max 64] = []
+  var text: Bytes = []
+  let a = next(r, xs: file, attributes, text) else fail
+  expect a.kind == Start && attributes.len == 1
+  let b = next(r, xs: file, attributes, text) else fail
+  expect b.kind == Chars && text.len == 5
+  let c = next(r, xs: file, attributes, text) else fail
+  expect c.kind == End
+  let d = next(r, xs: file, attributes, text) else fail
+  expect d.kind == Done
+}

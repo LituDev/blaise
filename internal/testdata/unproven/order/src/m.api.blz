@@ -1,0 +1,54 @@
+// What a part of an expression reads, a later part may not change: the
+// value read would be the old one to the prover and the new one to the C++.
+
+type Num {
+  n:   Int in 0..=250
+  buf: Array[U8, 4]
+}
+
+state s: Num = Num { n: 3, buf: [1, 2, 3, 4] }
+
+fn index(xs: Array[U8, 4]) -> U8
+
+fn target(xs: inout Array[U8, 4])
+
+fn argument() -> Int in 0..=505
+
+fn of_state() -> Int in 0..=505
+  writes s
+
+fn range() -> Count
+
+fn elements() -> Array[Int in 0..=250, 2]
+
+fn field(r: inout Num) -> Int in 0..=510
+
+fn stale(q: inout List[U8, max 4]) -> U8
+
+fn tail(xs: View[U8]) -> U64
+
+fn parts_of_list(xs: inout List[U8, max 4])
+
+fn parts_of_range(xs: inout List[U8, max 4])
+
+fn parts_between()
+
+fn wrapped() -> U8
+
+fn cut(xs: inout List[U8, max 4])
+
+fn four(xs: inout List[U8, max 4]) -> U64
+  requires xs.len == 3
+  ensures result == 4
+
+fn one(xs: inout List[U8, max 4]) -> U64
+  requires xs.len == 3
+  ensures result == 1
+
+fn twice(ns: inout Array[U8, 4])
+
+fn twice_state(ns: inout Array[U8, 4])
+  writes s
+
+fn once(ns: inout Array[U8, 4])
+  reads s

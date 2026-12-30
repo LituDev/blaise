@@ -1,0 +1,199 @@
+use std.simd
+use std.strconv
+
+const QUOTE: U8 = 34
+const ESCAPE: U8 = 92
+
+/// 10 to the power of n.
+const TENS: Array[F64, 16] = [1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 1000000000.0, 10000000000.0, 100000000000.0, 1000000000000.0, 10000000000000.0, 100000000000000.0, 1000000000000000.0]
+
+fn parse_path(text: View[U8]) -> Path or LineError {
+  if text.len < 2 || text[0] != 46 { fail Malformed }
+  var p = Path { names: [] }
+  var name: Bytes[max 60] = []
+  for i in 1..text.len {
+    if text[i] == 46 {
+      if name.len == 0 { fail Malformed }
+      p.names.push(name) else fail Malformed
+      name = []
+    } else {
+      name.push(text[i]) else fail Malformed
+    }
+  }
+  if name.len == 0 { fail Malformed }
+  p.names.push(name) else fail Malformed
+  return p
+}
+
+fn find(xs: View[U8], from: Int in 0..=2147483647, to: Int in 0..=2147483647, paths: List[Path, max 6], out: inout Array[Value, 6]) -> or LineError {
+  var at = after_blanks(xs, at: from, to)
+  if at >= to || xs[at] != 123 { fail Malformed }
+  // For each object that we are in, a bit for each path that leads through it.
+  var ways: Array[U8, 8] = filled(255)
+  var depth: Int in 0..=6 = 0
+  var left = paths.len
+  at = at + 1
+  while left > 0 {
+    at = after_blanks(xs, at, to)
+    if at >= to { fail Malformed }
+    let c = xs[at]
+    at = at + 1
+    if c == 125 {
+      if depth == 0 { return }
+      depth = depth - 1
+      continue
+    }
+    if c == 44 { continue }
+    if c != QUOTE { fail Malformed }
+    let end = end_of_text(xs, at, to)?
+    let ways_on = matching(paths, depth, ways: ways[depth], name: xs[at..end])
+    at = after_blanks(xs, at: end + 1, to)
+    if at >= to || xs[at] != 58 { fail Malformed }
+    at = after_blanks(xs, at: at + 1, to)
+    if at >= to { fail Malformed }
+    if ways_on != 0 && xs[at] == 123 && depth < 6 {
+      depth = depth + 1
+      ways[depth] = ways_on
+      at = at + 1
+      continue
+    }
+    let v = value(xs, at, to)?
+    if ways_on != 0 { note(paths, depth, ways: ways_on, v, out, left) }
+    at = if v.is_text { min(v.at + v.len + 1, to) } else { min(v.at + v.len, to) }
+  }
+}
+
+fn number(xs: View[U8]) -> F64 or LineError {
+  let minus = xs.len > 0 && xs[0] == 45
+  var n: Int in 0..=999999999999999 = 0
+  var digits: Int in 0..=15 = 0
+  var after: Int in 0..=15 = 0
+  var point = false
+  for i in (if minus { 1 } else { 0 })..xs.len {
+    let c = xs[i]
+    if c == 46 && !point {
+      point = true
+      continue
+    }
+    // An exponent, or more digits than an F64 holds exactly: the long way.
+    if c < 48 || c > 57 || digits == 15 { return whole_number(xs)? }
+    n = narrow(n * 10 + (c - 48)) else fail Malformed
+    digits = digits + 1
+    if point { after = min(after + 1, 15) }
+  }
+  if digits == 0 { fail Malformed }
+  // Both are exact, so that their quotient is the nearest number there is.
+  let x = to_f64(n) / TENS[after]
+  return if minus { 0.0 - x } else { x }
+}
+
+fn whole_number(xs: View[U8]) -> F64 or LineError {
+  return strconv.parse_float(xs) else fail Malformed
+}
+
+fn after_blanks(xs: View[U8], at: Int in 0..=2147483648, to: Int in 0..=2147483647) -> Int in 0..=2147483648
+  requires to <= xs.len
+  ensures result >= at
+{
+  var i = at
+  while i < to && xs[i] <= 32 { i = i + 1 }
+  return i
+}
+
+/// Where the quote is that ends the text that starts at `at`.
+fn end_of_text(xs: View[U8], at: Int in 0..=2147483648, to: Int in 0..=2147483647) -> Int in 0..=2147483647 or LineError
+  requires to + 16 <= xs.len
+  ensures result >= at && result < to
+{
+  var i = at
+  let quotes = simd.splat(QUOTE)
+  let escapes = simd.splat(ESCAPE)
+  while i < to {
+    let x = simd.load(xs, at: i)
+    let n = simd.first(simd.either(simd.equal(x, b: quotes), b: simd.equal(x, b: escapes)))
+    i = i + n
+    if n < 16 {
+      if i >= to { fail Malformed }
+      if xs[i] == QUOTE { return i }
+      i = i + 2
+    }
+  }
+  fail Malformed
+}
+
+/// The value that starts at `at`.
+fn value(xs: View[U8], at: Int in 0..=2147483648, to: Int in 0..=2147483647) -> Value or LineError
+  requires at < to && to + 16 <= xs.len
+{
+  let c = xs[at]
+  if c == QUOTE {
+    let end = end_of_text(xs, at: at + 1, to)?
+    return Value { at: at + 1, len: end - at - 1, is_text: true }
+  }
+  if c == 123 || c == 91 {
+    let end = end_of_group(xs, at, to)?
+    return Value { at, len: end - at, is_text: false }
+  }
+  var i: Int in 0..=2147483648 = at
+  while i < to && xs[i] != 44 && xs[i] != 125 && xs[i] != 93 && xs[i] > 32 { i = i + 1 }
+  if i == at { fail Malformed }
+  return Value { at, len: i - at, is_text: false }
+}
+
+/// Where the object or list that starts at `at` has ended.
+fn end_of_group(xs: View[U8], at: Int in 0..=2147483648, to: Int in 0..=2147483647) -> Int in 0..=2147483647 or LineError
+  requires to + 16 <= xs.len
+  ensures result >= at && result <= to
+{
+  var i = at
+  var depth: Int in 0..=2147483648 = 0
+  let quotes = simd.splat(QUOTE)
+  // { and [ are the same but for one bit, and so are } and ].
+  let bit = simd.splat(32)
+  let opens = simd.splat(123)
+  let closes = simd.splat(125)
+  while i < to {
+    let x = simd.load(xs, at: i)
+    let y = simd.either(x, b: bit)
+    let n = simd.first(simd.either(simd.equal(x, b: quotes), b: simd.either(simd.equal(y, b: opens), b: simd.equal(y, b: closes))))
+    i = i + n
+    if n == 16 { continue }
+    if i >= to { fail Malformed }
+    let c = xs[i] | 32
+    if xs[i] == QUOTE {
+      i = end_of_text(xs, at: i + 1, to)?
+    } else if c == 123 {
+      depth = min(depth + 1, 2147483648)
+    } else {
+      depth = max(depth, 1) - 1
+      if depth == 0 { return i + 1 }
+    }
+    i = i + 1
+  }
+  fail Malformed
+}
+
+/// The paths among `ways` whose name at this depth is `name`.
+fn matching(paths: List[Path, max 6], depth: Int in 0..=6, ways: U8, name: View[U8]) -> U8 {
+  var on: U8 = 0
+  for i in 0..paths.len {
+    if ((ways >> i) & 1) == 0 { continue }
+    let known = paths[i].names.get(depth) else continue
+    if known.len == name.len && known == name { on = on | bit(i) }
+  }
+  return on
+}
+
+fn bit(i: Int in 0..=5) -> U8 {
+  let one: Wrap[U8] = 1
+  return bits(one << i)
+}
+
+/// Keeps a value for the paths that end here.
+fn note(paths: List[Path, max 6], depth: Int in 0..=6, ways: U8, v: Value, out: inout Array[Value, 6], left: inout Int in 0..=6) {
+  for i in 0..paths.len {
+    if ((ways >> i) & 1) == 0 || paths[i].names.len != depth + 1 { continue }
+    if out[i].len == 0 && left > 0 { left = left - 1 }
+    out[i] = v
+  }
+}

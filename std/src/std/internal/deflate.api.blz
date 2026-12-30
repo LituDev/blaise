@@ -1,0 +1,5 @@
+// Compressing for gzip, zlib, zip and PNG (RFC 1950 to 1952): about as small
+// as zlib's default level. std.compress.flate reads it back.
+
+/// Adds `xs`, compressed, to `out`: a deflate stream with nothing around it.
+fn raw(xs: View[U8], out: inout Bytes) -> or NoMemory

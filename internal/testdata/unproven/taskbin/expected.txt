@@ -1,0 +1,2 @@
+src/main.blz:41:11: C028 counts writes state tally, which peek also reads; a task's tables and states are its own
+src/main.test.blz:17:11: C028 counts writes state tally, so one go in a test starts it: two of its tasks would share it (another go starts it at line 15)

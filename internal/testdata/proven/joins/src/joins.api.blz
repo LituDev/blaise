@@ -1,0 +1,37 @@
+type Point {
+  a: U64
+  b: U64
+}
+
+table items: Item[max 4] {
+  n: U32
+}
+
+fn counted(xs: Array[U8, 4]) -> U8
+
+fn tested(ys: Array[U8, 101]) -> U8
+
+fn after(ys: Array[U8, 101]) -> U8
+
+fn guarded(n: U8, xs: Array[U8, 4]) -> U8
+
+fn either(c: Bool, xs: Array[U8, 10]) -> U8
+
+fn written(v: U16) -> U8
+
+fn arms(n: U8, xs: Array[U8, 4]) -> U8
+
+fn value(n: U8, xs: Array[U8, 4]) -> U8
+
+fn called(n: U8, m: U8) -> U8
+
+fn rows(ys: Array[U8, 8]) -> U8 or Full
+  writes items
+
+fn broken(c: Bool) -> U64 or NoMemory
+
+fn again() -> U64 or NoMemory
+
+fn given(c: Bool) -> List[Point] or NoMemory
+
+fn drained() -> U8

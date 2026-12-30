@@ -1,0 +1,16 @@
+table rows: Row[max 4]
+
+fn by_view() -> U32
+  writes box
+
+fn by_value() -> U32
+  writes box
+
+fn by_inout() -> U32
+  writes box
+
+fn by_id(id: RowId) -> U32
+  requires live(id)
+  writes rows
+
+fn by_slice(xs: inout List[U32]) -> or NoMemory

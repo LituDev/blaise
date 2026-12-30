@@ -1,0 +1,35 @@
+// AES-128 with the modes of kokke/tiny-AES-c: ECB, CBC and CTR. Like the
+// original it looks bytes up in a table, so how long it takes may depend on
+// the key: not for a machine shared with someone who can time it.
+
+/// A key made ready: the words of its eleven round keys.
+type Key {
+  words: Array[U32, 44]
+}
+
+error AesError { BadLength }
+
+fn expand(key: Array[U8, 16]) -> Key
+
+fn encrypt(key: Key, block: Array[U8, 16]) -> Array[U8, 16]
+
+fn decrypt(key: Key, block: Array[U8, 16]) -> Array[U8, 16]
+
+/// Encrypts `buf` in place, each block mixed with the one before and the
+/// first with `iv`, which becomes the last block, ready for the next call.
+/// BadLength when `buf` is not whole blocks.
+fn cbc_encrypt(key: Key, iv: inout Array[U8, 16], buf: inout Bytes) -> or AesError
+
+fn cbc_decrypt(key: Key, iv: inout Array[U8, 16], buf: inout Bytes) -> or AesError
+
+/// Encrypts or decrypts `buf` in place, of any length, with the blocks that
+/// counting up from `counter` gives. A block is not split between calls.
+fn ctr(key: Key, counter: inout Array[U8, 16], buf: inout Bytes)
+
+example "FIPS 197, appendix B" {
+  let key = expand([0x2B, 0x7E, 0x15, 0x16, 0x28, 0xAE, 0xD2, 0xA6, 0xAB, 0xF7, 0x15, 0x88, 0x09, 0xCF, 0x4F, 0x3C])
+  let plain: Array[U8, 16] = [0x32, 0x43, 0xF6, 0xA8, 0x88, 0x5A, 0x30, 0x8D, 0x31, 0x31, 0x98, 0xA2, 0xE0, 0x37, 0x07, 0x34]
+  let cipher = encrypt(key, block: plain)
+  expect cipher == [0x39, 0x25, 0x84, 0x1D, 0x02, 0xDC, 0x09, 0xFB, 0xDC, 0x11, 0x85, 0x97, 0x19, 0x6A, 0x0B, 0x32]
+  expect decrypt(key, block: cipher) == plain
+}

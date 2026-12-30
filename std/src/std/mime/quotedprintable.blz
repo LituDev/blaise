@@ -1,0 +1,117 @@
+/// The line being written: how long it is.
+type Line {
+  len: Int in 0..=76
+}
+
+fn encode(xs: View[U8], binary: Bool, out: inout Bytes) -> or NoMemory {
+  var w = Line { len: 0 }
+  for i in 0..xs.len {
+    let c = xs[i]
+    if !binary && (c == 13 || c == 10) {
+      if c == 10 && i > 0 && xs[i - 1] == 13 { continue }
+      last_space(w, out)?
+      out.append("\r\n")?
+      w.len = 0
+    } else if (c > 32 && c < 127 && c != 0x3D) || c == 32 || c == 9 {
+      if w.len >= 75 { soft(w, out)? }
+      out.push(c)?
+      w.len = min(w.len + 1, 76)
+    } else {
+      number(c, w, out)?
+    }
+  }
+  last_space(w, out)?
+}
+
+fn decode(xs: View[U8], out: inout Bytes) -> or QuotedError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    // A line, without the spaces at its end.
+    var end = at
+    while end < xs.len && xs[end] != 10 { end = end + 1 }
+    let whole = if end < xs.len { end + 1 } else { end }
+    var text = end
+    while text > at && text <= xs.len && (xs[text - 1] == 32 || xs[text - 1] == 9 || xs[text - 1] == 13) { text = text - 1 }
+    if text < at || text > xs.len || whole <= at { fail Malformed }
+    let goes_on = text > at && xs[text - 1] == 0x3D
+    if goes_on {
+      open_end(xs, from: text, whole, alone: text - 1 == at)?
+      line(xs[at..text - 1], out)?
+    } else {
+      line(xs[at..text], out)?
+      if end < xs.len && end > at && xs[end - 1] == 13 { out.push(13) else fail NoMemory }
+      if end < xs.len { out.push(10) else fail NoMemory }
+    }
+    at = whole
+  }
+}
+
+/// A space or a tab may not end a line as it is.
+fn last_space(w: inout Line, out: inout Bytes) -> or NoMemory {
+  if w.len == 0 || out.len == 0 { return }
+  let c = out[out.len - 1]
+  if c != 32 && c != 9 { return }
+  out.truncate(out.len - 1)
+  w.len = w.len - 1
+  number(c, w, out)?
+}
+
+/// Goes on in a new line that is none in the text.
+fn soft(w: inout Line, out: inout Bytes) -> or NoMemory {
+  out.append("=\r\n")?
+  w.len = 0
+}
+
+fn number(c: U8, w: inout Line, out: inout Bytes) -> or NoMemory {
+  if w.len > 72 { soft(w, out)? }
+  out.push(0x3D)?
+  out.push(digit(c >> 4))?
+  out.push(digit(c & 15))?
+  w.len = min(w.len + 3, 76)
+}
+
+fn digit(n: Int in 0..=15) -> U8 {
+  return if n < 10 { 0x30 + n } else { 0x37 + n }
+}
+
+/// After the = that ends a line there can be spaces, and then only its end.
+fn open_end(xs: View[U8], from: Int in 0..=2147483647, whole: Int in 0..=2147483647, alone: Bool) -> or QuotedError {
+  var at = from
+  while at < xs.len && at < whole && (xs[at] == 32 || xs[at] == 9) { at = at + 1 }
+  if at == whole {
+    // The end of the text.
+    if !alone { return }
+    fail Malformed
+  }
+  if at < xs.len && xs[at] == 10 { return }
+  if at + 1 < xs.len && xs[at] == 13 && xs[at + 1] == 10 { return }
+  fail Malformed
+}
+
+fn hex(c: U8) -> Int in 0..=16 {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  if c >= 0x41 && c <= 0x46 { return c - 0x41 + 10 }
+  if c >= 0x61 && c <= 0x66 { return c - 0x61 + 10 }
+  return 16
+}
+
+fn line(xs: View[U8], out: inout Bytes) -> or QuotedError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let c = xs[at]
+    at = at + 1
+    if c == 0x3D {
+      let high = if at < xs.len { hex(xs[at]) } else { 16 }
+      let low = if at + 1 < xs.len { hex(xs[at + 1]) } else { 16 }
+      if high < 16 && low < 16 {
+        out.push(high * 16 + low) else fail NoMemory
+        at = at + 2
+        continue
+      }
+      if at >= xs.len || xs[at] == 13 { fail Malformed }
+    } else if c == 127 || (c < 32 && c != 9 && c != 13) {
+      fail Malformed
+    }
+    out.push(c) else fail NoMemory
+  }
+}

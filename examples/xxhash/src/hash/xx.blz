@@ -1,0 +1,116 @@
+const P1: U32 = 0x9E3779B1
+const P2: U32 = 0x85EBCA77
+const P3: U32 = 0xC2B2AE3D
+const P4: U32 = 0x27D4EB2F
+const P5: U32 = 0x165667B1
+
+const Q1: U64 = 0x9E3779B185EBCA87
+const Q2: U64 = 0xC2B2AE3D27D4EB4F
+const Q3: U64 = 0x165667B19E3779F9
+const Q4: U64 = 0x85EBCA77C2B2AE63
+const Q5: U64 = 0x27D4EB2F165667C5
+
+fn hash32(data: Bytes, seed: U32) -> U32 {
+  let s: Wrap[U32] = seed
+  var h = s + P5
+  var at: Int in 0..=2147483647 = 0
+  if data.len >= 16 {
+    var a = s + P1 + P2
+    var b = s + P2
+    var c = s
+    var d = s - P1
+    while data.len - at >= 16 {
+      a = round32(a, input: read_le(data, at: at))
+      b = round32(b, input: read_le(data, at: at + 4))
+      c = round32(c, input: read_le(data, at: at + 8))
+      d = round32(d, input: read_le(data, at: at + 12))
+      at = at + 16
+    }
+    h = rot32(a, by: 1) + rot32(b, by: 7) + rot32(c, by: 12) + rot32(d, by: 18)
+  }
+  h = h + data.len
+  while data.len - at >= 4 {
+    let word: Wrap[U32] = read_le(data, at: at)
+    h = rot32(h + word * P3, by: 17) * P4
+    at = at + 4
+  }
+  while at < data.len {
+    let byte: Wrap[U32] = data[at]
+    h = rot32(h + byte * P5, by: 11) * P1
+    at = at + 1
+  }
+  h = (h ^ (h >> 15)) * P2
+  h = (h ^ (h >> 13)) * P3
+  return bits(h ^ (h >> 16))
+}
+
+fn hash64(data: Bytes, seed: U64) -> U64 {
+  let s: Wrap[U64] = seed
+  var h = s + Q5
+  var at: Int in 0..=2147483647 = 0
+  if data.len >= 32 {
+    var a = s + Q1 + Q2
+    var b = s + Q2
+    var c = s
+    var d = s - Q1
+    while data.len - at >= 32 {
+      a = round64(a, input: read_le(data, at: at))
+      b = round64(b, input: read_le(data, at: at + 8))
+      c = round64(c, input: read_le(data, at: at + 16))
+      d = round64(d, input: read_le(data, at: at + 24))
+      at = at + 32
+    }
+    h = rot64(a, by: 1) + rot64(b, by: 7) + rot64(c, by: 12) + rot64(d, by: 18)
+    h = merge(merge(merge(merge(h, lane: a), lane: b), lane: c), lane: d)
+  }
+  h = tail64(data, from: at, start: h + data.len)
+  h = (h ^ (h >> 33)) * Q2
+  h = (h ^ (h >> 29)) * Q3
+  return bits(h ^ (h >> 32))
+}
+
+fn rot32(x: Wrap[U32], by: Int in 1..=31) -> Wrap[U32] {
+  return (x << by) | (x >> (32 - by))
+}
+
+fn rot64(x: Wrap[U64], by: Int in 1..=63) -> Wrap[U64] {
+  return (x << by) | (x >> (64 - by))
+}
+
+fn round32(acc: Wrap[U32], input: Wrap[U32]) -> Wrap[U32] {
+  return rot32(acc + input * P2, by: 13) * P1
+}
+
+fn round64(acc: Wrap[U64], input: Wrap[U64]) -> Wrap[U64] {
+  return rot64(acc + input * Q2, by: 31) * Q1
+}
+
+fn merge(h: Wrap[U64], lane: Wrap[U64]) -> Wrap[U64] {
+  let zero: Wrap[U64] = 0
+  return (h ^ round64(zero, input: lane)) * Q1 + Q4
+}
+
+/// The last bytes, fewer than 32.
+fn tail64(data: Bytes, from: Int in 0..=2147483647, start: Wrap[U64]) -> Wrap[U64]
+  requires from <= data.len
+{
+  var h = start
+  var at: Int in 0..=2147483647 = from
+  let zero: Wrap[U64] = 0
+  while data.len - at >= 8 {
+    h = rot64(h ^ round64(zero, input: read_le(data, at: at)), by: 27) * Q1 + Q4
+    at = at + 8
+  }
+  if data.len - at >= 4 {
+    let half: U32 = read_le(data, at: at)
+    let word: Wrap[U64] = half
+    h = rot64(h ^ (word * Q1), by: 23) * Q2 + Q3
+    at = at + 4
+  }
+  while at < data.len {
+    let byte: Wrap[U64] = data[at]
+    h = rot64(h ^ (byte * Q5), by: 11) * Q1
+    at = at + 1
+  }
+  return h
+}

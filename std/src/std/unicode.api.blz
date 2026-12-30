@@ -1,0 +1,55 @@
+// What characters are, by Unicode 17. std.unicode.utf8 reads and writes them.
+
+/// The general categories: Lu, Ll and so on to Cs, in the standard's words.
+enum Category {
+  Unassigned, Upper, Lower, Title, Modifier, OtherLetter
+  Nonspacing, SpacingMark, Enclosing
+  Decimal, LetterNumber, OtherNumber
+  Connector, Dash, Open, Close, InitialQuote, FinalQuote, OtherPunct
+  MathSymbol, Currency, ModifierSymbol, OtherSymbol
+  SpaceSeparator, LineSeparator, ParagraphSeparator
+  Control, Format, Private, Surrogate
+}
+
+fn category(c: Int in 0..=1114111) -> Category
+
+fn is_letter(c: Int in 0..=1114111) -> Bool
+
+fn is_upper(c: Int in 0..=1114111) -> Bool
+
+fn is_lower(c: Int in 0..=1114111) -> Bool
+
+fn is_title(c: Int in 0..=1114111) -> Bool
+
+/// A decimal digit of any script. is_number has ½ and Ⅷ too.
+fn is_digit(c: Int in 0..=1114111) -> Bool
+
+fn is_number(c: Int in 0..=1114111) -> Bool
+
+fn is_mark(c: Int in 0..=1114111) -> Bool
+
+fn is_punct(c: Int in 0..=1114111) -> Bool
+
+fn is_symbol(c: Int in 0..=1114111) -> Bool
+
+fn is_space(c: Int in 0..=1114111) -> Bool
+
+fn is_control(c: Int in 0..=1114111) -> Bool
+
+/// Whether it leaves a mark on paper, or is the plain space.
+fn is_print(c: Int in 0..=1114111) -> Bool
+
+/// The same, and every other space.
+fn is_graphic(c: Int in 0..=1114111) -> Bool
+
+fn to_upper(c: Int in 0..=1114111) -> Int in 0..=1114111
+
+fn to_lower(c: Int in 0..=1114111) -> Int in 0..=1114111
+
+/// The same number for characters that differ only in case.
+fn fold(c: Int in 0..=1114111) -> Int in 0..=1114111
+
+example "a letter with an accent" {
+  expect is_letter(0xE9) && to_upper(0xE9) == 0xC9
+  expect is_space(0x3000) && !is_digit(0x41)
+}

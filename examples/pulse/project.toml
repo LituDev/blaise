@@ -1,0 +1,8 @@
+name       = "pulse"
+kind       = "bin"
+stack_max  = 1048576
+net_max    = 4100
+light_max  = 4000
+chan_max   = 4000
+commit     = "on_use"
+[dependencies]

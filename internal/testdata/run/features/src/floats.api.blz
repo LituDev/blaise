@@ -1,0 +1,5 @@
+/// The distance from the origin.
+fn length(x: F64, y: F64) -> F64
+
+/// The same in single precision.
+fn length32(x: F32, y: F32) -> F32

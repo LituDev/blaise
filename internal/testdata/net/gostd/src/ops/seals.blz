@@ -1,0 +1,199 @@
+use std.bytes
+use std.crypto.ecdh
+use std.crypto.ecdsa
+use std.crypto.ed25519
+use std.crypto.rsa
+use std.crypto.x509
+use std.net.http.client
+use std.strconv
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "signs" {
+    signs(a, kind: b, out)?
+  } else if op == "verifies" {
+    verifies(a, kind: b, out)?
+  } else if op == "shares" {
+    let key = part(a, n: 0)?
+    let peer = part(a, n: 1)?
+    var secret: Bytes[max 66] = []
+    let _ = ecdh.shared(a[key.at..key.at + key.len], peer: a[peer.at..peer.at + peer.len], out: secret) else fail Refused
+    out.append(secret) else fail Refused
+  } else if op == "unhides" {
+    let key = part(a, n: 0)?
+    let hidden = part(a, n: 1)?
+    var text: Bytes[max 2048] = []
+    let _ = rsa.decrypt_oaep(a[key.at..key.at + key.len], hidden: a[hidden.at..hidden.at + hidden.len], out: text) else fail Refused
+    out.append(text) else fail Refused
+  } else if op == "hides" {
+    let public = part(a, n: 0)?
+    let plain = part(a, n: 1)?
+    var hidden: Bytes[max 2048] = []
+    let _ = rsa.encrypt_oaep(a[public.at..public.at + public.len], text: a[plain.at..plain.at + plain.len], out: hidden) else fail Refused
+    out.append(hidden) else fail Refused
+  } else if op == "cert" {
+    cert_facts(a, out)?
+  } else if op == "answers" {
+    answers(a, out)?
+  } else if op == "chains" {
+    chains(a, out)?
+  } else if op == "certifies" {
+    certifies(a, authority: b == "a", out)?
+  } else if op == "moves" {
+    client.resolve(a, to: b, out) else fail Refused
+  } else if op == "asks" {
+    let name = part(a, n: 0)?
+    let key = part(a, n: 1)?
+    let host = utf8_name(a[name.at..name.at + name.len])?
+    var made: Bytes[max 8192] = []
+    let _ = x509.create_request(host, key: a[key.at..key.at + key.len], out: made) else fail Refused
+    out.append(made) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+/// Where part `n` of `a` is: each has its length before it, in two bytes.
+fn part(a: View[U8], n: Int in 0..=9) -> bytes.Span or Bad
+  ensures result.at + result.len <= a.len
+{
+  var at: Int in 0..=2147483647 = 0
+  for i in 0..=n {
+    if at + 2 > a.len { fail Refused }
+    let len = a[at] + a[at + 1] * 256
+    let from = at + 2
+    if from + len > a.len { fail Refused }
+    if i == n { return bytes.Span { at: from, len } }
+    at = narrow(from + len) else fail Refused
+  }
+  fail Refused
+}
+
+fn utf8_name(xs: View[U8]) -> Text[max 253] or Bad {
+  var held: Bytes[max 253] = []
+  held.append(xs) else fail Refused
+  return utf8(held) else fail Refused
+}
+
+fn signs(a: View[U8], kind: View[U8], out: inout Bytes) -> or Bad {
+  let k = part(a, n: 0)?
+  let d = part(a, n: 1)?
+  let key = bytes.Span { at: k.at, len: k.len }
+  var made: Bytes[max 2048] = []
+  if kind == "ed" {
+    var small: Bytes[max 64] = []
+    let _ = ed25519.sign(a[key.at..key.at + key.len], message: a[d.at..d.at + d.len], out: small) else fail Refused
+    out.append(small) else fail Refused
+    return
+  }
+  if d.len != 32 && d.len != 48 && d.len != 64 { fail Refused }
+  if kind == "ec" {
+    var small: Bytes[max 160] = []
+    let _ = ecdsa.sign(a[key.at..key.at + key.len], digest: a[d.at..d.at + d.len], out: small) else fail Refused
+    out.append(small) else fail Refused
+  } else if kind == "ss" {
+    let _ = rsa.sign_pss(a[key.at..key.at + key.len], digest: a[d.at..d.at + d.len], out: made) else fail Refused
+    out.append(made) else fail Refused
+  } else {
+    let _ = rsa.sign_pkcs1v15(a[key.at..key.at + key.len], digest: a[d.at..d.at + d.len], out: made) else fail Refused
+    out.append(made) else fail Refused
+  }
+}
+
+fn verifies(a: View[U8], kind: View[U8], out: inout Bytes) -> or Bad {
+  let p = part(a, n: 0)?
+  let d = part(a, n: 1)?
+  let s = part(a, n: 2)?
+  out.append("fine") else fail Refused
+  if kind == "ed" {
+    ed25519.verify(a[p.at..p.at + p.len], message: a[d.at..d.at + d.len], signature: a[s.at..s.at + s.len]) else fail Refused
+    return
+  }
+  if d.len != 32 && d.len != 48 && d.len != 64 { fail Refused }
+  if kind == "ec" {
+    ecdsa.verify(a[p.at..p.at + p.len], digest: a[d.at..d.at + d.len], signature: a[s.at..s.at + s.len]) else fail Refused
+  } else if kind == "ss" {
+    rsa.verify_pss(a[p.at..p.at + p.len], digest: a[d.at..d.at + d.len], signature: a[s.at..s.at + s.len]) else fail Refused
+  } else {
+    rsa.verify_pkcs1v15(a[p.at..p.at + p.len], digest: a[d.at..d.at + d.len], signature: a[s.at..s.at + s.len]) else fail Refused
+  }
+}
+
+fn line(xs: View[U8], out: inout Bytes) -> or Bad {
+  out.append(xs) else fail Refused
+  out.push(10) else fail Refused
+}
+
+fn cert_facts(a: View[U8], out: inout Bytes) -> or Bad {
+  var f = x509.Facts { not_before: 0, not_after: 0, authority: false }
+  x509.facts(a, out: f) else fail Refused
+  line(describe(f.not_before), out)?
+  line(describe(f.not_after), out)?
+  line(if f.authority { "ca" } else { "-" }, out)?
+  var text: Bytes[max 4096] = []
+  let _ = x509.subject(a, out: text) else fail Refused
+  line(text, out)?
+  let _ = x509.issuer(a, out: text) else fail Refused
+  line(text, out)?
+  let _ = x509.public_key(a, out: text) else fail Refused
+  line(text, out)?
+  var number: Bytes[max 256] = []
+  let _ = x509.serial(a, out: number) else fail Refused
+  line(number, out)?
+  for i in 0..100 {
+    var name: Bytes[max 1024] = []
+    let _ = x509.dns_name(a, at: i, out: name) else |e| {
+      if e == End { return }
+      fail Refused
+    }
+    line(name, out)?
+  }
+}
+
+/// What is said of whether it may sign others, and of its first name.
+fn answers(a: View[U8], out: inout Bytes) -> or Bad {
+  var f = x509.Facts { not_before: 0, not_after: 0, authority: false }
+  x509.facts(a, out: f) else |e| {
+    line(describe(e), out)?
+    f.authority = false
+  }
+  line(if f.authority { "ca" } else { "-" }, out)?
+  var name: Bytes[max 1024] = []
+  let _ = x509.dns_name(a, at: 0, out: name) else |e| {
+    line(describe(e), out)?
+    return
+  }
+  line(name, out)?
+}
+
+fn chains(a: View[U8], out: inout Bytes) -> or Bad {
+  let chain = part(a, n: 0)?
+  let roots = part(a, n: 1)?
+  let h = part(a, n: 2)?
+  let t = part(a, n: 3)?
+  let host = utf8_name(a[h.at..h.at + h.len])?
+  let at = strconv.atoi(a[t.at..t.at + t.len]) else fail Refused
+  x509.verify(a[chain.at..chain.at + chain.len], roots: a[roots.at..roots.at + roots.len], host, at) else |e| {
+    out.append(describe(e)) else fail Refused
+    return
+  }
+  out.append("fine") else fail Refused
+}
+
+fn certifies(a: View[U8], authority: Bool, out: inout Bytes) -> or Bad {
+  let public = part(a, n: 0)?
+  let parent = part(a, n: 1)?
+  let key = part(a, n: 2)?
+  let n = part(a, n: 3)?
+  let name = utf8_name(a[n.at..n.at + n.len])?
+  let facts = x509.Facts { not_before: 1700000000000, not_after: 1900000000000, authority }
+  var made: Bytes[max 8192] = []
+  let _ = x509.create(
+    name,
+    public: a[public.at..public.at + public.len],
+    facts,
+    parent: a[parent.at..parent.at + parent.len],
+    key: a[key.at..key.at + key.len],
+    out: made
+  ) else fail Refused
+  out.append(made) else fail Refused
+}

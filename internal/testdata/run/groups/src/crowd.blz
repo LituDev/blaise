@@ -1,0 +1,78 @@
+fn passes(from: Chan[U32, max 4], to: Chan[U32, max 4]) {
+  let n = from.recv(within: 5000) else {
+    to.close()
+    return
+  }
+  to.send(n, within: 5000) else {
+    from.close()
+  }
+}
+
+fn gives(to: Chan[U32, max 4], n: U32, times: U32) {
+  for _i in 0..times {
+    to.send(n, within: 5000) else {
+      to.close()
+      return
+    }
+  }
+}
+
+fn starts(g: inout Tasks[max 6], from: Chan[U32, max 4], to: Chan[U32, max 4]) -> or TaskError {
+  go heavy passes(from, to: to) in g?
+  go heavy passes(from, to: to) in g?
+}
+
+fn ends(g: sink Tasks[max 6]) -> or Bad {
+  g.join(within: 5000) else fail Late
+}
+
+fn made() -> Tasks[max 6] {
+  let g: Tasks[max 6] = tasks()
+  return g
+}
+
+fn parent(to: Chan[U32, max 4]) {
+  let own: Chan[U32, max 4] = chan() else {
+    to.close()
+    return
+  }
+  var g: Tasks[max 4] = tasks()
+  for i in 1..5 {
+    go heavy gives(own, n: i, times: 3) in g else {
+      own.close()
+      break
+    }
+  }
+  var sum: U32 = 0
+  for _i in 0..12 {
+    let n = own.recv(within: 5000) else {
+      own.close()
+      break
+    }
+    sum = (sum + n % 100) % 1000
+  }
+  own.close()
+  g.join(within: 5000) else {
+    to.close()
+    return
+  }
+  to.send(sum, within: 5000) else {
+    to.close()
+  }
+}
+
+fn taken(gate: Chan[U32, max 4]) -> U32 or Bad {
+  var g: Tasks[max 3] = tasks()
+  var n: U32 = 0
+  for _i in 0..6 {
+    go heavy passes(gate, to: gate) in g else |e| {
+      if e == Full { continue }
+      gate.close()
+      break
+    }
+    if n < 6 { n = n + 1 }
+  }
+  gate.close()
+  g.join(within: 5000) else fail Late
+  return n
+}

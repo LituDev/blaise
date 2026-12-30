@@ -1,0 +1,5 @@
+fn sum(buf: Bytes[max 64], at: Int in 0..=64) -> U8
+
+fn count() -> U8
+
+fn wide() -> U8

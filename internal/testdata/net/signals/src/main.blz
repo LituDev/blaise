@@ -1,0 +1,66 @@
+// The signals of the system, while the program does nothing else and while its sockets
+// wait: main hears them, a light task has the listener, and a channel tells it to stop.
+use std.os.signal
+
+error Stop { Signal(signal.SignalError), Socket(NetError), Tasks(TaskError), Chan(ChanError) }
+
+fn main(sys: System) -> Exit {
+  signals(sys) else |e| {
+    sys.stdout.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn signals(sys: System) -> or Stop {
+  signal.notify(sys) else |e| fail Signal(e)
+  let none_yet = signal.wait(sys, within: 10) else |e| {
+    sys.stdout.write_line(describe(e))
+    0
+  }
+  sys.stdout.write_line("ready")
+  sys.stdout.write_line(describe(none_yet))
+  for _i in 0..2 { hear(sys)? }
+  let listener = sys.net.listen(0, address: "127.0.0.1") else |e| fail Socket(e)
+  let running: Chan[Bool, max 1] = chan() else |e| fail Tasks(e)
+  let taken: Chan[NetError, max 1] = chan() else |e| fail Tasks(e)
+  let server = go light serve(sys.net, listener, running, taken) else |e| fail Tasks(e)
+  for _i in 0..2 {
+    hear(sys) else |e| {
+      running.close()
+      server.join(within: 5000) else |f| fail Tasks(f)
+      fail e
+    }
+  }
+  running.close()
+  server.join(within: 5000) else |e| fail Tasks(e)
+  if taken.take() is some(e) { fail Socket(e) }
+}
+
+fn hear(sys: System) -> or Stop {
+  let s = signal.wait(sys, within: 20000) else |e| fail Signal(e)
+  sys.stdout.write_line(describe(s))
+}
+
+fn take(net: Net, listener: Listener, taken: Chan[NetError, max 1]) {
+  let conn = net.accept(listener, within: 1000) else |e| {
+    taken.send(e, within: 0) else { taken.close() }
+    return
+  }
+  net.drop(conn)
+}
+
+/// Takes clients until it is told to stop.
+fn serve(net: Net, listener: Listener, running: Chan[Bool, max 1], taken: Chan[NetError, max 1]) {
+  while true {
+    select within: 20000 {
+      listener ready -> take(net, listener, taken)
+      running        -> |_on| {}
+      running closed -> {
+        net.drop(listener)
+        return
+      }
+      timeout -> return
+    }
+  }
+}

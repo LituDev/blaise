@@ -1,0 +1,58 @@
+type Hold {
+  xs: List[U8, max 8]
+  ys: List[U8, max 8]
+  n:  U32
+}
+
+state hold: Hold = Hold { xs: [], ys: [], n: 0 }
+
+fn assign_changed() -> U64 or NoMemory
+
+fn assignval_changed() -> U64 or NoMemory
+
+fn slice_changed() -> U64 or NoMemory
+
+fn slicelo_changed() -> U64 or NoMemory
+
+fn setarg_changed() -> U64 or NoMemory
+
+fn inoutarg_changed() -> U64 or NoMemory
+
+fn wbeat_changed() -> U64 or NoMemory
+
+fn ifidx_changed() -> U64 or NoMemory
+
+fn matchidx_changed() -> U64 or NoMemory
+
+fn splitsl_changed() -> U64 or NoMemory
+
+fn assign_moved() -> U64 or NoMemory
+
+fn slicelo_moved() -> U64 or NoMemory
+
+fn setarg_moved() -> U64 or NoMemory
+
+fn argread_moved() -> U64 or NoMemory
+
+fn trunc_moved() -> U64 or NoMemory
+
+fn push_moved() -> U64 or NoMemory
+
+fn appendsl_moved() -> U64 or NoMemory
+
+fn read_moved() -> U64 or NoMemory
+
+fn bin_moved() -> U64 or NoMemory
+
+fn split_moved() -> U64 or NoMemory
+
+fn natural_moved() -> U64 or NoMemory
+
+fn assign_state() -> U64 or Full
+  writes hold
+
+fn setarg_field() -> U64 or Full
+
+fn assign_whole() -> U64 or Full
+
+fn inoutarg_nested() -> U64 or Full

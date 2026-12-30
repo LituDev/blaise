@@ -1,0 +1,16 @@
+test "a loop over copy(xs) does not see what its body appends" {
+  let out = doubled([1, 2])
+  expect out.len == 4
+  expect grow_seen() == 6
+}
+
+test "a constant names an array's length" {
+  expect slots() == SLOTS
+}
+
+test "a float constant and the float of a constant bound a conversion" {
+  expect capped(42.5) == 10
+  expect capped(-1.0) == 0
+  expect capped_slot(3.9) == 3
+  expect capped_slot(100.0) == 7
+}

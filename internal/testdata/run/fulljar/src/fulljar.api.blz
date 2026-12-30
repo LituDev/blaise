@@ -1,0 +1,8 @@
+use std.net.http.cookiejar
+
+error Refused { Refused }
+
+/// The cookies that go with a request once `n` were set, one more than the jar holds
+/// among them.
+fn sent(n: Int in 0..=300) -> Bytes or Refused
+  writes cookiejar.jar

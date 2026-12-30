@@ -1,0 +1,5 @@
+// Writes plain JPEG files, with JPEG's own example codes. A colour picture has
+// one sample of each colour for four of brightness, and a grey one has none.
+
+/// `pixels` are red, green, blue and one more byte each.
+fn write(pixels: View[U8], width: Int in 1..=65535, height: Int in 1..=65535, quality: Int in 1..=100, out: inout Bytes) -> or NoMemory

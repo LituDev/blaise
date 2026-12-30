@@ -1,0 +1,64 @@
+use stdio
+
+table m690_char: M690Char[max 4] {
+  v: U8
+}
+
+table m690_int: M690Int[max 4] {
+  v: I32
+}
+
+table m690_int64_t: M690Int64T[max 4] {
+  v: I64
+}
+
+table m690_struct: M690Struct[max 4] {
+  int_one: I32
+  int_two: I32
+}
+
+// Juliet: CWE690_NULL_Deref_From_Return__char_malloc_01.c
+fn cwe690_char_malloc_01_bad() -> U8
+  writes m690_char
+{
+  // FLAW: the allocation may have failed
+  let data = m690_char.insert(M690Char { v: 65 })
+  return m690_char.at(data).v
+}
+
+// Juliet: CWE690_NULL_Deref_From_Return__int_malloc_01.c
+fn cwe690_int_malloc_01_bad() -> I32
+  writes m690_int
+{
+  // FLAW: the allocation may have failed
+  let data = m690_int.insert(M690Int { v: 5 })
+  return m690_int.at(data).v
+}
+
+// Juliet: CWE690_NULL_Deref_From_Return__int64_t_calloc_01.c
+fn cwe690_int64_t_calloc_01_bad() -> I64
+  writes m690_int64_t
+{
+  // FLAW: the allocation may have failed
+  let data = m690_int64_t.insert(M690Int64T { v: 5 })
+  return m690_int64_t.at(data).v
+}
+
+// Juliet: CWE690_NULL_Deref_From_Return__struct_calloc_01.c
+fn cwe690_struct_calloc_01_bad() -> I32
+  writes m690_struct
+{
+  // FLAW: the allocation may have failed
+  let data = m690_struct.insert(M690Struct { int_one: 1, int_two: 2 })
+  return m690_struct.at(data).int_one
+}
+
+// Juliet: CWE690_NULL_Deref_From_Return__fopen_01.c
+fn cwe690_fopen_01_bad() -> Int in 0..=100 or stdio.IoError
+  reads stdio.files
+{
+  // FLAW: the file may not have opened
+  let file = stdio.fopen("file.txt")
+  let data = stdio.fread(file) else fail NotFound
+  return data.len
+}

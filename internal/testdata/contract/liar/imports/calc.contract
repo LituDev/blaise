@@ -1,0 +1,32 @@
+// A library whose contract promises more than its code does: half(n) is
+// documented as at most n / 2 + 1, but returns n. The ensures clause is
+// tested after the call, so the lie stops the program. The honest
+// functions keep their clauses, which use every form the test translates.
+
+import cpp "stdlib.h" {
+  fn half(n: Int in 0..=100) -> Int in 0..=100
+    = "[](int n) { return n; }($n)"
+    nothrow from annotation
+    ensures result * 2 <= n + 1 from docs
+
+  fn honest(n: Int in 0..=100) -> Int in 0..=100
+    = "[](int n) { return n / 2; }($n)"
+    nothrow from annotation
+    ensures result * 2 <= n + 1 from docs
+
+  fn clamp(n: Int in -50..=50, lo: Int in 0..=10) -> Int in 0..=50
+    = "[](int n, int lo) { return n < lo ? lo : n; }($n, $lo)"
+    nothrow from annotation
+    ensures result >= max(lo, 0) && result <= abs(n) + old(lo) from docs
+    ensures !(result < min(lo, 10)) && -result <= 0 from docs
+
+  fn positive(n: Int in -50..=50) -> Bool
+    = "[](int n) { return n > 0; }($n)"
+    nothrow from annotation
+    ensures result == (n > 0) || false from docs
+
+  fn size(xs: Bytes[max 8]) -> Int in 0..=8
+    = "static_cast<int>($xs.len)"
+    nothrow from annotation
+    ensures result == xs.len from docs
+}

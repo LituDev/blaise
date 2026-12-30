@@ -1,0 +1,13 @@
+// The ways to leave a function or a loop, each where it cannot be.
+
+/// Ends without its value.
+fn much(n: U8) -> U8
+
+/// Gives a value that it does not have.
+fn little()
+
+/// Fails, and does not say that it can.
+fn plain()
+
+/// Leaves a loop that is not there.
+fn once(n: U8) -> U8

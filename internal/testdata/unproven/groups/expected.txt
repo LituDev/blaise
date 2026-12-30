@@ -1,0 +1,34 @@
+src/m.blz:1:6: C027 Holds holds a Task in a record field; a Task can only be a local, a parameter or a result
+src/m.blz:22:7: C027 the tasks of g may still be running at the end of its block: a group is joined on every path out of the block it was made in (expected g.join(within: ms) else ...)
+src/m.blz:23:3: C027 the tasks of g may still be running here: a group is joined on every path out of the block it was made in (expected g.join(within: ms) else ...)
+src/m.blz:28:19: C027 the tasks of g may still be running here: a group is joined on every path out of the block it was made in (expected g.join(within: ms) else ...)
+src/m.blz:34:3: C027 g may still be running: join it before giving it a new one (expected g.join(within: ms) else ...)
+src/m.blz:41:17: C004 go light idle(c) in a can fail and must be handled here (expected ?, else fail ... or else |e| ... after a or TaskError)
+src/m.blz:41:37: C027 a holds up to 101 tasks, and the program runs at most 100 light ones (expected light_max = 101 in project.toml)
+src/m.blz:42:14: C004 go heavy idle(c) in b can fail and must be handled here (expected ?, else fail ... or else |e| ... after a or TaskError)
+src/m.blz:42:34: C027 b holds up to 5 tasks, and the program runs at most 4 heavy ones (expected task_max = 5 in project.toml)
+src/m.blz:43:3: C027 the tasks of b may still be running here: a group is joined on every path out of the block it was made in (expected b.join(within: ms) else ...)
+src/m.blz:51:11: C004 go light idle(c) in g can fail and must be handled here (expected ?, else fail ... or else |e| ... after a or TaskError)
+src/m.blz:51:31: C008 g is not a var: a task put in a group changes it
+src/m.blz:52:11: C004 go light idle(c) in c can fail and must be handled here (expected ?, else fail ... or else |e| ... after a or TaskError)
+src/m.blz:52:31: C002 c is no group of tasks, but Chan[U8, max 1] (expected var g: Tasks[max N] = tasks())
+src/m.blz:53:7: C030 value n is never used (expected _n if it is not used on purpose)
+src/m.blz:53:11: C002 tasks() needs an expected type (expected var g: Tasks[max N] = tasks())
+src/m.blz:61:3: C027 g is joined by the caller, who lent it; to join it here or to give it away, take it as sink
+src/m.blz:64:10: C027 a Tasks[max 2] parameter is taken as sink: whoever holds a task joins it
+src/m.blz:65:23: C008 g is not a var: a task put in a group changes it
+src/m.blz:70:11: C004 fills(g, c) can fail and must be handled here (expected ?, else fail ... or else |e| ... after a or TaskError)
+src/m.blz:71:11: C004 looks(g, c) can fail and must be handled here (expected ?, else fail ... or else |e| ... after a or TaskError)
+src/m.blz:80:3: C022 g was moved; an owned handle has one owner and cannot be copied
+src/m.blz:84:3: C027 a Tasks[max 2] needs a value when it is declared (expected = tasks())
+src/m.blz:85:11: C027 a Tasks[max 2] can only be a local, a parameter or a result
+src/m.blz:86:7: C027 the tasks of g may still be running at the end of its block: a group is joined on every path out of the block it was made in (expected g.join(within: ms) else ...)
+src/m.blz:87:16: C024 an owned handle has one owner and cannot be copied
+src/m.blz:87:16: C027 a task has one owner, who joins it; it cannot be copied
+src/m.blz:88:30: C016 a capacity must be between 1 and 16777216
+src/m.blz:89:3: C027 the tasks of g may still be running here: a group is joined on every path out of the block it was made in (expected g.join(within: ms) else ...)
+src/m.blz:89:3: C027 the tasks of none_at_all may still be running here: a group is joined on every path out of the block it was made in (expected none_at_all.join(within: ms) else ...)
+src/m.blz:90:3: C027 the tasks of g may still be running here: a group is joined on every path out of the block it was made in (expected g.join(within: ms) else ...)
+src/m.blz:91:6: C001 List[Tasks[max 2], max 2] has no member join
+src/m.blz:95:3: C027 g is the caller's, who joins it: it stays the group it is
+src/m.blz:99:14: C027 g is joined by the caller, who lent it; to join it here or to give it away, take it as sink

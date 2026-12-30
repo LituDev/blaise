@@ -1,0 +1,19 @@
+// Near misses of internal/testdata/proven/bitfacts: each must stay unproven.
+
+fn joined(a: U32, b: U32, xs: List[U8, max 64]) -> U8
+  requires a < xs.len && b < xs.len
+
+fn differ(a: U32, b: U32, xs: List[U8, max 64]) -> U8
+  requires b <= a && a < xs.len
+
+fn masked(a: U32, b: U32, xs: List[U8, max 64]) -> U8
+
+fn rest(a: Int in -1000..=1000, b: Int in 1..=64, xs: Array[U8, 128]) -> U8
+
+fn digit(b: U8) -> U8
+
+/// The largest whole number a float is certain to give back.
+fn rounded(x: F64) -> U8
+
+fn floored(a: Int in -9..=9) -> Bool
+  ensures result

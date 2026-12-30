@@ -1,0 +1,6 @@
+# Formatting of the C++ runtime (internal/emit/runtime).
+# Check with tools/lint-cpp.sh (also runs clang-tidy).
+BasedOnStyle: Google
+ColumnLimit: 100
+AllowShortFunctionsOnASingleLine: All
+AllowShortCaseLabelsOnASingleLine: true

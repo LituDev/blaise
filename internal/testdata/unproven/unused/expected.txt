@@ -1,0 +1,6 @@
+src/m.blz:8:29: C030 parameter spare is never used (expected _spare if it is not used on purpose)
+src/m.blz:11:7: C030 value i is never used (expected _i if it is not used on purpose)
+src/m.blz:12:9: C030 value unread is never used (expected _unread if it is not used on purpose)
+src/m.test.blz:1:1: C031 module unit is used but never named in this file; remove the use
+src/m.test.blz:4:7: C030 value h is never used (expected _h if it is not used on purpose)
+src/m.test.blz:8:16: V010 head(…, hint: 0) can fail, and its else branch binds the failure as _e and neither looks at it nor leaves a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)

@@ -1,0 +1,69 @@
+use std.crypto.rand
+use std.time
+
+const DIGITS: Text[max 16] = "0123456789abcdef"
+
+fn v4(sys: System) -> Uuid {
+  return marked(chance(sys), version: 4)
+}
+
+fn v7(sys: System) -> Uuid {
+  var b = chance(sys)
+  let now: U64 = time.now(sys.clock)
+  for i in 0..6 { b[i] = (now >> (40 - i * 8)) & 255 }
+  return marked(b, version: 7)
+}
+
+fn format(u: Uuid) -> Text[max 36] {
+  var out: Bytes[max 36] = []
+  for i in 0..16 {
+    if i == 4 || i == 6 || i == 8 || i == 10 { put(0x2D, out) }
+    put(DIGITS[u.bytes[i] >> 4], out)
+    put(DIGITS[u.bytes[i] & 15], out)
+  }
+  return utf8(out) else ""
+}
+
+fn parse(xs: View[U8]) -> Uuid or UuidError {
+  if xs.len != 36 { fail Malformed }
+  var out: Array[U8, 16] = filled(0)
+  var at: Int in 0..=36 = 0
+  for i in 0..16 {
+    if i == 4 || i == 6 || i == 8 || i == 10 {
+      if at >= 36 || xs[at] != 0x2D { fail Malformed }
+      at = at + 1
+    }
+    if at + 2 > 36 { fail Malformed }
+    let high = digit(xs[at])?
+    let low = digit(xs[at + 1])?
+    out[i] = high * 16 + low
+    at = at + 2
+  }
+  return Uuid { bytes: out }
+}
+
+fn chance(sys: System) -> Array[U8, 16] {
+  var all: Array[U8, 32] = filled(0)
+  rand.fill(sys, out: all)
+  var out: Array[U8, 16] = filled(0)
+  for i in 0..16 { out[i] = all[i] }
+  return out
+}
+
+fn marked(b: Array[U8, 16], version: Int in 1..=8) -> Uuid {
+  var out = copy(b)
+  out[6] = (out[6] & 15) + version * 16
+  out[8] = (out[8] & 63) + 128
+  return Uuid { bytes: out }
+}
+
+fn put(c: U8, out: inout Bytes[max 36]) {
+  if out.len < 36 { out.push(c) else return }
+}
+
+fn digit(c: U8) -> Int in 0..=15 or UuidError {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  let low = c | 32
+  if low >= 0x61 && low <= 0x66 { return low - 0x57 }
+  fail Malformed
+}

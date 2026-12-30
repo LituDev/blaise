@@ -1,0 +1,6 @@
+// A task whose jobs each run in a function of their own, as a worker's do:
+// the stack computation counts one job's frame at a time, and so must the
+// program (spec 11).
+
+/// Runs every job, one after another, and sends what they measured.
+fn run(out: Chan[U64, max 1])

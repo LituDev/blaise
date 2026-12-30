@@ -1,0 +1,4 @@
+name       = "taskrequires"
+kind       = "lib"
+stack_max  = 262144
+heap_max   = 1048576

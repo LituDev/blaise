@@ -1,0 +1,35 @@
+// std.os.signal: the signals that a person or the system sends a program: to
+// stop, or to do something it chose.
+//
+//   signal.notify(sys)?
+//   while true {
+//     net.wait or other work
+//     let s = signal.wait(sys, within: 0) else 0
+//     if s == signal.INTERRUPT || s == signal.TERMINATE { break }
+//   }
+//
+// One that comes ends net.wait. On Windows there are only INTERRUPT and
+// TERMINATE.
+import cpp "stdint.h" {
+  const HANGUP: Int in 1..=6 = 1
+  const INTERRUPT: Int in 1..=6 = 2
+  const QUIT: Int in 1..=6 = 3
+  const TERMINATE: Int in 1..=6 = 4
+  const USER1: Int in 1..=6 = 5
+  const USER2: Int in 1..=6 = 6
+
+  error SignalError { Timeout = -1, Failed }
+
+  /// From now on they are kept for `wait`, and no longer end the program.
+  fn notify(sys: System) -> or SignalError
+    = "bz::signals::notify()"
+    result false -> SignalError.Failed
+    nothrow
+
+  /// The next that came, waiting up to `within` milliseconds. The same one
+  /// twice before this is called counts once.
+  fn wait(sys: System, within: Int in 0..=3600000) -> Int in 1..=6 or SignalError
+    = "bz::signals::wait($within)"
+    result negative -> SignalError
+    nothrow
+}

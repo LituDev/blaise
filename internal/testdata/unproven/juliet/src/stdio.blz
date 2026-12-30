@@ -1,0 +1,68 @@
+use input
+
+fn feed(line: Text[max 100]) {
+  console.pending = line
+  console.has_line = true
+}
+
+fn create(name: Text[max 24]) -> FileId? {
+  if files.len >= 4 { return none }
+  let id = files.insert(File { name, data: "" }) else return none
+  return some(id)
+}
+
+fn fgets() -> Text[max 100] or IoError {
+  if !console.has_line { fail Eof }
+  console.has_line = false
+  return console.pending
+}
+
+fn fputs(s: Text[max 100]) -> or IoError {
+  if s.len > 100 { fail NoSpace }
+  if console.lines >= 4 { fail NoSpace }
+  console.lines = console.lines + 1
+}
+
+fn fopen(name: Text[max 24]) -> FileId? {
+  return files.find(.name == name)
+}
+
+fn fread(file: FileId) -> Text[max 100] or IoError {
+  let row = files.get(file) else fail NotFound
+  return row.data
+}
+
+fn fwrite(file: FileId, s: Text[max 100]) -> or IoError {
+  let row = files.edit(file) else fail NotFound
+  row.data = s
+}
+
+fn remove(name: Text[max 24]) -> or IoError {
+  let id = files.find(.name == name) else fail NotFound
+  files.remove(id) else fail NotFound
+}
+
+fn rename(name: Text[max 24], to: Text[max 24]) -> or IoError {
+  if files.find(.name == to) is some(_other) { fail Exists }
+  let id = files.find(.name == name) else fail NotFound
+  let row = files.edit(id) else fail NotFound
+  row.name = to
+}
+
+fn sscanf_int(s: Text[max 14]) -> I32 or IoError {
+  if s.len == 0 { fail NoDigits }
+  let c = s[0]
+  if c != 45 && (c < 48 || c > 57) { fail NoDigits }
+  return input.atoi(s)
+}
+
+fn strtol(s: Text[max 32]) -> I32 or IoError {
+  var n: I32 = 0
+  for i in 0..s.len {
+    let c = s[i]
+    if c < 48 || c > 57 { break }
+    let ten: I32 = narrow(n * 10) else fail Range
+    n = narrow(ten + (c - 48)) else fail Range
+  }
+  return n
+}

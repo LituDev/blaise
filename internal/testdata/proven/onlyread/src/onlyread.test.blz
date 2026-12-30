@@ -1,0 +1,7 @@
+test "what a loop only reads stays as it was" {
+  expect element(5) == 3
+  expect field(4) == 3
+  let sum = walked(3) else fail
+  expect sum == 24
+  expect part(9) == 63
+}

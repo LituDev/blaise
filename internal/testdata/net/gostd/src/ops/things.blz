@@ -1,0 +1,91 @@
+use std.crypto.aes
+use std.crypto.gcm
+use std.math
+use std.math.bits
+use std.net.netip
+use std.time
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "aes" {
+    modes(a, b, out)?
+  } else if op == "gcm" {
+    sealed(a, b, out)?
+  } else if op == "ungcm" {
+    let key = aes.new("0123456789abcdef") else fail Refused
+    gcm.open(key, nonce: filled(7), sealed: a, also: b, out) else fail Refused
+  } else if op == "ip" {
+    let x = netip.parse(a) else fail Refused
+    out.append(netip.format(x)) else fail Refused
+    out.append(describe(netip.is_private(x))) else fail Refused
+    out.append(describe(netip.is_loopback(x))) else fail Refused
+    out.append(describe(netip.is_multicast(x))) else fail Refused
+  } else if op == "range" {
+    let p = netip.parse_prefix(a) else fail Refused
+    let x = netip.parse(b) else fail Refused
+    out.append(describe(netip.contains(p, a: x))) else fail Refused
+  } else if op == "moment" {
+    let ms = time.parse(a) else fail Refused
+    let d = time.date(ms)
+    out.append(time.iso(d)) else fail Refused
+    out.append(time.http(d)) else fail Refused
+    out.append(describe(time.year_day(d))) else fail Refused
+    out.append(describe(time.unix(d) == ms)) else fail Refused
+  } else if op == "length" {
+    let ns = time.parse_duration(a) else fail Refused
+    out.append(describe(ns)) else fail Refused
+    out.append(time.format_duration(ns)) else fail Refused
+  } else if op == "floats" {
+    floats(a, out)?
+  } else {
+    fail Unknown
+  }
+}
+
+fn modes(a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  let key = aes.new(b) else fail Refused
+  var text: Bytes = []
+  text.append(a) else fail Refused
+  var iv: Array[U8, 16] = filled(255)
+  aes.ctr(key, counter: iv, buf: text)
+  out.append(text) else fail Refused
+  text.truncate(text.len - text.len % 16)
+  iv = filled(9)
+  aes.cbc_encrypt(key, iv, buf: text) else fail Refused
+  out.append(text) else fail Refused
+  iv = filled(9)
+  aes.cbc_decrypt(key, iv, buf: text) else fail Refused
+  out.append(text) else fail Refused
+}
+
+fn sealed(a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  let key = aes.new("0123456789abcdef") else fail Refused
+  gcm.seal(key, nonce: filled(7), plain: a, also: b, out) else fail Refused
+}
+
+fn put(x: F64, out: inout Bytes) -> or Bad {
+  var eight: Array[U8, 8] = filled(0)
+  write_be(eight, at: 0, value: bits(x))
+  out.append(eight) else fail Refused
+}
+
+/// Functions whose result has one right answer.
+fn floats(a: View[U8], out: inout Bytes) -> or Bad {
+  if a.len < 16 { fail Refused }
+  let n: U64 = read_be(a, at: 0)
+  let m: U64 = read_be(a, at: 8)
+  let x: F64 = from_bits(n)
+  let y: F64 = from_bits(m)
+  let some_of: Array[F64, 8] = [
+    math.trunc(x), math.round(x), math.round_to_even(x), math.copysign(x, sign: y), math.fma(x, y, z: x), math.remainder(x, y),
+    math.mantissa(x), math.ldexp(x, by: 5),
+  ]
+  for z in some_of {
+    if !math.is_nan(z) { put(z, out)? }
+  }
+  let e = math.exponent(x)
+  out.append(describe(e)) else fail Refused
+  let whole: Array[U64, 4] = [bits.mul_high(n, b: m), bits.reverse_bytes(n), bits.len(n >> (m & 63)), bits.rotate_left(n, n: m & 63)]
+  for w in whole { out.append(describe(w)) else fail Refused }
+  out.append(describe(math.signbit(x))) else fail Refused
+  out.append(describe(math.is_inf(x))) else fail Refused
+}

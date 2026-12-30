@@ -1,0 +1,44 @@
+// An HTTP server that answers "Hello, World!", with one light task for each client, on
+// every core. bench/http runs it against nginx and hyper.
+//
+// PORT is the port (8080 when it is not set; 0 lets the system choose), and
+// BLAISE_WORKERS how many threads do the work.
+
+use std.net.http.server
+
+fn main(sys: System) -> Exit {
+  serve(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn serve(sys: System) -> or NetError {
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    if e == Invalid { sys.stderr.write_line("PORT is not a port number") }
+    8080
+  }
+  let listener = sys.net.listen(port)?
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(sys.net.port(listener)?))
+  var clients: Tasks[max 10000] = tasks()
+  while true {
+    let conn = sys.net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      clients.join(within: 0) else { sys.stderr.write_line("some were still served") }
+      fail e
+    }
+    go light hello(sys.net, clock: sys.clock, log: sys.stderr, conn) in clients else { sys.net.drop(conn) }
+  }
+}
+
+fn hello(net: Net, clock: Clock, log: Out, conn: Conn) {
+  var s: server.Session[max 8192] = server.new(conn)
+  while server.next(net, clock, s) is some(_ask) {
+    server.answer(net, s, status: 200, kind: "text/plain", body: "Hello, World!") else |e| {
+      log.write_line(describe(e))
+      return
+    }
+  }
+}

@@ -1,0 +1,2 @@
+/// The least of n and 9.
+fn low(n: U8) -> U8

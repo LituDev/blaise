@@ -1,0 +1,6 @@
+// An origin must be one of type, annotation, docs or inferred.
+import cpp "lib.h" link "lib" {
+  fn f(x: Int in 0..=9) -> Int in 0..=9
+    = "f($x)"
+    nothrow from guess
+}

@@ -1,0 +1,26 @@
+src/e.blz:15:17: V002 index 9 is not proven below xs.len (expected 0 <= 9 < xs.len)
+src/e.blz:28:15: V002 index 7 is not proven below xs.len (expected 0 <= 7 < xs.len)
+src/e.blz:43:13: V002 index n is not proven below ys.len (expected 0 <= n < ys.len)
+src/e.blz:57:13: V002 index n is not proven below ys.len (expected 0 <= n < ys.len)
+src/e.blz:65:15: V002 index seen.buf.len is not proven below xs.len (expected 0 <= seen.buf.len < xs.len)
+src/e.blz:76:15: V002 index n is not proven below ys.len (expected 0 <= n < ys.len)
+src/e.blz:87:13: V002 index n is not proven below ys.len (expected 0 <= n < ys.len)
+src/e.blz:95:13: V002 index xs.len is not proven below ys.len (expected 0 <= xs.len < ys.len)
+src/e.blz:104:6: C019 n is used before it is initialised
+src/e.blz:114:5: C027 t may still be running here: a task is joined on every path out of the block it was started in (expected t.join(within: ms) else ...)
+src/e.blz:116:3: C027 t may still be running here: a task is joined on every path out of the block it was started in (expected t.join(within: ms) else ...)
+src/e.blz:128:3: V004 precondition of truncate not proven (expected 0 <= j <= g[0].len)
+src/e.blz:134:3: V004 precondition of append_back not proven (expected 1 <= j <= g[0].len and 0 <= 1 <= 18446744073709551615)
+src/e.blz:140:3: V004 precondition of write_be not proven (expected j + 2 <= g[0].len)
+src/e.blz:147:8: V002 index j is not proven below g[0].len (expected 0 <= j < g[0].len)
+src/e.blz:153:11: V002 index j is not proven below g[0][1].len (expected 0 <= j < g[0][1].len)
+src/e.blz:160:10: V004 precondition of big not proven (expected xs[0] > 200)
+src/e.blz:165:10: V004 precondition of first_of not proven (expected xs.len > 0)
+src/e.blz:180:15: V002 index 9 is not proven below xs.len (expected 0 <= 9 < xs.len)
+src/e.blz:192:15: V002 index 9 is not proven below xs.len (expected 0 <= 9 < xs.len)
+src/e.blz:204:15: V002 index row.n is not proven below ys.len (expected 0 <= row.n < ys.len)
+src/e.blz:222:14: C022 rows was moved; a growable list has one owner
+src/e.blz:230:3: C022 rows is moved inside this loop, so the next iteration would use it; assign it a new value
+src/e.blz:245:12: C002 the loop over rows changes it, and a growable list is not copied; count over 0..rows.len, or change it after
+src/e.blz:261:13: V002 index g[0].a is not proven below xs.len (expected 0 <= g[0].a < xs.len)
+src/e.blz:320:3: V005 postcondition not proven at this return (in twice with f = fn) (expected result == 0)

@@ -1,0 +1,86 @@
+// WebSocket (RFC 6455), for both ends of the line. Like std.net.http it does
+// no input or output: bytes that came go through `read`, and what is to be
+// sent is added to a buffer. examples/wsecho is a whole server.
+//
+//   while true {
+//     let event = websocket.read(r, buf, at)?
+//     if event == More { break }
+//     websocket.respond(r, event, out, mask: none)?
+//     if event == Text { websocket.write_text(out, xs: r.message, mask: none)? }
+//   }
+
+use std.net.http
+
+/// What has come: a whole message, whose bytes are in `message` until the next
+/// `read`, or something about the line, whose bytes are in `note`. More when
+/// other bytes have to come first.
+enum Event { More, Text, Binary, Ping, Pong, Close }
+
+/// One end of a connection, and the message that is coming in, of N bytes at
+/// most.
+type Reader[max N] {
+  message: Bytes[max N]
+  note:    Bytes[max 125]
+  /// Why the other end closed, once it has: 1005 when it did not say.
+  code: Int in 0..=4999
+  /// Whether this end is the server, to which all comes masked.
+  server: Bool
+  /// The frame that is being read: how much is to come, and how to undo its
+  /// mask, the next byte's part lowest.
+  inside: Bool
+  left:   Int in 0..=2147483647
+  mask:   U32
+  last:   Bool
+  frame:  Event
+  /// The message that has begun, and how much of it is known to be UTF-8.
+  begun:   Event
+  checked: Int in 0..=2147483647
+}
+
+/// Handshake: it is not a request for a WebSocket. Protocol: the other end does
+/// not keep to the RFC. NotUtf8: a text that is not. TooLong: more than N bytes.
+/// After any of them send `close_for` and close.
+error WsError { Handshake, Protocol, NotUtf8, TooLong, NoMemory }
+
+fn new[max N](server: Bool) -> Reader[max N]
+
+/// Reads the next event from `buf`, from `at` on, which moves past what was
+/// read. What is left there is to be given again, with more after it: never
+/// more than 13 bytes.
+fn read[max N](r: inout Reader[max N], buf: View[U8], at: inout Int in 0..=2147483647) -> Event or WsError
+
+/// Adds the answer that the RFC asks for, if any: a pong to a ping, and to a
+/// close another one. `mask` is none for a server, and for a client four bytes
+/// that cannot be guessed.
+fn respond[max N](r: Reader[max N], event: Event, out: inout Bytes, mask: U32?) -> or NoMemory
+
+/// Adds a whole message. `xs` has to be UTF-8.
+fn write_text(out: inout Bytes, xs: View[U8], mask: U32?) -> or NoMemory
+
+fn write_binary(out: inout Bytes, xs: View[U8], mask: U32?) -> or NoMemory
+
+/// What does not fit in 125 bytes is left out, here and below.
+fn write_ping(out: inout Bytes, xs: View[U8], mask: U32?) -> or NoMemory
+
+fn write_close(out: inout Bytes, code: Int in 1000..=4999, reason: View[U8], mask: U32?) -> or NoMemory
+
+/// The code to close with after an error.
+fn close_for(e: WsError) -> Int in 1000..=4999
+
+/// Adds the answer to a request that asks for a WebSocket.
+fn accept(buf: View[U8], r: http.Request, headers: List[http.Header, max 64], out: inout Bytes) -> or WsError
+
+/// Adds a client's request; `key` is 16 bytes by chance.
+fn connect(out: inout Bytes, host: View[U8], target: View[U8], key: Array[U8, 16]) -> or WsError
+
+/// Whether the answer to that request is a yes.
+fn accepted(buf: View[U8], r: http.Response, headers: List[http.Header, max 64], key: Array[U8, 16]) -> or WsError
+
+example "a masked hello" {
+  // From RFC 6455, 5.7.
+  var r: Reader[max 100] = new(true)
+  let buf: Array[U8, 11] = [0x81, 0x85, 0x37, 0xFA, 0x21, 0x3D, 0x7F, 0x9F, 0x4D, 0x51, 0x58]
+  var at: Int in 0..=2147483647 = 0
+  let event = read(r, buf, at) else fail
+  expect event == Text && r.message.len == 5 && r.message[0] == 0x48
+}

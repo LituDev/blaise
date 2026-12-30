@@ -1,0 +1,10 @@
+fn starts(h: Array[U8, 32], want: U64) -> Bool {
+  let n: U64 = read_be(h, at: 0)
+  return n == want
+}
+
+test "RFC 4231" {
+  expect starts(sha256("Jefe", xs: "what do ya want for nothing?"), want: 0x5BDCC146BF60754E)
+  let long: Array[U8, 131] = filled(0xAA)
+  expect starts(sha256(long, xs: "Test Using Larger Than Block-Size Key - Hash Key First"), want: 0x60E431591EE0B67F)
+}

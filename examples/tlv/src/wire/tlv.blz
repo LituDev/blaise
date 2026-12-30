@@ -1,0 +1,29 @@
+fn decode(buf: Bytes[max 4096], out: set List[Record, max 32]) -> or TlvError {
+  out = []
+  var at: Int in 0..=4096 = 0
+  while at < buf.len {
+    if buf.len - at < 3 { fail Truncated }
+    let kind = buf[at]
+    let len: U16 = read_be(buf, at: at + 1)
+    if len > MAX_VALUE { fail TooLong }
+    let start = at + 3
+    if buf.len - start < len { fail Truncated }
+    out.push(Record { kind, value: buf[start..start + len] }) else fail TooMany
+    at = start + len
+  }
+}
+
+fn encode(records: List[Record, max 32], out: set Bytes[max 4096]) -> or TlvError {
+  out = []
+  for r in records {
+    let n: U16 = r.value.len
+    let hi: U8 = n >> 8
+    let lo: U8 = n & 0xFF
+    out.push(r.kind) else fail Overflow
+    out.push(hi) else fail Overflow
+    out.push(lo) else fail Overflow
+    for b in r.value {
+      out.push(b) else fail Overflow
+    }
+  }
+}

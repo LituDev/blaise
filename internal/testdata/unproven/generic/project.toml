@@ -1,0 +1,3 @@
+name = "generic"
+kind = "lib"
+stack_max = 65536

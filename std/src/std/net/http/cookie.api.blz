@@ -1,0 +1,64 @@
+// Cookies: those a request brings, and those an answer sets.
+
+use std.bytes
+use std.time
+
+/// Places in the header they were read from.
+type Cookie {
+  name:  bytes.Span
+  value: bytes.Span
+}
+
+/// Whether requests that other sites cause have it: Lax for links alone, None
+/// for all, which needs `secure`. Unsaid leaves it to the browser.
+enum SameSite { Unsaid, Lax, Strict, None }
+
+/// What an answer says of a cookie besides its value.
+type Rules {
+  /// Empty where not said.
+  path:   Text[max 256]
+  domain: Text[max 253]
+  /// Seconds it is kept for; 0 or less deletes it.
+  max_age: I64?
+  expires: time.Date?
+  /// Only over HTTPS, and not for the page's own programs.
+  secure:      Bool
+  http_only:   Bool
+  same_site:   SameSite
+  partitioned: Bool
+  /// How many rules `parse` passed over: one it does not know, or with a value
+  /// that is none.
+  unread: Int in 0..=2147483647
+}
+
+error CookieError { Malformed, NoMemory }
+
+/// No rule at all but these: `http_only`, `secure` and Lax. For a cookie that
+/// says who someone is they are right.
+fn safe() -> Rules
+
+fn no_rules() -> Rules
+
+/// The next cookie of a request's Cookie header; `at` starts at 0. Those that
+/// are written wrongly are passed over.
+fn next(xs: View[U8], at: inout Int in 0..=2147483647) -> Cookie?
+  ensures result == none || (result.name.at + result.name.len <= xs.len && result.value.at + result.value.len <= xs.len)
+
+/// The value of the first cookie of that name.
+fn find(xs: View[U8], name: View[U8]) -> bytes.Span?
+  ensures result == none || result.at + result.len <= xs.len
+
+/// Reads a Set-Cookie header. What it cannot read is counted in `unread`.
+fn parse(xs: View[U8], rules: inout Rules) -> Cookie or CookieError
+  ensures result.name.at + result.name.len <= xs.len && result.value.at + result.value.len <= xs.len
+
+/// Adds the value of a Set-Cookie header. Malformed when something in it cannot
+/// be written: a name that is none, or a value with ; or quotes or a line end.
+fn write(out: inout Bytes, name: View[U8], value: View[U8], rules: Rules) -> or CookieError
+
+example "a session" {
+  expect find("a=1; id=xyz", name: "id") == some(bytes.Span { at: 8, len: 3 })
+  var out: Bytes = []
+  write(out, name: "id", value: "xyz", rules: safe()) else fail
+  expect out == "id=xyz; HttpOnly; Secure; SameSite=Lax"
+}

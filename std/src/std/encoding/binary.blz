@@ -1,0 +1,36 @@
+fn append_uvarint(x: U64, out: inout Bytes) -> or NoMemory {
+  var left = x
+  while left >= 0x80 {
+    out.push((left & 127) + 128)?
+    left = left >> 7
+  }
+  out.push(left)?
+}
+
+fn uvarint(xs: View[U8], at: inout Int in 0..=2147483647) -> U64 or VarintError {
+  var x: U64 = 0
+  for i in 0..10 {
+    if at + i >= xs.len { fail Short }
+    let b = xs[at + i]
+    if i == 9 && b > 1 { fail TooBig }
+    let part: Wrap[U64] = b & 127
+    x = x | bits(part << (i * 7))
+    if b < 0x80 {
+      at = at + i + 1
+      return x
+    }
+  }
+  fail TooBig
+}
+
+fn append_varint(x: I64, out: inout Bytes) -> or NoMemory {
+  let twice: Wrap[U64] = bits(x)
+  let up = bits(twice << 1)
+  append_uvarint(if x < 0 { up ^ 0xFFFFFFFFFFFFFFFF } else { up }, out)?
+}
+
+fn varint(xs: View[U8], at: inout Int in 0..=2147483647) -> I64 or VarintError {
+  let x = uvarint(xs, at)?
+  let half = x >> 1
+  return from_bits(if (x & 1) == 1 { half ^ 0xFFFFFFFFFFFFFFFF } else { half })
+}

@@ -1,0 +1,5 @@
+fn heavily(ar: Array[U32, 3], d: U32) -> U32 or TaskError
+
+fn sends(net: Net, c: Conn, bs: Bytes[max 8]) -> Int in 0..=8 or NetError
+
+fn reads_into(net: Net, c: Conn, bs: inout Bytes[max 8]) -> U8 or NetError

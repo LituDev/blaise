@@ -1,0 +1,48 @@
+// Three numbers: a place, a direction or a colour. And chance.
+
+type Vec {
+  x: F32
+  y: F32
+  z: F32
+}
+
+/// A source of numbers that look random: PCG with 32 bits.
+type Dice {
+  at: Wrap[U64]
+}
+
+fn add(a: Vec, b: Vec) -> Vec
+
+fn sub(a: Vec, b: Vec) -> Vec
+
+/// Each part by the same part of the other.
+fn mul(a: Vec, b: Vec) -> Vec
+
+fn scale(a: Vec, by: F32) -> Vec
+
+/// a + d * t
+fn along(a: Vec, d: Vec, t: F32) -> Vec
+
+fn dot(a: Vec, b: Vec) -> F32
+
+fn cross(a: Vec, b: Vec) -> Vec
+
+/// The same direction with length 1.
+fn unit(a: Vec) -> Vec
+
+/// The direction in which a mirror with normal `n` sends `d`.
+fn mirrored(d: Vec, n: Vec) -> Vec
+
+fn dice(seed: U64) -> Dice
+
+/// At least 0 and less than 1.
+fn roll(d: inout Dice) -> F32
+
+/// A direction, every one as likely as another.
+fn any_way(d: inout Dice) -> Vec
+
+example "a mirror" {
+  let down = Vec { x: 1.0, y: -1.0, z: 0.0 }
+  let up = mirrored(down, n: Vec { x: 0.0, y: 1.0, z: 0.0 })
+  expect up.x == 1.0 && up.y == 1.0 && up.z == 0.0
+}

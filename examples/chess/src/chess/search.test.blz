@@ -1,0 +1,34 @@
+use chess.attacks
+use chess.board
+
+/// The best move of a position, found with at most this many half moves.
+fn answer_to(fen: Text[max 80], clock: Clock, most: Int in 1..=60) -> Answer or SearchError
+  writes mind, attacks.tables
+{
+  start()
+  let b = board.parse(fen) else fail NoMoves
+  return best(b, clock, ms: 1000, most)?
+}
+
+test "mates are found" {
+  // One move, two moves with a rook given away.
+  let one = answer_to("6k1/5ppp/8/8/8/8/8/K2R4 w - - 0 1", clock: Clock.fixed(0), most: 4) else fail
+  expect board.name(one.move) == "d1d8" && one.score == MATE - 1
+  let two = answer_to("kbK5/pp6/1P6/8/8/8/8/R7 w - - 0 1", clock: Clock.fixed(0), most: 6) else fail
+  expect board.name(two.move) == "a1a6" && two.score == MATE - 3
+}
+
+test "a queen that hangs is taken, and one that is guarded is not" {
+  let a = answer_to("k7/8/8/3q4/8/8/8/K2R4 w - - 0 1", clock: Clock.fixed(0), most: 5) else fail
+  expect board.name(a.move) == "d1d5" && a.score > 300
+  let b = answer_to("k7/8/2p5/3p4/8/8/8/K2Q4 w - - 0 1", clock: Clock.fixed(0), most: 5) else fail
+  expect board.name(b.move) != "d1d5"
+}
+
+test "a game that is over has no move" {
+  let _ = answer_to("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", clock: Clock.fixed(0), most: 3) else |e| {
+    expect e == NoMoves
+    return
+  }
+  fail
+}

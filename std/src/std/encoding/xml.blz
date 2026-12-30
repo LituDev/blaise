@@ -1,0 +1,361 @@
+use std.bytes
+use std.strconv
+use std.unicode.utf8
+
+const NOWHERE: bytes.Span = bytes.Span { at: 0, len: 0 }
+
+fn new() -> Reader {
+  return Reader { at: 0, names: filled(NOWHERE), depth: 0, empty: false }
+}
+
+fn next(r: inout Reader, xs: View[U8], attributes: inout List[Attribute, max 64], text: inout Bytes) -> Token or XmlError {
+  text.truncate(0)
+  attributes = []
+  if r.empty {
+    r.empty = false
+    return close(r, xs)?
+  }
+  if r.at >= xs.len {
+    if r.depth > 0 { fail Malformed }
+    return token(r, kind: Done)
+  }
+  if xs[r.at] != 0x3C {
+    let end = bytes.index_byte(xs[r.at..], b: 0x3C) else xs.len - r.at
+    if r.at + end > xs.len { fail Malformed }
+    let part = r.at
+    r.at = part + end
+    if bytes.contains(xs[part..part + end], part: "]]>") { fail Malformed }
+    unescape(xs[part..part + end], out: text)?
+    return token(r, kind: Chars)
+  }
+  if r.at + 1 >= xs.len { fail Malformed }
+  let c = xs[r.at + 1]
+  if c == 0x2F {
+    r.at = r.at + 2
+    return end_tag(r, xs)?
+  }
+  if c == 0x3F {
+    r.at = r.at + 2
+    return instruction(r, xs, text)?
+  }
+  if c == 0x21 {
+    r.at = r.at + 2
+    return marked(r, xs, text)?
+  }
+  r.at = r.at + 1
+  return start_tag(r, xs, attributes)?
+}
+
+fn find(xs: View[U8], attributes: List[Attribute, max 64], name: View[U8]) -> bytes.Span? {
+  for a in attributes {
+    if a.name.at + a.name.len > xs.len || a.value.at + a.value.len > xs.len { continue }
+    if bytes.equal(xs[a.name.at..a.name.at + a.name.len], b: name) { return some(bytes.Span { at: a.value.at, len: a.value.len }) }
+  }
+  return none
+}
+
+fn unescape(xs: View[U8], out: inout Bytes) -> or XmlError {
+  let from = out.len
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let c = xs[at]
+    if c == 0x26 {
+      at = entity(xs, at, out)?
+    } else if c == 0x0D {
+      // Every way to end a line is one "\n".
+      out.push(10) else fail NoMemory
+      at = at + (if at + 1 < xs.len && xs[at + 1] == 10 { 2 } else { 1 })
+    } else {
+      out.push(c) else fail NoMemory
+      at = at + 1
+    }
+  }
+  if from > out.len || !all_allowed(out[from..]) { fail Malformed }
+}
+
+fn escape(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let r = utf8.look(xs, at)
+    let c = xs[at]
+    if c == 0x3C {
+      out.append("&lt;")?
+    } else if c == 0x3E {
+      out.append("&gt;")?
+    } else if c == 0x26 {
+      out.append("&amp;")?
+    } else if c == 0x22 {
+      out.append("&#34;")?
+    } else if c == 0x27 {
+      out.append("&#39;")?
+    } else if c == 9 || c == 10 || c == 13 {
+      out.append(if c == 9 { "&#x9;" } else if c == 10 { "&#xA;" } else { "&#xD;" })?
+    } else if !allowed(r.c) || (r.c == 0xFFFD && r.size == 1) {
+      out.append("\u{FFFD}")?
+    } else {
+      out.append(xs[at..at + r.size])?
+    }
+    at = at + r.size
+  }
+}
+
+fn token(r: Reader, kind: Kind) -> Token
+  ensures result.name.at + result.name.len == 0
+{
+  return Token { kind, name: bytes.Span { at: 0, len: 0 }, depth: r.depth }
+}
+
+/// The End of the innermost element.
+fn close(r: inout Reader, xs: View[U8]) -> Token or XmlError
+  ensures result.name.at + result.name.len <= xs.len
+{
+  if r.depth == 0 { fail Malformed }
+  r.depth = r.depth - 1
+  let at = r.names[r.depth].at
+  let len = r.names[r.depth].len
+  if at + len > xs.len { fail Malformed }
+  return Token { kind: End, name: bytes.Span { at, len }, depth: r.depth }
+}
+
+/// Characters that XML may hold.
+fn allowed(c: Int in 0..=1114111) -> Bool {
+  if c < 0x20 { return c == 9 || c == 10 || c == 13 }
+  return c <= 0xD7FF || (c >= 0xE000 && c <= 0xFFFD) || c >= 0x10000
+}
+
+fn all_allowed(xs: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let r = utf8.look(xs, at)
+    if !allowed(r.c) || (r.c == 0xFFFD && r.size == 1) { return false }
+    at = at + r.size
+  }
+  return true
+}
+
+/// Adds the character that the entity at `at` stands for, and gives what is
+/// after it.
+fn entity(xs: View[U8], at: Int in 0..=2147483647, out: inout Bytes) -> Int in 0..=2147483647 or XmlError
+  requires at < xs.len
+{
+  let len = bytes.index_byte(xs[at..], b: 0x3B) else fail Malformed
+  if len < 2 { fail Malformed }
+  let after = at + len + 1
+  if xs[at + 1] == 0x23 {
+    if len < 3 { fail Malformed }
+    let hex = xs[at + 2] == 0x78
+    let from = at + (if hex { 3 } else { 2 })
+    if from >= at + len || xs[from] == 0x2B { fail Malformed }
+    let n = strconv.parse_uint(xs[from..at + len], base: if hex { 16 } else { 10 }) else fail Malformed
+    if n > 1114111 || !allowed(clamp(n, lo: 0, hi: 1114111)) { fail Malformed }
+    utf8.append_rune(clamp(n, lo: 0, hi: 1114111), out) else |e| { fail if e == NoMemory { NoMemory } else { Malformed } }
+    return after
+  }
+  let c = known(xs[at + 1..at + len])
+  if c == 0 { fail Malformed }
+  out.push(c) else fail NoMemory
+  return after
+}
+
+/// The character of an entity's name, 0 for one that XML does not have.
+fn known(name: View[U8]) -> U8 {
+  if name == "lt" { return 0x3C }
+  if name == "gt" { return 0x3E }
+  if name == "amp" { return 0x26 }
+  if name == "apos" { return 0x27 }
+  if name == "quot" { return 0x22 }
+  return 0
+}
+
+fn space(r: inout Reader, xs: View[U8]) {
+  while r.at < xs.len && (xs[r.at] == 32 || (xs[r.at] >= 9 && xs[r.at] <= 13 && xs[r.at] != 11 && xs[r.at] != 12)) { r.at = r.at + 1 }
+}
+
+fn starts_name(c: Int in 0..=1114111) -> Bool {
+  if c < 128 { return c == 0x3A || c == 0x5F || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) }
+  if c < 0x2000 { return c >= 0xC0 && c != 0xD7 && c != 0xF7 && c != 0x37E && (c < 0x300 || c > 0x36F) }
+  if c < 0x3001 { return c == 0x200C || c == 0x200D || (c >= 0x2070 && c <= 0x218F) || (c >= 0x2C00 && c <= 0x2FEF) }
+  return c <= 0xD7FF || (c >= 0xF900 && c <= 0xFFFD && (c < 0xFDD0 || c > 0xFDEF)) || (c >= 0x10000 && c <= 0xEFFFF)
+}
+
+fn goes_on(c: Int in 0..=1114111) -> Bool {
+  if starts_name(c) || c == 0x2D || c == 0x2E || (c >= 0x30 && c <= 0x39) { return true }
+  return c == 0xB7 || (c >= 0x300 && c <= 0x36F) || c == 0x203F || c == 0x2040
+}
+
+/// Reads a name, with one colon at the most when it is not an instruction's.
+fn name_at(r: inout Reader, xs: View[U8]) -> bytes.Span or XmlError
+  ensures result.at + result.len <= xs.len
+{
+  let from = r.at
+  var at = from
+  var colons: Int in 0..=2 = 0
+  while at < xs.len {
+    let rune = utf8.look(xs, at)
+    if rune.c == 0xFFFD && rune.size == 1 { fail Malformed }
+    let fits = if at == from { starts_name(rune.c) } else { goes_on(rune.c) }
+    if !fits {
+      if rune.c >= 128 { fail Malformed }
+      break
+    }
+    if rune.c == 0x3A { colons = min(colons + 1, 2) }
+    at = at + rune.size
+  }
+  // Something has to follow it.
+  if at == from || at >= xs.len || colons > 1 { fail Malformed }
+  r.at = at
+  return bytes.Span { at: from, len: at - from }
+}
+
+fn end_tag(r: inout Reader, xs: View[U8]) -> Token or XmlError
+  ensures result.name.at + result.name.len <= xs.len
+{
+  let name = name_at(r, xs)?
+  space(r, xs)
+  if r.at >= xs.len || xs[r.at] != 0x3E { fail Malformed }
+  r.at = r.at + 1
+  let t = close(r, xs)?
+  if !bytes.equal(xs[name.at..name.at + name.len], b: xs[t.name.at..t.name.at + t.name.len]) { fail Malformed }
+  return t
+}
+
+fn start_tag(r: inout Reader, xs: View[U8], attributes: inout List[Attribute, max 64]) -> Token or XmlError
+  ensures result.name.at + result.name.len <= xs.len
+{
+  let name = name_at(r, xs)?
+  let at = name.at
+  let len = name.len
+  while true {
+    space(r, xs)
+    if r.at >= xs.len { fail Malformed }
+    if xs[r.at] == 0x2F {
+      if r.at + 1 >= xs.len || xs[r.at + 1] != 0x3E { fail Malformed }
+      r.at = r.at + 2
+      r.empty = true
+      break
+    }
+    if xs[r.at] == 0x3E {
+      r.at = r.at + 1
+      break
+    }
+    attributes.push(attribute(r, xs)?) else fail TooDeep
+  }
+  if r.depth >= 128 { fail TooDeep }
+  let depth = r.depth
+  r.names[depth] = bytes.Span { at, len }
+  r.depth = depth + 1
+  return Token { kind: Start, name: bytes.Span { at, len }, depth }
+}
+
+fn attribute(r: inout Reader, xs: View[U8]) -> Attribute or XmlError {
+  let name = name_at(r, xs)?
+  space(r, xs)
+  if r.at >= xs.len || xs[r.at] != 0x3D { fail Malformed }
+  r.at = r.at + 1
+  space(r, xs)
+  if r.at >= xs.len || (xs[r.at] != 0x22 && xs[r.at] != 0x27) { fail Malformed }
+  let from = r.at + 1
+  let len = bytes.index_byte(xs[from..], b: xs[r.at]) else fail Malformed
+  if bytes.index_byte(xs[from..from + len], b: 0x3C) != none { fail Malformed }
+  // Read once here, so that a wrong one is known at its tag.
+  var unused: Bytes = []
+  unescape(xs[from..from + len], out: unused)?
+  r.at = from + len + 1
+  return Attribute { name, value: bytes.Span { at: from, len } }
+}
+
+fn instruction(r: inout Reader, xs: View[U8], text: inout Bytes) -> Token or XmlError
+  ensures result.name.at + result.name.len <= xs.len
+{
+  let name = name_at(r, xs)?
+  space(r, xs)
+  let from = r.at
+  if from > xs.len { fail Malformed }
+  let len = bytes.index(xs[from..], part: "?>") else fail Malformed
+  text.append(xs[from..from + len]) else fail NoMemory
+  r.at = from + len + 2
+  if xs[name.at..name.at + name.len] == "xml" { declared(xs[from..from + len])? }
+  return Token { kind: Instruction, name, depth: r.depth }
+}
+
+/// Only version 1.0 and UTF-8 are read.
+fn declared(xs: View[U8]) -> or XmlError {
+  let version = setting(xs, name: "version=")
+  if version.len > 0 && version.at + version.len <= xs.len && xs[version.at..version.at + version.len] != "1.0" { fail Malformed }
+  let coding = setting(xs, name: "encoding=")
+  if coding.len > 0 && coding.at + coding.len <= xs.len && !bytes.equal_ascii_fold(xs[coding.at..coding.at + coding.len], b: "utf-8") { fail Malformed }
+}
+
+/// What stands in quotes after `name`, or nothing.
+fn setting(xs: View[U8], name: View[U8]) -> bytes.Span {
+  let at = bytes.index(xs, part: name) else return bytes.Span { at: 0, len: 0 }
+  let from = at + name.len
+  if from >= xs.len || (xs[from] != 0x22 && xs[from] != 0x27) { return bytes.Span { at: 0, len: 0 } }
+  let len = bytes.index_byte(xs[from + 1..], b: xs[from]) else 0
+  return bytes.Span { at: from + 1, len }
+}
+
+/// What starts with <!
+fn marked(r: inout Reader, xs: View[U8], text: inout Bytes) -> Token or XmlError
+  ensures result.name.at + result.name.len <= xs.len
+{
+  let from = r.at
+  if from > xs.len { fail Malformed }
+  if bytes.has_prefix(xs[from..], part: "--") {
+    // Two dashes can only be those of its end.
+    let len = bytes.index(xs[from + 2..], part: "--") else fail Malformed
+    let end = from + 2 + len
+    if end + 3 > xs.len || xs[end + 2] != 0x3E { fail Malformed }
+    text.append(xs[from + 2..end]) else fail NoMemory
+    r.at = end + 3
+    return token(r, kind: Comment)
+  }
+  if bytes.has_prefix(xs[from..], part: "[") {
+    if !bytes.has_prefix(xs[from..], part: "[CDATA[") { fail Malformed }
+    let len = bytes.index(xs[from + 7..], part: "]]>") else fail Malformed
+    lines(xs[from + 7..from + 7 + len], out: text)?
+    r.at = from + 7 + len + 3
+    return token(r, kind: Chars)
+  }
+  r.at = directive_end(xs, from)?
+  if r.at < from + 1 || r.at > xs.len { fail Malformed }
+  text.append(xs[from..r.at - 1]) else fail NoMemory
+  return token(r, kind: Directive)
+}
+
+/// Adds text that has no entities.
+fn lines(xs: View[U8], out: inout Bytes) -> or XmlError {
+  if !all_allowed(xs) { fail Malformed }
+  for i in 0..xs.len {
+    if xs[i] == 13 {
+      out.push(10) else fail NoMemory
+    } else if xs[i] != 10 || i == 0 || xs[i - 1] != 13 {
+      out.push(xs[i]) else fail NoMemory
+    }
+  }
+}
+
+/// Past the > of a directive, which may have others, quotes and comments in it.
+fn directive_end(xs: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647 or XmlError {
+  var at = from
+  var quote: U8 = 0
+  var depth: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let c = xs[at]
+    at = at + 1
+    if quote != 0 {
+      if c == quote { quote = 0 }
+    } else if c == 0x22 || c == 0x27 {
+      quote = c
+    } else if c == 0x3E {
+      if depth == 0 { return at }
+      depth = depth - 1
+    } else if c == 0x3C && bytes.has_prefix(xs[at..], part: "!--") {
+      let len = bytes.index(xs[at + 3..], part: "-->") else fail Malformed
+      at = at + 3 + len + 3
+    } else if c == 0x3C {
+      depth = min(depth + 1, 2147483647)
+    }
+  }
+  fail Malformed
+}

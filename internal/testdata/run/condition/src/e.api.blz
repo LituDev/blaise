@@ -1,0 +1,38 @@
+type Least {
+  n: U32
+}
+
+table items: Item[max 8] {
+  n:    U32
+  name: Text[max 8]
+}
+
+table marks: Mark[max 8] {
+  n: U32
+}
+
+state least: Least = Least { n: 3 }
+
+fn fill() -> or Full
+  writes items, marks
+
+fn above(k: U32) -> U32?
+  reads items
+
+fn listed(xs: View[U32]) -> U32?
+  reads items
+
+fn any_of(xs: View[U32]) -> U32?
+  reads items
+
+fn beside() -> U32?
+  reads items, marks, least
+
+fn block() -> U32?
+  reads items
+
+fn named(name: View[U8]) -> U32?
+  reads items
+
+fn cut(xs: View[U32]) -> U32
+  writes items

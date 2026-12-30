@@ -1,0 +1,31 @@
+// Text in columns that line up. A cell ends with a tab, and what is after the
+// last tab of a line is in no column; a column goes on as long as the lines
+// after one another have it.
+
+type Options {
+  /// The least a column is wide, with its padding.
+  min_width: Int in 0..=1024
+  /// Added to the widest cell of a column.
+  padding: Int in 0..=1024
+  /// What fills up a cell: a space, or a tab, and then columns are as wide as
+  /// so many tabs.
+  fill:      U8
+  tab_width: Int in 1..=64
+  /// Whether cells stand to the right of their column.
+  right: Bool
+  /// Whether there is a | between columns.
+  bars: Bool
+}
+
+/// Two spaces between columns.
+fn plain() -> Options
+
+/// Adds `xs` to `out` with its columns made even. Widths are counted in
+/// characters.
+fn align(xs: View[U8], o: Options, out: inout Bytes) -> or NoMemory
+
+example "two columns" {
+  var out: Bytes = []
+  align("a\tb\nccc\td\n", o: plain(), out) else fail
+  expect out == "a    b\nccc  d\n"
+}

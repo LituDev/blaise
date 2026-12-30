@@ -1,0 +1,16 @@
+test "a remainder walks round the ring" {
+  expect around([1, 2, 3]) == 6
+}
+
+test "trim shortens closed subpaths and opens the short ones" {
+  var subs: List[Sub, max 16] = [Sub { from: 0, to: 5, closed: true }, Sub { from: 0, to: 3, closed: true }]
+  trim(subs)
+  expect subs.len == 2
+  expect subs[0].to == 4 && subs[0].closed
+  expect subs[1].to == 2 && !subs[1].closed
+}
+
+test "break stops at the first match" {
+  expect first_big([1, 60, 70]) == 1
+  expect first_big([1, 2]) == -1
+}

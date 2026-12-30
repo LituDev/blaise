@@ -1,0 +1,23 @@
+enum LogLevel { debug, Info, Warn, Error }
+
+type Config {
+  api_url:   Text[max 256]
+  port:      Int in 1024..=65535
+  log_level: LogLevel
+}
+
+error ConfigError {
+  Missing(Text[max 32])
+  BadValue(Text[max 32])
+}
+
+fn load(env: Env) -> Config or ConfigError
+
+/// Not implemented in the .blz.
+fn reload(env: Env) -> Config or ConfigError
+
+example "port falls back to the default when absent" {
+  let cfg = load(Env.of([("APP_API_URL", "https://example.test")])) else fail
+  expect cfg.port == 8443
+  expect cfg.log_level == Info
+}

@@ -1,0 +1,29 @@
+use stdio
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_fgets_01.c
+fn cwe253_char_fgets_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  let _ = stdio.fgets() else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_fputs_01.c
+fn cwe253_char_fputs_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  stdio.fputs("string") else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_rename_01.c
+fn cwe253_char_rename_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  stdio.rename("oldbadfilename.txt", to: "newbadfilename.txt") else |e| return describe(e)
+  return "done"
+}
+
+// Juliet: CWE253_Incorrect_Check_of_Function_Return_Value__char_sscanf_01.c
+fn cwe253_char_sscanf_01_good() -> Text[max 128] {
+  // FIX: the failure is looked at, and reported by name
+  let _ = stdio.sscanf_int("x") else |e| return describe(e)
+  return "done"
+}

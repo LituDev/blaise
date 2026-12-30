@@ -1,0 +1,21 @@
+// Quoted-printable text, as mail has it: a byte that is not plain is =XX, and
+// no line is longer than 76.
+
+error QuotedError { Malformed, NoMemory }
+
+/// Adds `xs` written so. Line ends become "\r\n"; `binary` writes them as =0D
+/// and =0A instead, for what is not text.
+fn encode(xs: View[U8], binary: Bool, out: inout Bytes) -> or NoMemory
+
+/// Adds what `xs` stands for. A = with no number behind it is kept, as mail
+/// programs do. Malformed for bytes that no text has.
+fn decode(xs: View[U8], out: inout Bytes) -> or QuotedError
+
+example "an accent" {
+  var out: Bytes = []
+  encode("caf\u{E9}", binary: false, out) else fail
+  expect out == "caf=C3=A9"
+  var back: Bytes = []
+  decode(out, out: back) else fail
+  expect back.len == 5
+}

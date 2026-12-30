@@ -1,0 +1,4 @@
+// Clock.fixed (spec 15): a clock built from a literal, in tests only.
+
+/// A reading of a clock made here, which only a test may make.
+fn reading() -> U64

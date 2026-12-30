@@ -1,0 +1,61 @@
+use json.tree
+
+test "values are added, replaced and taken out" {
+  let list = tree.create(Array) else fail
+  let one = number(1.0) else fail
+  let two = number(2.0) else fail
+  let first = add(list, value: one) else fail
+  let second = add(list, value: two) else fail
+  expect first && second
+  expect size(list) == 2
+  let again = add(list, value: one) else fail
+  expect !again
+  let three = number(3.0) else fail
+  let swapped = replace_at(list, index: 0, with: three) else fail
+  expect swapped
+  let head = item(list, index: 0) else fail
+  expect head == three
+  let out = detach_at(list, index: 1) else fail
+  expect out == two
+  expect size(list) == 1
+  let _ = detach_at(list, index: 5) else |e| {
+    expect e == Missing
+    tree.delete(out) else fail
+    tree.delete(list) else fail
+    return
+  }
+  fail
+}
+
+test "a copy compares equal until one of the two changes" {
+  let doc = tree.create(Object) else fail
+  let n = number(1.0) else fail
+  let inner = tree.create(Array) else fail
+  let a = add_named(doc, name: [0x61], value: n) else fail
+  let b = add_named(doc, name: [0x62], value: inner) else fail
+  expect a && b
+  let copy = duplicate(doc, deep: true) else fail
+  let same = compare(doc, b: copy, exact: true) else fail
+  expect same
+  let upper = tree.member(copy, name: [0x41], exact: false) else fail
+  tree.set_number(upper, value: 2.0) else fail
+  let still = compare(doc, b: copy, exact: true) else fail
+  expect !still
+  tree.delete(copy) else fail
+  tree.delete(doc) else fail
+}
+
+test "a tree deeper than the parser allows is deleted" {
+  let root = tree.create(Array) else fail
+  var at = root
+  for _i in 0..5000 {
+    let inner = tree.create(Array) else fail
+    let added = add(at, value: inner) else fail
+    expect added
+    at = inner
+  }
+  let copy = duplicate(root, deep: true) else fail
+  tree.delete(copy) else fail
+  tree.delete(root) else fail
+  expect size(root) == 0
+}

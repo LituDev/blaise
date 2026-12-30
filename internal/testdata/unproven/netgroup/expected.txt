@@ -1,0 +1,1 @@
+src/main.blz:19:36: C027 clients holds up to 8 tasks with a connection each, and the program has at most 8 sockets, its listeners too (expected net_max = 9 in project.toml)

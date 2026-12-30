@@ -1,0 +1,300 @@
+use json.chars
+use json.tree
+
+fn size(id: tree.NodeId) -> Int in 0..=4194304 {
+  var count: Int in 0..=4194304 = 0
+  var at = tree.child(id)
+  for _i in 0..4194304 {
+    let c = at else return count
+    count = count + 1
+    at = tree.next(c)
+  }
+  return count
+}
+
+fn item(id: tree.NodeId, index: Int in 0..=2147483647) -> tree.NodeId? {
+  var at = tree.child(id)
+  for _i in 0..min(index, 4194304) {
+    let c = at else return none
+    at = tree.next(c)
+  }
+  if index > 4194304 { return none }
+  return at
+}
+
+fn number(value: F64) -> tree.NodeId or tree.JsonError {
+  let made = tree.create(Number)?
+  tree.set_number(made, value)?
+  return made
+}
+
+fn string(text: Bytes[max 16777216]) -> tree.NodeId or tree.JsonError {
+  let made = tree.create(String)?
+  tree.set_text(made, text, name: false) else |e| {
+    // A value that cannot be removed again is the graver failure.
+    tree.delete(made)?
+    fail e
+  }
+  return made
+}
+
+fn add(array: tree.NodeId, value: tree.NodeId) -> Bool or tree.JsonError {
+  if array == value { return false }
+  let a = tree.info(array)?
+  let it = tree.info(value)?
+  if it.prev != none { return false }
+  if a.child is some(first) {
+    let f = tree.info(first)?
+    if f.prev is some(last) {
+      set_next(last, next: some(value))?
+      tree.relink(value, next: it.next, prev: some(last), child: it.child)?
+      set_prev(first, prev: some(value))?
+    }
+    return true
+  }
+  tree.relink(array, next: a.next, prev: a.prev, child: some(value))?
+  tree.relink(value, next: none, prev: some(value), child: it.child)?
+  return true
+}
+
+fn add_named(object: tree.NodeId, name: Bytes[max 16777216], value: tree.NodeId) -> Bool or tree.JsonError {
+  if object == value { return false }
+  let it = tree.info(value)?
+  if it.prev != none { return false }
+  tree.set_text(value, text: name, name: true)?
+  return add(object, value)
+}
+
+fn insert(array: tree.NodeId, index: Int in 0..=2147483647, value: tree.NodeId) -> Bool or tree.JsonError {
+  let it = tree.info(value)?
+  if it.prev != none { return false }
+  let after = item(array, index) else return add(array, value)
+  let a = tree.info(array)?
+  let af = tree.info(after)?
+  let first = a.child == some(after)
+  if !first && af.prev == none { return false }
+  tree.relink(value, next: some(after), prev: af.prev, child: it.child)?
+  set_prev(after, prev: some(value))?
+  if first {
+    tree.relink(array, next: a.next, prev: a.prev, child: some(value))?
+  } else if af.prev is some(before) {
+    set_next(before, next: some(value))?
+  }
+  return true
+}
+
+fn detach(parent: tree.NodeId, value: tree.NodeId) -> Bool or tree.JsonError {
+  let p = tree.info(parent)?
+  let it = tree.info(value)?
+  let first = p.child == some(value)
+  if !first && it.prev == none { return false }
+  if !first {
+    if it.prev is some(before) { set_next(before, next: it.next)? }
+  }
+  if it.next is some(after) { set_prev(after, prev: it.prev)? }
+  if first {
+    tree.relink(parent, next: p.next, prev: p.prev, child: it.next)?
+  } else if it.next == none {
+    if p.child is some(head) { set_prev(head, prev: it.prev)? }
+  }
+  tree.relink(value, next: none, prev: none, child: it.child)?
+  return true
+}
+
+fn detach_at(array: tree.NodeId, index: Int in 0..=2147483647) -> tree.NodeId or tree.JsonError {
+  let found = item(array, index) else fail Missing
+  let out = detach(array, value: found)?
+  if !out { fail Missing }
+  return found
+}
+
+fn detach_named(object: tree.NodeId, name: Bytes[max 16777216], exact: Bool) -> tree.NodeId or tree.JsonError {
+  let found = tree.member(object, name, exact) else fail Missing
+  let out = detach(object, value: found)?
+  if !out { fail Missing }
+  return found
+}
+
+fn delete_at(array: tree.NodeId, index: Int in 0..=2147483647) -> or tree.JsonError {
+  let out = detach_at(array, index) else |e| {
+    if e == Missing { return }
+    fail e
+  }
+  tree.delete(out)?
+}
+
+fn delete_named(object: tree.NodeId, name: Bytes[max 16777216], exact: Bool) -> or tree.JsonError {
+  let out = detach_named(object, name, exact) else |e| {
+    if e == Missing { return }
+    fail e
+  }
+  tree.delete(out)?
+}
+
+fn replace(parent: tree.NodeId, value: tree.NodeId, with: tree.NodeId) -> Bool or tree.JsonError {
+  let p = tree.info(parent)?
+  let head = p.child else return false
+  let it = tree.info(value)?
+  let w = tree.info(with)?
+  if with == value { return true }
+  if w.prev != none { return false }
+  var prev = it.prev
+  if it.next is some(after) { set_prev(after, prev: some(with))? }
+  if head == value {
+    if it.prev == some(value) { prev = some(with) }
+    tree.relink(parent, next: p.next, prev: p.prev, child: some(with))?
+  } else {
+    if it.prev is some(before) { set_next(before, next: some(with))? }
+    if it.next == none { set_prev(head, prev: some(with))? }
+  }
+  tree.relink(with, next: it.next, prev, child: w.child)?
+  tree.relink(value, next: none, prev: none, child: it.child)?
+  tree.delete(value)?
+  return true
+}
+
+fn replace_at(array: tree.NodeId, index: Int in 0..=2147483647, with: tree.NodeId) -> Bool or tree.JsonError {
+  let found = item(array, index) else return false
+  return replace(array, value: found, with)
+}
+
+fn replace_named(object: tree.NodeId, name: Bytes[max 16777216], with: tree.NodeId, exact: Bool) -> Bool or tree.JsonError {
+  let w = tree.info(with)?
+  if w.prev != none { return false }
+  tree.set_text(with, text: name, name: true)?
+  let found = tree.member(object, name, exact) else return false
+  return replace(object, value: found, with)
+}
+
+fn duplicate(id: tree.NodeId, deep: Bool) -> tree.NodeId or tree.JsonError {
+  let top = tree.clone(id)?
+  if !deep { return top }
+  fill(id, top) else |e| {
+    // A copy that cannot be removed again is the graver failure.
+    tree.delete(top)?
+    fail e
+  }
+  return top
+}
+
+fn compare(a: tree.NodeId, b: tree.NodeId, exact: Bool) -> Bool or tree.JsonError {
+  let x = tree.info(a)?
+  let y = tree.info(b)?
+  if x.kind != y.kind || x.kind == Unset { return false }
+  if a == b || x.kind == Null || x.kind == False || x.kind == True { return true }
+  if x.kind == Number { return chars.same(x.number, b: y.number) }
+  if x.kind == String { return tree.same_text(a, b) }
+  if x.kind == Array {
+    var p = x.child
+    var q = y.child
+    for _i in 0..4194304 {
+      let left = p else break
+      let right = q else break
+      let same = compare(left, b: right, exact)?
+      if !same { return false }
+      p = tree.next(left)
+      q = tree.next(right)
+    }
+    return p == none && q == none
+  }
+  for side in 0..2 {
+    let from = if side == 0 { a } else { b }
+    let other = if side == 0 { b } else { a }
+    var at = tree.child(from)
+    for _i in 0..4194304 {
+      let member = at else break
+      let twin = tree.member_like(other, like: member, exact) else return false
+      let same = compare(member, b: twin, exact)?
+      if !same { return false }
+      at = tree.next(member)
+    }
+  }
+  return true
+}
+
+fn set_string(id: tree.NodeId, text: Bytes[max 16777216]) -> Bool or tree.JsonError {
+  let kind = tree.kind(id)?
+  if kind != String { return false }
+  tree.set_text(id, text, name: false)?
+  return true
+}
+
+fn set_bool(id: tree.NodeId, value: Bool) -> Bool or tree.JsonError {
+  let kind = tree.kind(id)?
+  if kind != True && kind != False { return false }
+  tree.retype(id, kind: if value { True } else { False })?
+  return true
+}
+
+fn set_next(id: tree.NodeId, next: tree.NodeId?) -> or tree.JsonError
+  writes tree.nodes
+{
+  let n = tree.info(id)?
+  tree.relink(id, next, prev: n.prev, child: n.child)?
+}
+
+fn set_prev(id: tree.NodeId, prev: tree.NodeId?) -> or tree.JsonError
+  writes tree.nodes
+{
+  let n = tree.info(id)?
+  tree.relink(id, next: n.next, prev, child: n.child)?
+}
+
+/// The body of cJSON_Duplicate_rec: copies what `id` holds into `top`.
+/// Where the original calls itself for each value, this keeps the levels
+/// it is inside in `work.open`. Each copy is linked as soon as it is made,
+/// so that deleting `top` removes all of them.
+fn fill(id: tree.NodeId, top: tree.NodeId) -> or tree.JsonError
+  writes tree.nodes, work
+{
+  work.open = []
+  var from = id
+  var made = top
+  for _i in 0..4194304 {
+    let inside = descend(from, made)?
+    if inside { continue }
+    let more = advance(from, made)?
+    if !more { return }
+  }
+  fail NoRoom
+}
+
+/// Copies the first value `from` holds, when it holds any, and goes into
+/// it.
+fn descend(from: inout tree.NodeId, made: inout tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes, work
+{
+  let source = tree.info(from)?
+  let first = source.child else return false
+  if work.open.len >= 10000 { fail TooDeep }
+  let copy = tree.clone(first)?
+  let m = tree.info(made)?
+  tree.relink(made, next: m.next, prev: m.prev, child: some(copy))?
+  work.open.push(Level { into: made, from: first, made: copy }) else fail TooDeep
+  from = first
+  made = copy
+  return true
+}
+
+/// After a value is copied: copies the value after it, or closes the
+/// array or object it is in and looks after that one. False when the copy
+/// is whole.
+fn advance(from: inout tree.NodeId, made: inout tree.NodeId) -> Bool or tree.JsonError
+  writes tree.nodes, work
+{
+  while work.open.pop() is some(level) {
+    let source = tree.info(level.from)?
+    if source.next is some(after) {
+      let copy = tree.clone(after)?
+      set_next(level.made, next: some(copy))?
+      tree.relink(copy, next: none, prev: some(level.made), child: none)?
+      work.open.push(Level { into: level.into, from: after, made: copy }) else fail TooDeep
+      from = after
+      made = copy
+      return true
+    }
+    let parent = tree.info(level.into)?
+    if parent.child is some(head) { set_prev(head, prev: some(level.made))? }
+  }
+  return false
+}

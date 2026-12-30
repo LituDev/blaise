@@ -1,0 +1,143 @@
+use input
+
+// Juliet: CWE191_Integer_Underflow__int_fgets_sub_01.c
+fn cwe191_int_fgets_sub_01_bad(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  // FLAW: nothing bounds data before the arithmetic
+  let answer: I32 = data - 1
+  return answer
+}
+
+// Juliet: CWE191_Integer_Underflow__int_fscanf_multiply_01.c
+fn cwe191_int_fscanf_multiply_01_bad(data: I32) -> I32 {
+  if data < 0 {
+    // FLAW: nothing bounds data before the arithmetic
+    let answer: I32 = data * 2
+    return answer
+  }
+  return 0
+}
+
+// Juliet: CWE191_Integer_Underflow__int_min_postdec_01.c
+fn cwe191_int_min_postdec_01_bad() -> I32 {
+  let data: I32 = -2147483648
+  var d: I32 = data
+  // FLAW: nothing bounds data before the arithmetic
+  d -= 1
+  return d
+}
+
+// Juliet: CWE191_Integer_Underflow__int_rand_predec_01.c
+fn cwe191_int_rand_predec_01_bad(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  var d: I32 = data
+  // FLAW: nothing bounds data before the arithmetic
+  d = d - 1
+  return d
+}
+
+// Juliet: CWE191_Integer_Underflow__int_connect_socket_sub_01.c
+fn cwe191_int_connect_socket_sub_01_bad(packet: Bytes[max 14]) -> I32 {
+  let data = input.atoi_bytes(packet)
+  // FLAW: nothing bounds data before the arithmetic
+  let answer: I32 = data - 1
+  return answer
+}
+
+// Juliet: CWE191_Integer_Underflow__char_min_sub_01.c
+fn cwe191_char_min_sub_01_bad() -> I8 {
+  let data: I8 = -128
+  // FLAW: nothing bounds data before the arithmetic
+  let answer: I8 = data - 1
+  return answer
+}
+
+// Juliet: CWE191_Integer_Underflow__char_rand_multiply_01.c
+fn cwe191_char_rand_multiply_01_bad(seed: U32) -> I8 {
+  let data = input.rand_i8(seed)
+  if data < 0 {
+    // FLAW: nothing bounds data before the arithmetic
+    let answer: I8 = data * 2
+    return answer
+  }
+  return 0
+}
+
+// Juliet: CWE191_Integer_Underflow__char_fscanf_postdec_01.c
+fn cwe191_char_fscanf_postdec_01_bad(data: I8) -> I8 {
+  var d: I8 = data
+  // FLAW: nothing bounds data before the arithmetic
+  d -= 1
+  return d
+}
+
+// Juliet: CWE191_Integer_Underflow__short_fscanf_sub_01.c
+fn cwe191_short_fscanf_sub_01_bad(data: I16) -> I16 {
+  // FLAW: nothing bounds data before the arithmetic
+  let answer: I16 = data - 1
+  return answer
+}
+
+// Juliet: CWE191_Integer_Underflow__short_min_multiply_01.c
+fn cwe191_short_min_multiply_01_bad() -> I16 {
+  let data: I16 = -32768
+  if data < 0 {
+    // FLAW: nothing bounds data before the arithmetic
+    let answer: I16 = data * 2
+    return answer
+  }
+  return 0
+}
+
+// Juliet: CWE191_Integer_Underflow__short_rand_predec_01.c
+fn cwe191_short_rand_predec_01_bad(seed: U32) -> I16 {
+  let data = input.rand_i16(seed)
+  var d: I16 = data
+  // FLAW: nothing bounds data before the arithmetic
+  d = d - 1
+  return d
+}
+
+// Juliet: CWE191_Integer_Underflow__int64_t_min_sub_01.c
+fn cwe191_int64_t_min_sub_01_bad() -> I64 {
+  let data: I64 = -9223372036854775808
+  // FLAW: nothing bounds data before the arithmetic
+  let answer: I64 = data - 1
+  return answer
+}
+
+// Juliet: CWE191_Integer_Underflow__int64_t_rand_multiply_01.c
+fn cwe191_int64_t_rand_multiply_01_bad(seed: U32) -> I64 {
+  let data = input.rand_i64(seed)
+  if data < 0 {
+    // FLAW: nothing bounds data before the arithmetic
+    let answer: I64 = data * 2
+    return answer
+  }
+  return 0
+}
+
+// Juliet: CWE191_Integer_Underflow__int64_t_fscanf_predec_01.c
+fn cwe191_int64_t_fscanf_predec_01_bad(data: I64) -> I64 {
+  var d: I64 = data
+  // FLAW: nothing bounds data before the arithmetic
+  d = d - 1
+  return d
+}
+
+// Juliet: CWE191_Integer_Underflow__unsigned_int_min_sub_01.c
+fn cwe191_unsigned_int_min_sub_01_bad() -> U32 {
+  let data: U32 = 0
+  // FLAW: nothing bounds data before the arithmetic
+  let answer: U32 = data - 1
+  return answer
+}
+
+// Juliet: CWE191_Integer_Underflow__unsigned_int_rand_postdec_01.c
+fn cwe191_unsigned_int_rand_postdec_01_bad(seed: U32) -> U32 {
+  let data = input.rand_u32(seed)
+  var d: U32 = data
+  // FLAW: nothing bounds data before the arithmetic
+  d -= 1
+  return d
+}

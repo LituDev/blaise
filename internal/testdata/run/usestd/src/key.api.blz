@@ -1,0 +1,6 @@
+// A program's own module on top of the standard library.
+
+/// A number from 0 to 1 that follows from the name.
+fn place(name: View[U8]) -> F64
+
+fn decades(x: F64) -> F64

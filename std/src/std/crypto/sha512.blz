@@ -1,0 +1,169 @@
+use std.simd
+
+const START: Array[U64, 8] = [
+  0x6A09E667F3BCC908, 0xBB67AE8584CAA73B, 0x3C6EF372FE94F82B, 0xA54FF53A5F1D36F1,
+  0x510E527FADE682D1, 0x9B05688C2B3E6C1F, 0x1F83D9ABFB41BD6B, 0x5BE0CD19137E2179,
+]
+const START384: Array[U64, 8] = [
+  0xCBBB9D5DC1059ED8, 0x629A292A367CD507, 0x9159015A3070DD17, 0x152FECD8F70E5939,
+  0x67332667FFC00B31, 0x8EB44A8768581511, 0xDB0C2E0D64F98FA7, 0x47B5481DBEFA4FA4,
+]
+const ROUND: Array[U64, 80] = [
+  0x428A2F98D728AE22, 0x7137449123EF65CD, 0xB5C0FBCFEC4D3B2F, 0xE9B5DBA58189DBBC,
+  0x3956C25BF348B538, 0x59F111F1B605D019, 0x923F82A4AF194F9B, 0xAB1C5ED5DA6D8118,
+  0xD807AA98A3030242, 0x12835B0145706FBE, 0x243185BE4EE4B28C, 0x550C7DC3D5FFB4E2,
+  0x72BE5D74F27B896F, 0x80DEB1FE3B1696B1, 0x9BDC06A725C71235, 0xC19BF174CF692694,
+  0xE49B69C19EF14AD2, 0xEFBE4786384F25E3, 0x0FC19DC68B8CD5B5, 0x240CA1CC77AC9C65,
+  0x2DE92C6F592B0275, 0x4A7484AA6EA6E483, 0x5CB0A9DCBD41FBD4, 0x76F988DA831153B5,
+  0x983E5152EE66DFAB, 0xA831C66D2DB43210, 0xB00327C898FB213F, 0xBF597FC7BEEF0EE4,
+  0xC6E00BF33DA88FC2, 0xD5A79147930AA725, 0x06CA6351E003826F, 0x142929670A0E6E70,
+  0x27B70A8546D22FFC, 0x2E1B21385C26C926, 0x4D2C6DFC5AC42AED, 0x53380D139D95B3DF,
+  0x650A73548BAF63DE, 0x766A0ABB3C77B2A8, 0x81C2C92E47EDAEE6, 0x92722C851482353B,
+  0xA2BFE8A14CF10364, 0xA81A664BBC423001, 0xC24B8B70D0F89791, 0xC76C51A30654BE30,
+  0xD192E819D6EF5218, 0xD69906245565A910, 0xF40E35855771202A, 0x106AA07032BBD1B8,
+  0x19A4C116B8D2D0C8, 0x1E376C085141AB53, 0x2748774CDF8EEB99, 0x34B0BCB5E19B48A8,
+  0x391C0CB3C5C95A63, 0x4ED8AA4AE3418ACB, 0x5B9CCA4F7763E373, 0x682E6FF3D6B2B8A3,
+  0x748F82EE5DEFB2FC, 0x78A5636F43172F60, 0x84C87814A1F0AB72, 0x8CC702081A6439EC,
+  0x90BEFFFA23631E28, 0xA4506CEBDE82BDE9, 0xBEF9A3F7B2C67915, 0xC67178F2E372532B,
+  0xCA273ECEEA26619C, 0xD186B8C721C0C207, 0xEADA7DD6CDE0EB1E, 0xF57D4F7FEE6ED178,
+  0x06F067AA72176FBA, 0x0A637DC5A2C898A6, 0x113F9804BEF90DAE, 0x1B710B35131C471B,
+  0x28DB77F523047D84, 0x32CAAB7B40C72493, 0x3C9EBE0A15C9BEBC, 0x431D67C49C100D4C,
+  0x4CC5D4BECB3E42B6, 0x597F299CFC657E2A, 0x5FCB6FAB3AD6FAEC, 0x6C44198C4A475817,
+]
+
+fn new() -> Digest {
+  return Digest { h: copy(START), block: filled(0), used: 0, total: 0 }
+}
+
+fn write(d: inout Digest, xs: View[U8]) {
+  d.total = d.total + xs.len
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    if d.used == 0 && xs.len - at >= 128 {
+      let whole = (xs.len - at) / 128 * 128
+      if simd.sha512_blocks(d.h, rounds: ROUND, xs: xs[at..at + whole]) {
+        at = at + whole
+      } else {
+        mix(d.h, xs: xs[at..at + 128])
+        at = at + 128
+      }
+    } else {
+      put(d, b: xs[at])
+      at = at + 1
+    }
+  }
+}
+
+fn sum(d: inout Digest) -> Array[U8, 64] {
+  let size: Wrap[U64] = d.total * 8
+  put(d, b: 0x80)
+  // Zeros up to the last bytes of a block, which say the size.
+  for _i in 0..128 {
+    if d.used == 112 { break }
+    put(d, b: 0)
+  }
+  for j in 112..120 { d.block[j] = 0 }
+  write_be(d.block, at: 120, value: bits(size))
+  mix(d.h, xs: d.block)
+  var out: Array[U8, 64] = filled(0)
+  for i in 0..8 { write_be(out, at: i * 8, value: d.h[i]) }
+  d = new()
+  return out
+}
+
+fn sum512(xs: View[U8]) -> Array[U8, 64] {
+  var d = new()
+  write(d, xs)
+  return sum(d)
+}
+
+fn sum384(xs: View[U8]) -> Array[U8, 48] {
+  var d = new()
+  d.h = copy(START384)
+  write(d, xs)
+  let all = sum(d)
+  var out: Array[U8, 48] = filled(0)
+  for i in 0..48 { out[i] = all[i] }
+  return out
+}
+
+/// Adds one byte, and mixes the block it fills.
+fn put(d: inout Digest, b: U8) {
+  d.block[d.used] = b
+  if d.used == 127 {
+    mix(d.h, xs: d.block)
+    d.used = 0
+  } else {
+    d.used = d.used + 1
+  }
+}
+
+fn rot(x: Wrap[U64], by: Int in 1..=63) -> Wrap[U64] {
+  return (x >> by) | (x << (64 - by))
+}
+
+fn choice(e: Wrap[U64], f: Wrap[U64], g: Wrap[U64]) -> Wrap[U64] {
+  return (g ^ (e & (f ^ g))) + (rot(e, by: 14) ^ rot(e, by: 18) ^ rot(e, by: 41))
+}
+
+fn most(a: Wrap[U64], b: Wrap[U64], c: Wrap[U64]) -> Wrap[U64] {
+  return ((a & b) | (c & (a | b))) + (rot(a, by: 28) ^ rot(a, by: 34) ^ rot(a, by: 39))
+}
+
+fn mix(h: inout Array[U64, 8], xs: View[U8])
+  requires xs.len >= 128
+{
+  if simd.sha512_blocks(h, rounds: ROUND, xs: xs[0..128]) { return }
+  var w: Array[Wrap[U64], 80] = filled(0)
+  for i in 0..16 { w[i] = read_be(xs, at: i * 8) }
+  for i in 16..80 {
+    let x = w[i - 15]
+    let y = w[i - 2]
+    w[i] = w[i - 16] + (rot(x, by: 1) ^ rot(x, by: 8) ^ (x >> 7)) + w[i - 7] + (rot(y, by: 19) ^ rot(y, by: 61) ^ (y >> 6))
+  }
+  var a: Wrap[U64] = h[0]
+  var b: Wrap[U64] = h[1]
+  var c: Wrap[U64] = h[2]
+  var d: Wrap[U64] = h[3]
+  var e: Wrap[U64] = h[4]
+  var f: Wrap[U64] = h[5]
+  var g: Wrap[U64] = h[6]
+  var k: Wrap[U64] = h[7]
+  // Eight rounds at a time, each with the names one place on: nothing has to
+  // be moved along between them.
+  for eight in 0..10 {
+    let at = eight * 8
+    k = k + ROUND[at] + w[at] + choice(e, f, g)
+    d = d + k
+    k = k + most(a, b, c)
+    g = g + ROUND[at + 1] + w[at + 1] + choice(d, f: e, g: f)
+    c = c + g
+    g = g + most(k, b: a, c: b)
+    f = f + ROUND[at + 2] + w[at + 2] + choice(c, f: d, g: e)
+    b = b + f
+    f = f + most(g, b: k, c: a)
+    e = e + ROUND[at + 3] + w[at + 3] + choice(b, f: c, g: d)
+    a = a + e
+    e = e + most(f, b: g, c: k)
+    d = d + ROUND[at + 4] + w[at + 4] + choice(a, f: b, g: c)
+    k = k + d
+    d = d + most(e, b: f, c: g)
+    c = c + ROUND[at + 5] + w[at + 5] + choice(k, f: a, g: b)
+    g = g + c
+    c = c + most(d, b: e, c: f)
+    b = b + ROUND[at + 6] + w[at + 6] + choice(g, f: k, g: a)
+    f = f + b
+    b = b + most(c, b: d, c: e)
+    a = a + ROUND[at + 7] + w[at + 7] + choice(f, f: g, g: k)
+    e = e + a
+    a = a + most(b, b: c, c: d)
+  }
+  h[0] = bits(a + h[0])
+  h[1] = bits(b + h[1])
+  h[2] = bits(c + h[2])
+  h[3] = bits(d + h[3])
+  h[4] = bits(e + h[4])
+  h[5] = bits(f + h[5])
+  h[6] = bits(g + h[6])
+  h[7] = bits(k + h[7])
+}

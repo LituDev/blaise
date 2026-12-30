@@ -1,0 +1,2 @@
+src/node.api.blz:11:6: C016 type Left contains itself
+src/node.api.blz:16:6: C016 type Right contains itself

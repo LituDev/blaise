@@ -1,0 +1,92 @@
+fn lends_its_state() { fill(cells.xs) }
+
+fn apply(at: U32, with: fn(U32) -> U32) -> U32 { return with(at) }
+
+fn gives_a_writer() {
+  parallel for part in split(0..8, size: 2) {
+    let _ = apply(part.at, with: count)
+  }
+}
+
+fn gives_a_literal_that_writes() {
+  parallel for part in split(0..8, size: 2) {
+    let _ = apply(part.at, with: fn(x) -> count(x))
+  }
+}
+
+fn gives_a_literal_that_reads(xs: inout View[U32]) {
+  parallel for part in split(xs, size: 2) {
+    let n = apply(part.at, with: fn(x) -> if x < xs.len { xs[x] } else { 0 })
+    if part.xs.len > 0 { part.xs[0] = n }
+  }
+}
+
+fn overlapping(xs: inout View[U32]) {
+  parallel for part in split(xs[0..4], b: xs[2..6], size: 2) {
+    if part.xs.len > 0 && part.b.len > 0 { part.xs[0] = part.b[0] }
+  }
+}
+
+fn moves_a_list() -> or NoMemory {
+  var xs: List[U32] = []
+  xs.push(1)?
+  parallel for part in split(0..8, size: 2) {
+    let _ = part.at
+    let _ = eat(xs)
+  }
+}
+
+fn asks_closed(c: Chan[U32, max 4]) {
+  parallel for part in split(0..8, size: 2) {
+    if c.closed() { let _ = part.at }
+  }
+}
+
+fn second_shortens() -> U32 {
+  var xs: List[U32, max 8] = [1, 2, 3]
+  parallel for part in split(xs, size: 2) {
+    if part.xs.len > 0 { part.xs[0] = 1 }
+    part.at
+  } in order |_at| {
+    xs = []
+  }
+  return xs.len
+}
+
+fn inner_changes_what_outer_lends(xs: inout View[U32]) {
+  parallel for part in split(xs, size: 8) {
+    if part.xs.len > 0 { part.xs[0] = 1 }
+    parallel for few in split(xs, size: 2) {
+      if few.xs.len > 0 { few.xs[0] = 2 }
+    }
+  }
+}
+
+fn inner_changes_a_local() -> U32 {
+  var n: U32 = 0
+  parallel for part in split(0..8, size: 4) {
+    parallel for few in split(0..4, size: 2) {
+      few.at + part.at
+    } in order |x| {
+      n = x
+    }
+  }
+  return n
+}
+
+fn fill(xs: inout View[U32])
+  reads cells
+{
+  parallel for part in split(xs, size: 2) {
+    if part.xs.len > 0 { part.xs[0] = cells.n }
+  }
+}
+
+fn count(x: U32) -> U32
+  writes cells
+{
+  cells.n = x
+  return x
+}
+
+fn eat(xs: sink List[U32]) -> U32 { return xs.len }

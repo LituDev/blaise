@@ -1,0 +1,109 @@
+use std.os
+
+/// One line of an access log, "<status> <bytes>": "200 5120".
+type Hit {
+  status: Int in 100..=599
+  size:   U32
+}
+
+/// Requests by class of status, and lines that could not be counted.
+type Tally {
+  ok:         Count
+  client:     Count
+  server:     Count
+  malformed:  Count
+  unreadable: Count
+  bytes:      Count
+}
+
+error Malformed { Malformed }
+
+state tally: Tally = Tally { ok: 0, client: 0, server: 0, malformed: 0, unreadable: 0, bytes: 0 }
+
+/// Reads "<status> <bytes>", where the status has three digits.
+fn parse(line: Text[max 4096]) -> Hit or Malformed {
+  if line.len < 5 || line[3] != 32 { fail Malformed }
+  let a = digit(line[0]) else fail Malformed
+  let b = digit(line[1]) else fail Malformed
+  let c = digit(line[2]) else fail Malformed
+  if a < 1 || a > 5 { fail Malformed }
+  var size: U32 = 0
+  for i in 4..line.len {
+    let d = digit(line[i]) else fail Malformed
+    size = narrow(size * 10 + d) else fail Malformed
+  }
+  return Hit { status: a * 100 + b * 10 + c, size: size }
+}
+
+fn digit(c: U8) -> Int in 0..=9? {
+  if c < 48 || c > 57 { return none }
+  return some(c - 48)
+}
+
+fn classify(h: Hit)
+  writes tally
+{
+  tally.bytes = tally.bytes + h.size
+  if h.status < 400 {
+    tally.ok = tally.ok + 1
+  } else if h.status < 500 {
+    tally.client = tally.client + 1
+  } else {
+    tally.server = tally.server + 1
+  }
+}
+
+/// Counts one line: a request, or a line that is not one.
+fn count(line: Bytes[max 4096], out: Out)
+  writes tally
+{
+  let text = utf8(line) else {
+    tally.unreadable = tally.unreadable + 1
+    out.write_line("Invalid")
+    return
+  }
+  let hit = parse(text) else |_e| {
+    tally.malformed = tally.malformed + 1
+    return
+  }
+  classify(hit)
+}
+
+/// Counts every line of the log. A line too long to read is reported and
+/// skipped.
+fn scan(fs: Fs, out: Out) -> or os.OsError
+  writes tally
+{
+  var log = os.open(fs, path: "access.log")?
+  var line: Bytes[max 4096] = []
+  while true {
+    let _ = os.read_line(log, into: line) else |e| match e {
+      End     -> return
+      TooLong -> {
+        tally.unreadable = tally.unreadable + 1
+        out.write_line(describe(e))
+        continue
+      }
+      _ -> fail e
+    }
+    count(line, out)
+  }
+}
+
+fn main(sys: System) -> Exit
+  writes tally
+{
+  scan(sys.fs, out: sys.stderr) else |e| {
+    tally.unreadable = tally.unreadable + 1
+    sys.stderr.write_line(describe(e))
+  }
+  sys.stdout.write_line(describe(tally.ok))
+  sys.stdout.write_line(describe(tally.client))
+  sys.stdout.write_line(describe(tally.server))
+  sys.stdout.write_line(describe(tally.malformed))
+  sys.stdout.write_line(describe(tally.bytes))
+  if tally.unreadable != 0 {
+    return Exit.Failure
+  }
+  return Exit.Success
+}

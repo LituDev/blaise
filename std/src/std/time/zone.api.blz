@@ -1,0 +1,45 @@
+// The time of day in a place: how far it is from UTC, and when that changes. The
+// rules are those of the system's time zone files, one for each place, such as
+// "Europe/Paris".
+//
+//   var paris: Bytes = []
+//   zone.load(fs, name: "Europe/Paris", out: paris)?
+//   let z = zone.find(paris, at: ms / 1000)?
+//   let there = time.date(ms + z.offset * 1000)
+//
+// Seconds are counted from the start of 1970.
+
+/// `offset` is in seconds, more to the east. The same holds from `from` until
+/// `until`, or longer.
+type Zone {
+  offset: Int in -604800..=694800
+  summer: Bool
+  /// "CET", or "+03" for one that has no name.
+  name:  Text[max 32]
+  from:  I64
+  until: I64
+}
+
+/// NotFound: there is no such place, or the system has no such files, as on
+/// Windows.
+error ZoneError { NotFound, Malformed, TooLong, NoMemory }
+
+/// Reads the rules of a place in place of what `out` held. "UTC" is always there.
+fn load(fs: FsRead, name: Text[max 64], out: inout Bytes) -> or ZoneError
+
+/// Reads those of the place the machine is set to.
+fn load_local(fs: FsRead, out: inout Bytes) -> or ZoneError
+
+/// What holds at a second of the years 1 to 9999.
+fn find(rules: View[U8], at: Int in -62135596800..=253402300799) -> Zone or ZoneError
+
+/// The second that a clock there shows as `shown`, counted as if it showed UTC.
+/// Of a time that is shown twice, or never, it is one of those next to it.
+fn to_utc(rules: View[U8], shown: Int in -62135596800..=253402300799) -> I64 or ZoneError
+
+/// "+01:00", as ISO 8601 has it after a time; seconds are left out.
+fn format(offset: Int in -604800..=694800) -> Text[max 8]
+
+example "how far" {
+  expect format(3600) == "+01:00" && format(-12600) == "-03:30"
+}

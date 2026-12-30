@@ -1,0 +1,5 @@
+src/r.blz:2:15: V002 index at is not proven below buf.len (expected 0 <= at < buf.len)
+src/r.blz:3:15: V001 a + a has range 0..=510, not proven to fit U8 (expected 0 <= a + a <= 255)
+src/r.blz:10:9: V001 i + 1 has range 1..=11, not proven to fit Int in 0..=10 (expected 0 <= i + 1 <= 10)
+src/r.blz:12:12: C010 an integer literal needs a type; write let _k: T = ...
+src/r.blz:17:13: C013 the loop variable has range 0..=18446744073709551616, which does not fit I64 or U64 (expected bounds whose range fits I64 or U64)

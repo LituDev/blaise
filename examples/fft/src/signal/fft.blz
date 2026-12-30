@@ -1,0 +1,242 @@
+use std.math
+
+fn prepare(n: Int in 1..=4096, inverse: Bool, plan: set Plan) -> or FftError {
+  plan = Plan { n, inverse, passes: [], order: [], roots: [] }
+  let turn = if inverse { 6.283185307179586 } else { -6.283185307179586 }
+  for i in 0..n {
+    plan.roots.push(root(turn * to_f64(i) / to_f64(n))) else fail BadLength
+    plan.order.push(0) else fail BadLength
+  }
+  // Factors of 4 first, then 2, 3, 5 and every odd number after.
+  var left: Int in 1..=4096 = n
+  var p: Int in 2..=4099 = 4
+  while left > 1 {
+    if left % p != 0 {
+      p = next_factor(p, left)
+      continue
+    }
+    let m = left / p
+    if p > 4096 || m == 0 { fail BadLength }
+    add_pass(plan, radix: p, m)?
+    left = m
+  }
+  read_order(plan)
+}
+
+fn transform(plan: Plan, input: List[Complex, max 4096], out: inout List[Complex, max 4096]) -> or FftError {
+  if input.len != plan.n || plan.order.len != plan.n { fail BadLength }
+  out = []
+  for i in plan.order {
+    if i >= input.len { fail BadLength }
+    out.push(input[i]) else fail BadLength
+  }
+  var k: Int in 0..=12 = plan.passes.len
+  while k > 0 {
+    k = k - 1
+    let pass = plan.passes[k]
+    if pass.at + (pass.radix - 1) * pass.m > plan.roots.len { fail BadLength }
+    run(plan, pass, out)
+  }
+}
+
+fn root(phase: F64) -> Complex {
+  return Complex { re: to_f32(math.cos(phase)) else 0.0, im: to_f32(math.sin(phase)) else 0.0 }
+}
+
+fn next_factor(p: Int in 2..=4099, left: Int in 1..=4096) -> Int in 2..=4099 {
+  if p == 4 { return 2 }
+  if p == 2 { return 3 }
+  if p * p > left { return max(left, 2) }
+  return min(p + 2, 4099)
+}
+
+/// Adds a pass and its roots: for each point j after the first, the m powers
+/// of the j-th root, side by side so that a pass reads them in order.
+fn add_pass(plan: inout Plan, radix: Int in 2..=4096, m: Int in 1..=4096) -> or FftError {
+  plan.passes.push(Pass { radix, m, at: plan.roots.len }) else fail BadLength
+  let step = plan.n / (radix * m)
+  for j in 1..radix {
+    for u in 0..m {
+      let i = (j * u * step) % plan.n
+      if i >= plan.roots.len { fail BadLength }
+      let w = plan.roots[i]
+      plan.roots.push(w) else fail BadLength
+    }
+  }
+}
+
+/// Where each place of the output starts from in the input: the digits of its
+/// index, in the passes' radices, the other way round.
+fn read_order(plan: inout Plan) {
+  for i in 0..plan.order.len {
+    var rest: Int in 0..=4095 = i
+    var stride: Int in 1..=4096 = 1
+    var from: Int in 0..=4095 = 0
+    for pass in plan.passes {
+      from = min(from + rest / pass.m * stride, 4095)
+      rest = rest % pass.m
+      stride = min(stride * pass.radix, 4096)
+    }
+    if i < plan.order.len { plan.order[i] = from }
+  }
+}
+
+fn run(plan: Plan, pass: Pass, out: inout List[Complex, max 4096])
+  requires pass.at + (pass.radix - 1) * pass.m <= plan.roots.len
+{
+  let m = pass.m
+  var at: Int in 0..=4096 = 0
+  if pass.radix == 4 {
+    let side: F32 = if plan.inverse { -1.0 } else { 1.0 }
+    while out.len - at >= 4 * m {
+      four(plan.roots, w: pass.at, m, side, at, out)
+      at = at + 4 * m
+    }
+  } else if pass.radix == 2 {
+    while out.len - at >= 2 * m {
+      two(plan.roots, w: pass.at, m, at, out)
+      at = at + 2 * m
+    }
+  } else if pass.radix == 3 {
+    let side: F32 = if plan.inverse { 0.8660254037844386 } else { -0.8660254037844386 }
+    while out.len - at >= 3 * m {
+      three(plan.roots, w: pass.at, m, side, at, out)
+      at = at + 3 * m
+    }
+  } else if pass.radix == 5 {
+    let side: F32 = if plan.inverse { 1.0 } else { -1.0 }
+    while out.len - at >= 5 * m {
+      five(plan.roots, w: pass.at, m, side, at, out)
+      at = at + 5 * m
+    }
+  } else {
+    while out.len - at >= pass.radix * m {
+      any(plan, radix: pass.radix, m, at, out)
+      at = at + pass.radix * m
+    }
+  }
+}
+
+fn add(a: Complex, b: Complex) -> Complex {
+  return Complex { re: a.re + b.re, im: a.im + b.im }
+}
+
+fn sub(a: Complex, b: Complex) -> Complex {
+  return Complex { re: a.re - b.re, im: a.im - b.im }
+}
+
+fn mul(a: Complex, b: Complex) -> Complex {
+  return Complex { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }
+}
+
+/// a + b turned a quarter and scaled by t; with -t it turns the other way.
+fn turned(a: Complex, b: Complex, t: F32) -> Complex {
+  return Complex { re: a.re + t * b.im, im: a.im - t * b.re }
+}
+
+fn two(roots: List[Complex, max 16384], w: Int in 0..=16384, m: Int in 1..=4096, at: Int in 0..=4096, out: inout List[Complex, max 4096])
+  requires at + 2 * m <= out.len && w + m <= roots.len
+{
+  for u in 0..m {
+    let a = out[at + u]
+    let b = mul(out[at + m + u], b: roots[w + u])
+    out[at + u] = add(a, b)
+    out[at + m + u] = sub(a, b)
+  }
+}
+
+fn three(roots: List[Complex, max 16384], w: Int in 0..=16384, m: Int in 1..=4096, side: F32, at: Int in 0..=4096, out: inout List[Complex, max 4096])
+  requires at + 3 * m <= out.len && w + 2 * m <= roots.len
+{
+  for u in 0..m {
+    let a = out[at + u]
+    let b = mul(out[at + m + u], b: roots[w + u])
+    let c = mul(out[at + 2 * m + u], b: roots[w + m + u])
+    let sum = add(b, b: c)
+    let diff = sub(b, b: c)
+    let mid = Complex { re: a.re - 0.5 * sum.re, im: a.im - 0.5 * sum.im }
+    out[at + u] = add(a, b: sum)
+    out[at + m + u] = turned(mid, b: diff, t: -side)
+    out[at + 2 * m + u] = turned(mid, b: diff, t: side)
+  }
+}
+
+fn four(roots: List[Complex, max 16384], w: Int in 0..=16384, m: Int in 1..=4096, side: F32, at: Int in 0..=4096, out: inout List[Complex, max 4096])
+  requires at + 4 * m <= out.len && w + 3 * m <= roots.len
+{
+  for u in 0..m {
+    let a = out[at + u]
+    let b = mul(out[at + m + u], b: roots[w + u])
+    let c = mul(out[at + 2 * m + u], b: roots[w + m + u])
+    let d = mul(out[at + 3 * m + u], b: roots[w + 2 * m + u])
+    let even = add(a, b: c)
+    let odd = sub(a, b: c)
+    let sum = add(b, b: d)
+    let diff = sub(b, b: d)
+    out[at + u] = add(even, b: sum)
+    out[at + m + u] = turned(odd, b: diff, t: side)
+    out[at + 2 * m + u] = sub(even, b: sum)
+    out[at + 3 * m + u] = turned(odd, b: diff, t: -side)
+  }
+}
+
+/// The cosines and sines are those of a fifth and two fifths of a turn.
+fn five(roots: List[Complex, max 16384], w: Int in 0..=16384, m: Int in 1..=4096, side: F32, at: Int in 0..=4096, out: inout List[Complex, max 4096])
+  requires at + 5 * m <= out.len && w + 4 * m <= roots.len
+{
+  let c1: F32 = 0.30901699437494745
+  let c2: F32 = -0.8090169943749475
+  let s1 = side * 0.9510565162951535
+  let s2 = side * 0.5877852522924731
+  for u in 0..m {
+    let a = out[at + u]
+    let b = mul(out[at + m + u], b: roots[w + u])
+    let c = mul(out[at + 2 * m + u], b: roots[w + m + u])
+    let d = mul(out[at + 3 * m + u], b: roots[w + 2 * m + u])
+    let e = mul(out[at + 4 * m + u], b: roots[w + 3 * m + u])
+    let sum = add(b, b: e)
+    let diff = sub(b, b: e)
+    let sum2 = add(c, b: d)
+    let diff2 = sub(c, b: d)
+    let near = Complex { re: a.re + sum.re * c1 + sum2.re * c2, im: a.im + sum.im * c1 + sum2.im * c2 }
+    let far = Complex { re: a.re + sum.re * c2 + sum2.re * c1, im: a.im + sum.im * c2 + sum2.im * c1 }
+    let near_turn = Complex { re: diff.re * s1 + diff2.re * s2, im: diff.im * s1 + diff2.im * s2 }
+    let far_turn = Complex { re: diff.re * s2 - diff2.re * s1, im: diff.im * s2 - diff2.im * s1 }
+    out[at + u] = add(a, b: add(sum, b: sum2))
+    out[at + m + u] = turned(near, b: near_turn, t: -1.0)
+    out[at + 4 * m + u] = turned(near, b: near_turn, t: 1.0)
+    out[at + 2 * m + u] = turned(far, b: far_turn, t: -1.0)
+    out[at + 3 * m + u] = turned(far, b: far_turn, t: 1.0)
+  }
+}
+
+/// Any other radix, by the definition of the transform.
+fn any(plan: Plan, radix: Int in 2..=4096, m: Int in 1..=4096, at: Int in 0..=4096, out: inout List[Complex, max 4096])
+  requires at + radix * m <= out.len
+{
+  let step = plan.n / (radix * m)
+  for u in 0..m {
+    var points: List[Complex, max 4096] = []
+    var from: Int in 0..=8192 = at + u
+    while from < out.len && points.len < radix {
+      points.push(out[from]) else return
+      from = from + m
+    }
+    var k: Int in 0..=8192 = u
+    while at + k < out.len && k < radix * m {
+      out[at + k] = spread(plan, points, stride: (step * k) % plan.n)
+      k = k + m
+    }
+  }
+}
+
+/// The sum of the points, each turned `stride` roots more than the last.
+fn spread(plan: Plan, points: List[Complex, max 4096], stride: Int in 0..=4095) -> Complex {
+  var sum = Complex { re: 0.0, im: 0.0 }
+  var i: Int in 0..=4095 = 0
+  for p in points {
+    if i < plan.roots.len { sum = add(sum, b: mul(p, b: plan.roots[i])) }
+    i = (i + stride) % plan.n
+  }
+  return sum
+}

@@ -1,0 +1,123 @@
+use std.unicode.utf8
+
+/// A line: which of the cells are its own, without what is after its last tab.
+type Line {
+  first: Int in 0..=2147483647
+  cells: Int in 0..=2147483647
+}
+
+fn plain() -> Options {
+  return Options { min_width: 0, padding: 2, fill: 32, tab_width: 8, right: false, bars: false }
+}
+
+fn align(xs: View[U8], o: Options, out: inout Bytes) -> or NoMemory {
+  var lines: List[Line] = []
+  var widths: List[U32] = []
+  measure(xs, lines, widths)?
+  var columns: List[U32] = []
+  columns.append(widths)?
+  even(lines, o, widths: columns)
+  var at: Int in 0..=2147483647 = 0
+  for l in lines {
+    for k in 0..l.cells {
+      let end = stop(xs, from: at)
+      let cell = l.first + k
+      let wide = if cell < widths.len { widths[cell] } else { 0 }
+      let to = if cell < columns.len { columns[cell] } else { 0 }
+      if k > 0 && o.bars { out.push(0x7C)? }
+      if o.right && o.fill != 9 { pad(o, wide, to, out)? }
+      if at <= end && end <= xs.len { out.append(xs[at..end])? }
+      if !o.right || o.fill == 9 { pad(o, wide, to, out)? }
+      at = min(end + 1, 2147483647)
+    }
+    if l.cells > 0 && o.bars { out.push(0x7C)? }
+    let end = line_end(xs, from: at)
+    if at <= end && end <= xs.len { out.append(xs[at..end])? }
+    if end < xs.len { out.push(10)? }
+    at = min(end + 1, 2147483647)
+  }
+}
+
+/// Where the cell ends that starts at `from`.
+fn stop(xs: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647 {
+  var at = from
+  while at < xs.len && xs[at] != 9 && xs[at] != 10 { at = at + 1 }
+  return at
+}
+
+fn line_end(xs: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647 {
+  var at = from
+  while at < xs.len && xs[at] != 10 { at = at + 1 }
+  return at
+}
+
+/// Finds the lines, and how many characters each cell has.
+fn measure(xs: View[U8], lines: inout List[Line], widths: inout List[U32]) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  var l = Line { first: 0, cells: 0 }
+  var wide: Int in 0..=4294967295 = 0
+  while at < xs.len {
+    let c = xs[at]
+    if c == 10 {
+      lines.push(l)?
+      l = Line { first: min(widths.len, 2147483647), cells: 0 }
+      wide = 0
+    } else if c == 9 {
+      widths.push(wide)?
+      l.cells = min(l.cells + 1, 2147483647)
+      wide = 0
+    } else {
+      wide = min(wide + 1, 4294967295)
+      at = at + utf8.look(xs, at).size
+      continue
+    }
+    at = at + 1
+  }
+  lines.push(l)?
+}
+
+/// Makes the cells of a column as wide as the widest, for each run of lines
+/// that have it.
+fn even(lines: List[Line], o: Options, widths: inout View[U32]) {
+  var column: Int in 0..=2147483647 = 0
+  var more = true
+  while more {
+    more = false
+    var from: Int in 0..=4294967296 = 0
+    while from < lines.len {
+      if lines[from].cells <= column {
+        from = from + 1
+        continue
+      }
+      more = true
+      from = run_of(lines, from, column, o, widths)
+    }
+    column = min(column + 1, 2147483647)
+  }
+}
+
+/// The same for the run that starts at `from`; gives the line after it.
+fn run_of(lines: List[Line], from: Int in 0..=4294967296, column: Int in 0..=2147483647, o: Options, widths: inout View[U32]) -> Int in 0..=4294967296 {
+  var most: U32 = o.min_width
+  var end = from
+  while end < lines.len && lines[end].cells > column {
+    let i = lines[end].first + column
+    if i < widths.len { most = max(most, min(widths[i] + o.padding, 4294967295)) }
+    end = end + 1
+  }
+  if o.fill == 9 { most = min((most + o.tab_width - 1) / o.tab_width * o.tab_width, 4294967295) }
+  for k in from..max(end, from) {
+    if k < lines.len {
+      let i = lines[k].first + column
+      if i < widths.len { widths[i] = most }
+    }
+  }
+  return max(end, min(from + 1, 4294967296))
+}
+
+/// Fills a cell of `wide` characters up to `to`.
+fn pad(o: Options, wide: U32, to: U32, out: inout Bytes) -> or NoMemory {
+  let left = max(to - wide, 0)
+  let n = if o.fill == 9 { (left + o.tab_width - 1) / o.tab_width } else { left }
+  for _i in 0..n { out.push(o.fill)? }
+}

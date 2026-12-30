@@ -1,0 +1,58 @@
+type Holder {
+  xs: View[U8]
+}
+
+fn gives(xs: View[U8]) -> View[U8] {
+  return xs
+}
+
+fn changes(xs: inout View[U8]) {
+  xs[0] = 1
+}
+
+fn moves(xs: sink View[U8]) -> U8 {
+  return xs.len & 1
+}
+
+fn nested(xs: View[View[U8]]) -> U8 {
+  return 0
+}
+
+fn wrong(xs: View[U8]) -> U8 {
+  let kept: View[U8] = xs
+  let moved = xs
+  let words: Array[U16, 2] = [1, 2]
+  return take(xs) + take(words) + xs[0]
+}
+
+fn overlap(xs: Bytes) -> U8 {
+  var own: Bytes = []
+  if xs.len > 9 { own = [] }
+  both(own, ys: own)
+  return take(own) & 1
+}
+
+fn within(p: inout Parts, q: inout Parts) -> U8 {
+  if p.a.len == 0 || p.b.len == 0 { return 0 }
+  part(p.a, ys: p.a)
+  part(p.a, ys: p.b)
+  whole(p, ys: p.b)
+  whole(q, ys: p.b)
+  return p.a[0] | p.b[0]
+}
+
+fn take(xs: View[U8]) -> U8 {
+  return if xs.len > 0 { xs[0] & 7 } else { 0 }
+}
+
+fn both(xs: View[U8], ys: inout Bytes) {
+  if ys.len > 0 && xs.len > 0 { ys[0] = xs[0] }
+}
+
+fn part(xs: View[U8], ys: inout Bytes[max 8]) {
+  if xs.len > 8 { ys = [] }
+}
+
+fn whole(p: inout Parts, ys: inout Bytes[max 8]) {
+  if p.a.len > ys.len { ys = [] }
+}

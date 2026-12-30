@@ -1,0 +1,133 @@
+use std.bytes
+use std.strconv
+use std.strings
+use std.unicode
+use std.unicode.utf16
+use std.unicode.utf8
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "upper" {
+    strings.to_upper(a, out) else fail Refused
+  } else if op == "lower" {
+    strings.to_lower(a, out) else fail Refused
+  } else if op == "fold" {
+    out.push(if strings.equal_fold(a, b) { 1 } else { 0 }) else fail Refused
+  } else if op == "replace" {
+    strings.replace(a, part: b, by: "<>", most: 2, out) else fail Refused
+  } else if op == "replace_all" {
+    strings.replace_all(a, part: b, by: "", out) else fail Refused
+  } else if op == "valid" {
+    strings.to_valid(a, with: "?", out) else fail Refused
+  } else if op == "quote" {
+    strconv.quote(a, out) else fail Refused
+  } else if op == "unquote" {
+    strconv.unquote(a, out) else fail Refused
+  } else if op == "utf16" {
+    var wide: List[U16] = []
+    utf16.encode(a, out: wide) else fail Refused
+    utf16.decode(wide, out) else fail Refused
+  } else if op == "kinds" {
+    kinds(a, out) else fail Refused
+  } else if op == "places" {
+    places(a, b, out) else fail Refused
+  } else if op == "pieces" {
+    pieces(a, b, out) else fail Refused
+  } else if op == "numbers" {
+    numbers(a, b, out)?
+  } else {
+    fail Unknown
+  }
+}
+
+/// What std.unicode says of each character.
+fn kinds(a: View[U8], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < a.len {
+    let r = utf8.look(a, at)
+    at = at + r.size
+    let is_so: Array[Bool, 14] = [
+      unicode.is_letter(r.c), unicode.is_upper(r.c), unicode.is_lower(r.c), unicode.is_title(r.c), unicode.is_digit(r.c),
+      unicode.is_number(r.c), unicode.is_mark(r.c), unicode.is_punct(r.c), unicode.is_symbol(r.c), unicode.is_space(r.c),
+      unicode.is_control(r.c), unicode.is_print(r.c), unicode.is_graphic(r.c), utf8.rune_len(r.c) == r.size,
+    ]
+    for x in is_so { out.push(if x { 0x31 } else { 0x30 })? }
+  }
+}
+
+fn put(n: Int in 0..=2147483648?, out: inout Bytes) -> or NoMemory {
+  out.append(if n is some(x) { describe(x) } else { "-" })?
+  out.push(32)?
+}
+
+fn places(a: View[U8], b: View[U8], out: inout Bytes) -> or NoMemory {
+  put(widen(bytes.index(a, part: b)), out)?
+  put(widen(bytes.last_index(a, part: b)), out)?
+  put(widen(bytes.index_any(a, any: b)), out)?
+  if b.len > 0 {
+    put(widen(bytes.index_byte(a, b: b[0])), out)?
+    put(widen(bytes.last_index_byte(a, b: b[0])), out)?
+  }
+  put(some(bytes.count(a, part: b)), out)?
+  out.append(describe(bytes.compare(a, b)))?
+  out.append(describe(bytes.has_prefix(a, part: b)))?
+  out.append(describe(bytes.has_suffix(a, part: b)))?
+  out.append(describe(utf8.valid(a)))?
+  out.append(describe(utf8.full_rune(a)))?
+  runes(a, out)?
+}
+
+fn runes(a: View[U8], out: inout Bytes) -> or NoMemory {
+  let n = utf8.rune_count(a) else |e| {
+    out.append(describe(e))?
+    return
+  }
+  out.append(describe(n))?
+}
+
+fn widen(n: Int in 0..=2147483647?) -> Int in 0..=2147483648? {
+  if n is some(x) { return some(x) }
+  return none
+}
+
+fn pieces(a: View[U8], b: View[U8], out: inout Bytes) -> or NoMemory {
+  let s = bytes.trim_space(a)
+  out.append(a[s.at..s.at + s.len])?
+  out.push(124)?
+  let t = bytes.trim(a, cut: b)
+  out.append(a[t.at..t.at + t.len])?
+  out.push(124)?
+  if bytes.cut(a, sep: b) is some(c) {
+    out.append(a[0..c.before])?
+    out.push(126)?
+    out.append(a[c.after..])?
+  }
+  var at: Int in 0..=2147483647 = 0
+  while bytes.fields_seq(a, at) is some(f) {
+    out.append(a[f.at..f.at + f.len])?
+    out.push(124)?
+  }
+  if b.len == 0 { return }
+  at = 0
+  while bytes.split_seq(a, sep: b[0], at) is some(f) {
+    out.append(a[f.at..f.at + f.len])?
+    out.push(124)?
+  }
+}
+
+/// The number `a` in the base of b[0], written in it again.
+fn numbers(a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if b.len == 0 { fail Refused }
+  let base: Int in 0..=36 = b[0] % 37
+  if base == 1 { fail Refused }
+  let n = strconv.parse_int(a, base) else |e| {
+    out.append(describe(e)) else fail Refused
+    0
+  }
+  let to: Int in 2..=36 = max(base, 2)
+  out.append(strconv.format_int(n, base: to)) else fail Refused
+  let u = strconv.parse_uint(a, base) else |e| {
+    out.append(describe(e)) else fail Refused
+    0
+  }
+  out.append(strconv.format_uint(u, base: to)) else fail Refused
+}

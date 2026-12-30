@@ -1,0 +1,37 @@
+// RESP, what a Redis client and its server say to each other: a command is a
+// list of byte strings, "*2\r\n$3\r\nGET\r\n$1\r\nk\r\n", or a line of words typed
+// by hand.
+
+/// Where an argument is in the bytes that came.
+type Span {
+  at:  Int in 0..=2147483647
+  len: Int in 0..=2147483647
+}
+
+/// Partial: the rest is still to come.
+error RespError { Partial, Malformed }
+
+/// Reads the command at `at`, and says where the next one starts.
+fn command(xs: View[U8], at: Int in 0..=2147483647, args: inout List[Span, max 1024]) -> Int in 0..=2147483647 or RespError
+  ensures result > at
+
+fn simple(out: inout Bytes[max 262144], text: Text[max 128])
+
+fn failure(out: inout Bytes[max 262144], text: Text[max 128])
+
+fn number(out: inout Bytes[max 262144], n: I64)
+
+/// The start of a byte string of `len` bytes, and `none` of one that is not.
+fn bulk(out: inout Bytes[max 262144], len: U32?)
+
+fn list(out: inout Bytes[max 262144], len: U32)
+
+/// The end of a byte string.
+fn end(out: inout Bytes[max 262144])
+
+example "a command" {
+  var args: List[Span, max 1024] = []
+  let next = command("*2\r\n$3\r\nGET\r\n$1\r\nk\r\n", at: 0, args) else fail
+  expect next == 20 && args.len == 2
+  expect args.get(1) == some(Span { at: 17, len: 1 })
+}

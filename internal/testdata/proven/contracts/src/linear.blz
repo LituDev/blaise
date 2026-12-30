@@ -1,0 +1,45 @@
+// Stage 4 corpus: true contracts from realistic code. The checker must prove
+// every one of them (TestCheckClean); internal/testdata/unproven/contracts holds false ones.
+
+type Span {
+  lo: Int in 0..=1000
+  hi: Int in 0..=1000
+}
+
+error ParseError { Short }
+
+fn clamp_to(x: I32, lo: I32, hi: I32) -> I32 {
+  if x < lo { return lo }
+  if x > hi { return hi }
+  return x
+}
+
+fn abs_diff(a: U32, b: U32) -> U32 {
+  if a >= b { return a - b }
+  return b - a
+}
+
+fn max_of(a: I64, b: I64) -> I64 {
+  if a > b { return a }
+  return b
+}
+
+fn skip_header(buf: Bytes[max 1500], at: Int in 0..=1500) -> Int in 0..=1500 or ParseError {
+  if buf.len - at < 4 { fail Short }
+  return at + 4
+}
+
+fn bump(c: inout Int in 0..=100) {
+  c = c + 1
+}
+
+fn widen(s: Span, by: Int in 0..=10) -> Span {
+  let lo = if s.lo < by { 0 } else { s.lo - by }
+  return Span { lo, hi: s.hi + by }
+}
+
+fn sign(x: I32) -> Int in -1..=1 {
+  if x < 0 { return -1 }
+  if x == 0 { return 0 }
+  return 1
+}

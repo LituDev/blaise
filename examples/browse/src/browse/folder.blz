@@ -1,0 +1,139 @@
+use std.bytes
+use std.os
+use std.path
+use std.slices
+
+fn enter(fs: Fs, path: View[U8]) -> or FolderError {
+  let clean = tidy(path, name: "")?
+  var d = os.open_dir(fs, path: clean) else |e| fail match e {
+    NotFound -> NoFolder
+    Denied   -> Denied
+    _        -> Failed
+  }
+  folder.items.truncate(0)
+  folder.more = false
+  folder.path = clean
+  folder.chosen = 0
+  var name: Bytes[max 1024] = []
+  while true {
+    let _ = os.next_name(d, into: name) else |e| {
+      if e == End { break }
+      fail Failed
+    }
+    if name.len > 0 && name[0] == 0x2E && !folder.hidden { continue }
+    let item = look(fs, name)?
+    if folder.items.len < 4096 { folder.items.push(item) else fail Failed } else { folder.more = true }
+  }
+  slices.sort_func(folder.items, before: first)
+}
+
+fn leave(fs: Fs) -> or FolderError {
+  let here = copy(folder.path)
+  var name: Bytes[max 4096] = []
+  name.append(here) else fail Failed
+  let b = path.base(name)
+  if b.at + b.len > name.len { fail Failed }
+  name = tail(name, from: b.at, len: b.len)
+  let up = tidy(here, name: "..")?
+  enter(fs, path: up)?
+  for i in 0..folder.items.len {
+    if i < folder.items.len && i <= 4095 {
+      if bytes.equal(folder.items[i].name, b: name) { folder.chosen = i }
+    }
+  }
+}
+
+fn toggle_hidden(fs: Fs) -> or FolderError {
+  folder.hidden = !folder.hidden
+  let here = copy(folder.path)
+  enter(fs, path: here)?
+}
+
+fn move_by(n: Int in -5000..=5000) {
+  let last = max(folder.items.len - 1, 0)
+  folder.chosen = clamp(folder.chosen + n, lo: 0, hi: min(last, 4095))
+}
+
+fn jump(letter: U8) {
+  let n = folder.items.len
+  for i in 1..=n {
+    let at = (folder.chosen + i) % max(n, 1)
+    if at >= folder.items.len || at > 4095 { return }
+    let t = copy(folder.items[at].name)
+    if t.len > 0 && (t[0] | 32) == (letter | 32) {
+      folder.chosen = at
+      return
+    }
+  }
+}
+
+fn path() -> Text[max 4096] {
+  return copy(folder.path)
+}
+
+fn len() -> Int in 0..=4096 {
+  return folder.items.len
+}
+
+fn chosen() -> Int in 0..=4095 {
+  return folder.chosen
+}
+
+fn item(at: Int in 0..=8191) -> Item? {
+  return if at < folder.items.len { some(copy(folder.items[at])) } else { none }
+}
+
+fn chosen_path() -> Text[max 4096]? {
+  if folder.chosen >= folder.items.len { return none }
+  let p = tidy(folder.path, name: folder.items[folder.chosen].name) else |e| return missing(e)
+  return some(p)
+}
+
+fn tail(xs: Bytes[max 4096], from: Int in 0..=2147483647, len: Int in 0..=2147483647) -> Bytes[max 4096]
+  requires from + len <= xs.len
+{
+  var out: Bytes[max 4096] = []
+  out.append(xs[from..from + len]) else return out
+  return out
+}
+
+/// A path too long to be one is none.
+fn missing(e: FolderError) -> Text[max 4096]? {
+  return if e == TooLong { none } else { some("") }
+}
+
+fn tidy(at: View[U8], name: View[U8]) -> Text[max 4096] or FolderError {
+  var out: Bytes = []
+  path.join(at, b: name, out) else fail Failed
+  var held: Bytes[max 4096] = []
+  held.append(out) else fail TooLong
+  return utf8(held) else fail Failed
+}
+
+/// What there is to say of a name. One that is not UTF-8 is shown as such, and
+/// cannot be opened.
+fn look(fs: Fs, name: View[U8]) -> Item or FolderError
+  reads folder
+{
+  var held: Bytes[max 256] = []
+  held.append(name) else fail TooLong
+  let shown = utf8(held) else "?"
+  let full = tidy(folder.path, name: shown)?
+  var folderish = false
+  var size: U64 = 0
+  var info: os.Info
+  os.stat(fs, path: full, out: info) else |e| {
+    // A link to nothing, or one that went away since.
+    if e == HasNul { fail Failed }
+    return Item { name: shown, folder: false, size: 0 }
+  }
+  folderish = info.folder
+  size = if info.size > 0 { info.size } else { 0 }
+  return Item { name: shown, folder: folderish, size }
+}
+
+/// Folders before files, and each by name.
+fn first(a: Item, b: Item) -> Bool {
+  if a.folder != b.folder { return a.folder }
+  return bytes.compare(a.name, b: b.name) < 0
+}

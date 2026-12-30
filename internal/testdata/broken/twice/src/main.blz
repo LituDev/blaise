@@ -1,0 +1,27 @@
+// A name is declared once, wherever its module is: the first alone would count, and
+// the second zero, which divides by 0, would be neither checked nor run.
+
+const LIMIT: U8 = 3
+
+const LIMIT: U8 = 4
+
+type Note {
+  a: U8
+}
+
+type Note {
+  b: U8
+}
+
+fn main(_sys: System) -> Exit {
+  let n = Note { a: LIMIT }
+  return if zero(n.a) == 3 { Exit.Success } else { Exit.Failure }
+}
+
+fn zero(a: U8) -> U8 {
+  return a
+}
+
+fn zero(a: U8) -> U8 {
+  return a / 0
+}

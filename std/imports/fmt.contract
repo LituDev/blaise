@@ -1,0 +1,20 @@
+// std.fmt: numbers written out. `describe` writes them plainly.
+import cpp "cstdio" {
+  /// With `digits` digits after the point: fixed(2.5, digits: 2) is "2.50".
+  fn fixed(x: F64, digits: Int in 0..=17) -> Text[max 336]
+    = "[](double x, int d) -> const char* { static thread_local char b[352]; std::snprintf(b, sizeof b, \"%.*f\", d, x); return b; }($x, static_cast<int>($digits))"
+    nothrow
+    never blocks from docs
+
+  /// In hexadecimal, with zeros in front up to `width` digits.
+  fn hex(x: U64, width: Int in 1..=16) -> Text[max 16]
+    = "[](unsigned long long x, int w) -> const char* { static thread_local char b[24]; std::snprintf(b, sizeof b, \"%0*llx\", w, x); return b; }($x, static_cast<int>($width))"
+    nothrow
+    never blocks from docs
+
+  /// In decimal, with spaces in front up to `width` places.
+  fn column(x: I64, width: Int in 1..=64) -> Text[max 64]
+    = "[](long long x, int w) -> const char* { static thread_local char b[72]; std::snprintf(b, sizeof b, \"%*lld\", w, x); return b; }($x, static_cast<int>($width))"
+    nothrow
+    never blocks from docs
+}

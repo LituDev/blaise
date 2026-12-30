@@ -1,0 +1,289 @@
+// The parts of the library that need the system, against Go's: the first
+// argument says which, and those after it are for that one.
+use std.crypto.hpke
+use std.crypto.mlkem
+use std.hash.maphash
+use std.log.slog
+use std.net.http.cookiejar
+use std.net.smtp
+use std.os
+use std.os.files
+use std.os.user
+use std.strconv
+use std.time.zone
+
+error Stop { File(os.OsError), Files(files.FilesError), User(user.UserError), Zone(zone.ZoneError), Log(slog.SlogError), Seal(hpke.HpkeError), Kem(mlkem.KemError), Usage }
+
+fn main(sys: System) -> Exit
+  writes cookiejar.jar
+{
+  run(sys) else |e| {
+    sys.stdout.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or Stop
+  writes cookiejar.jar
+{
+  let what = arg(sys, at: 0)?
+  if what == "tree" {
+    tree(sys)?
+  } else if what == "facts" {
+    facts(sys)?
+  } else if what == "who" {
+    who(sys)?
+  } else if what == "zone" {
+    here(sys)?
+  } else if what == "log" {
+    lines(sys)?
+  } else if what == "seal" {
+    seals(sys)?
+  } else if what == "jar" {
+    jar(sys)?
+  } else if what == "mail" {
+    mail(sys)?
+  } else {
+    fail Usage
+  }
+}
+
+fn arg(sys: System, at: Int in 0..=99) -> Text[max 4096] or Stop {
+  var held: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at, into: held) else fail Usage
+  return utf8(held) else fail Usage
+}
+
+/// Prints bytes that are text.
+fn say(sys: System, xs: View[U8]) {
+  var held: Bytes[max 4096] = []
+  held.append(xs) else |e| {
+    sys.stdout.write_line(describe(e))
+    return
+  }
+  sys.stdout.write_line(utf8(held) else "not UTF-8")
+}
+
+fn slurp(sys: System, path: Text[max 4096], out: inout Bytes) -> or Stop {
+  files.read_file(sys.fs, path, most: 16777216, out) else |e| fail Files(e)
+}
+
+/// Makes some directories and removes others, then walks through "t", and looks
+/// for the pattern.
+fn tree(sys: System) -> or Stop {
+  files.mkdir_all(sys.fs, path: "t/new/a/b") else |e| fail Files(e)
+  files.mkdir_all(sys.fs, path: "t/new/a") else |e| fail Files(e)
+  files.write_file(sys.fs, path: "t/new/a/f", bytes: "twelve bytes") else |e| fail Files(e)
+  files.remove_all(sys.fs, path: "t/gone") else |e| fail Files(e)
+  files.remove_all(sys.fs, path: "t/never") else |e| fail Files(e)
+  var left: Bytes = []
+  files.walk("t", left) else |e| fail Files(e)
+  var path: Bytes = []
+  var entry = files.blank()
+  while files.next(sys.fs, left, path, entry) else |e| fail Files(e) {
+    let kind = if entry.folder { "folder " } else if entry.link { "link " } else { "file " }
+    sys.stdout.write(kind)
+    if !entry.folder && !entry.link {
+      sys.stdout.write(describe(entry.size))
+      sys.stdout.write(" ")
+    }
+    say(sys, xs: path)
+  }
+  var found: Bytes = []
+  files.glob(sys.fs, pattern: arg(sys, at: 1)?, out: found) else |e| fail Files(e)
+  for i in 0..found.len {
+    if found[i] == 0 { found[i] = 32 }
+  }
+  say(sys, xs: found)
+}
+
+fn facts(sys: System) -> or Stop {
+  let path = arg(sys, at: 1)?
+  var info = os.Info { size: 0, modified: 0, mode: 0, folder: false, link: false }
+  os.stat(sys.fs, path, out: info) else |e| fail File(e)
+  sys.stdout.write_line(describe(info.size))
+  sys.stdout.write_line(describe(info.modified))
+  sys.stdout.write_line(describe(info.mode))
+  sys.stdout.write_line(describe(info.folder))
+  sys.stdout.write_line(describe(info.link))
+  os.chmod(sys.fs, path, mode: 384) else |e| fail File(e)
+  os.stat(sys.fs, path, out: info) else |e| fail File(e)
+  sys.stdout.write_line(describe(info.mode))
+  os.symlink(sys.fs, to: path, path: "link") else |e| fail File(e)
+  os.lstat(sys.fs, path: "link", out: info) else |e| fail File(e)
+  sys.stdout.write_line(describe(info.folder))
+  sys.stdout.write_line(describe(info.link))
+  var held: Bytes[max 4096] = []
+  let _ = os.read_link(sys.fs, path: "link", into: held) else |e| fail File(e)
+  say(sys, xs: held)
+  let _ = os.getwd(sys.fs, into: held) else |e| fail File(e)
+  say(sys, xs: held)
+  var name: Bytes[max 256] = []
+  let _ = os.hostname(sys, into: name) else |e| fail File(e)
+  say(sys, xs: name)
+  sys.stdout.write_line(describe(os.getpid()))
+  os.stat(sys.fs, path: "none", out: info) else |e| fail File(e)
+}
+
+fn who(sys: System) -> or Stop {
+  let id = user.current(sys) else |e| fail User(e)
+  let group = user.group(sys) else |e| fail User(e)
+  sys.stdout.write_line(describe(id))
+  sys.stdout.write_line(describe(group))
+  var name: Bytes[max 256] = []
+  let _ = user.name(sys, id, into: name) else |e| fail User(e)
+  say(sys, xs: name)
+  var full: Bytes[max 1024] = []
+  let _ = user.full_name(sys, id, into: full) else |e| fail User(e)
+  say(sys, xs: full)
+  var home: Bytes[max 4096] = []
+  let _ = user.home(sys, id, into: home) else |e| fail User(e)
+  say(sys, xs: home)
+  let again = user.lookup(sys, name: utf8(name) else fail Usage) else |e| fail User(e)
+  sys.stdout.write_line(describe(again))
+  let _ = user.lookup(sys, name: "no such user") else |e| fail User(e)
+}
+
+fn here(sys: System) -> or Stop {
+  let n = strconv.parse_int(arg(sys, at: 2)?, base: 10) else fail Usage
+  let at: Int in -62135596800..=253402300799 = narrow(n) else fail Usage
+  let name = arg(sys, at: 1)?
+  var rules: Bytes = []
+  if name == "local" {
+    zone.load_local(sys.fs, out: rules) else |e| fail Zone(e)
+  } else {
+    var short: Text[max 64] = ""
+    short.append(name) else fail Usage
+    zone.load(sys.fs, name: short, out: rules) else |e| fail Zone(e)
+  }
+  let z = zone.find(rules, at) else |e| fail Zone(e)
+  sys.stdout.write_line(describe(z.offset))
+  sys.stdout.write_line(z.name)
+  sys.stdout.write_line(zone.format(z.offset))
+}
+
+/// Logs a line with the bytes of a file in it.
+fn lines(sys: System) -> or Stop {
+  var xs: Bytes = []
+  slurp(sys, path: arg(sys, at: 1)?, out: xs)?
+  var line: Bytes[max 16384] = []
+  slog.start(line, clock: sys.clock, level: Error, what: xs) else |e| fail Log(e)
+  slog.group(line, key: xs) else |e| fail Log(e)
+  slog.int(line, key: "int", value: -9007199254740991) else |e| fail Log(e)
+  slog.float(line, key: "float", value: 0.1) else |e| fail Log(e)
+  slog.group(line, key: "empty") else |e| fail Log(e)
+  slog.end_group(line) else |e| fail Log(e)
+  slog.end_group(line) else |e| fail Log(e)
+  slog.boolean(line, key: "bool", value: false) else |e| fail Log(e)
+  slog.write(sys.stdout, line) else |e| fail Log(e)
+  let a = maphash.make_seed(sys)
+  let b = maphash.make_seed(sys)
+  if maphash.sum64(a, xs) == maphash.sum64(b, xs) { fail Usage }
+}
+
+/// Seals files for the key in "public", and makes a secret for the one in "kem".
+fn seals(sys: System) -> or Stop {
+  var public: Bytes = []
+  slurp(sys, path: "public", out: public)?
+  var plain: Bytes = []
+  slurp(sys, path: "plain", out: plain)?
+  var sealed: Bytes = []
+  hpke.seal(sys, public, info: "for a test", plain, out: sealed) else |e| fail Seal(e)
+  files.write_file(sys.fs, path: "sealed", bytes: sealed) else |e| fail Files(e)
+  var key: Bytes = []
+  slurp(sys, path: "key", out: key)?
+  var other: Bytes = []
+  slurp(sys, path: "other", out: other)?
+  var opened: Bytes = []
+  hpke.open(key, info: "for a test", sealed: other, out: opened) else |e| fail Seal(e)
+  files.write_file(sys.fs, path: "opened", bytes: opened) else |e| fail Files(e)
+  hpke.open(key, info: "for another", sealed: other, out: opened) else |e| sys.stdout.write_line(describe(e))
+  var kem: Bytes = []
+  slurp(sys, path: "kem", out: kem)?
+  var secret: Array[U8, 32] = filled(0)
+  var sent: Bytes[max 1568] = []
+  let _ = mlkem.encapsulate(sys, public: kem, secret, out: sent) else |e| fail Kem(e)
+  files.write_file(sys.fs, path: "sent", bytes: sent) else |e| fail Files(e)
+  files.write_file(sys.fs, path: "secret", bytes: secret) else |e| fail Files(e)
+}
+
+/// Lines of a file: "S time link", with the cookie in the next line, or "C time
+/// link", which prints the cookies for it.
+fn jar(sys: System) -> or Stop
+  writes cookiejar.jar
+{
+  var f = os.open(sys.fs, path: arg(sys, at: 1)?) else |e| fail File(e)
+  var line: Bytes[max 4096] = []
+  while true {
+    let len = os.read_line(f, into: line) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    if len == 0 {
+      cookiejar.clear()
+      continue
+    }
+    if len < 17 || line.len < 17 { fail Usage }
+    let n = strconv.parse_int(line[2..16], base: 10) else fail Usage
+    let now: Int in 0..=253402300799999 = narrow(n) else fail Usage
+    if line[0] == 0x43 {
+      told(sys, link: line[17..], now)?
+    } else {
+      var cookie: Bytes[max 4096] = []
+      let _ = os.read_line(f, into: cookie) else |e| fail File(e)
+      kept(line[17..], cookie, now)?
+    }
+  }
+}
+
+fn kept(link: View[U8], cookie: View[U8], now: Int in 0..=253402300799999) -> or Stop
+  writes cookiejar.jar
+{
+  cookiejar.set_cookie(link, header: cookie, now) else |e| {
+    if e == NoMemory { fail Usage }
+  }
+}
+
+fn told(sys: System, link: View[U8], now: Int in 0..=253402300799999) -> or Stop
+  writes cookiejar.jar
+{
+  var out: Bytes = []
+  cookiejar.cookies(link, now, out) else |e| {
+    out.truncate(0)
+    if e == NoMemory { fail Usage }
+  }
+  say(sys, xs: out)
+}
+
+/// host port line user password from file to...
+fn mail(sys: System) -> or Stop {
+  let port: U16 = narrow(strconv.atoi(arg(sys, at: 2)?) else fail Usage) else fail Usage
+  let how = arg(sys, at: 3)?
+  var server = smtp.Server {
+    host: "",
+    port,
+    line: if how == "tls" { Secure } else if how == "start" { Upgraded } else { Plain },
+    user: "",
+    password: "",
+    ms: 3000,
+  }
+  server.host.append(arg(sys, at: 1)?) else fail Usage
+  server.user.append(arg(sys, at: 4)?) else fail Usage
+  server.password.append(arg(sys, at: 5)?) else fail Usage
+  var from: Text[max 254] = ""
+  from.append(arg(sys, at: 6)?) else fail Usage
+  var message: Bytes = []
+  slurp(sys, path: arg(sys, at: 7)?, out: message)?
+  var to: List[Text[max 254], max 8] = []
+  for i in 8..min(os.arg_count(sys.args), 16) {
+    var one: Text[max 254] = ""
+    one.append(arg(sys, at: i)?) else fail Usage
+    to.push(one) else fail Usage
+  }
+  smtp.send(sys.net, clock: sys.clock, server, from, to, message) else |e| {
+    sys.stdout.write_line(describe(e))
+    return
+  }
+  sys.stdout.write_line("sent")
+}

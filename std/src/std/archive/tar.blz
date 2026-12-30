@@ -1,0 +1,303 @@
+use std.bytes
+
+/// What pax and GNU headers say of the file that follows them, over what its own
+/// says: names, as places in `names`, and numbers.
+type Told {
+  name:     bytes.Span?
+  link:     bytes.Span?
+  size:     Int in 0..=9223372036854775807?
+  modified: Int in 0..=9223372036854775807?
+  user:     Int in 0..=9223372036854775807?
+  group:    Int in 0..=9223372036854775807?
+}
+
+/// What a header to write says beside the names.
+type Head {
+  size:     U32
+  flag:     U8
+  mode:     Int in 0..=4095
+  modified: Int in 0..=8589934591
+}
+
+fn blank() -> Entry {
+  let nowhere = bytes.Span { at: 0, len: 0 }
+  return Entry { kind: File, flag: 0, name: copy(nowhere), link: copy(nowhere), mode: 0, modified: 0, user: 0, group: 0, body: nowhere }
+}
+
+fn next(xs: View[U8], at: inout Int in 0..=2147483647, names: inout Bytes, e: inout Entry) -> Bool or TarError {
+  names.truncate(0)
+  var told = Told { name: none, link: none, size: none, modified: none, user: none, group: none }
+  while true {
+    if at + 512 > xs.len {
+      if at >= xs.len { return false }
+      fail Malformed
+    }
+    if all_zero(xs[at..at + 512]) { return false }
+    let flag = xs[at + 156]
+    let size = header(xs[at..at + 512], names, told, e)?
+    let from = at + 512
+    let end = from + size
+    if end > xs.len { fail Malformed }
+    // Bodies fill whole blocks; the last one of an archive may be cut short.
+    at = min(from + (size + 511) / 512 * 512, 2147483647)
+    // The holes of a file that has many are listed in blocks of their own.
+    if flag == 0x53 && xs[from - 30] != 0 { at = after_holes(xs, from, size)? }
+    if flag == 0x78 {
+      // Only the last of these counts.
+      told = Told { name: none, link: none, size: none, modified: none, user: none, group: none }
+      records(xs[from..end], names, told)?
+    } else if flag == 0x4C {
+      told.name = some(keep(names, xs: xs[from..end])?)
+    } else if flag == 0x4B {
+      told.link = some(keep(names, xs: xs[from..end])?)
+    } else if flag != 0x67 {
+      e.body = bytes.Span { at: from, len: size }
+      return true
+    }
+  }
+}
+
+fn write(out: inout Bytes, name: View[U8], body: View[U8], mode: Int in 0..=4095, modified: Int in 0..=8589934591) -> or TarError {
+  put(out, name, link: "", h: Head { size: body.len, flag: 0x30, mode, modified })?
+  out.append(body) else fail NoMemory
+  fill(out, n: (512 - body.len % 512) % 512)?
+}
+
+fn write_dir(out: inout Bytes, name: View[U8], mode: Int in 0..=4095, modified: Int in 0..=8589934591) -> or TarError {
+  put(out, name, link: "", h: Head { size: 0, flag: 0x35, mode, modified })?
+}
+
+fn write_symlink(out: inout Bytes, name: View[U8], link: View[U8], modified: Int in 0..=8589934591) -> or TarError {
+  put(out, name, link, h: Head { size: 0, flag: 0x32, mode: 511, modified })?
+}
+
+fn finish(out: inout Bytes) -> or TarError {
+  fill(out, n: 1024)?
+}
+
+/// Where the bytes end of a file with holes, whose list goes on at `from`.
+fn after_holes(xs: View[U8], from: Int in 0..=2147483647, size: Int in 0..=2147483647) -> Int in 0..=2147483647 or TarError {
+  var at = from
+  while true {
+    if at + 512 > xs.len { fail Malformed }
+    let more = xs[at + 504] != 0
+    at = at + 512
+    if !more { break }
+  }
+  let end = at + (size + 511) / 512 * 512
+  if end > xs.len { fail Malformed }
+  return end
+}
+
+fn all_zero(xs: View[U8]) -> Bool {
+  for x in xs {
+    if x != 0 { return false }
+  }
+  return true
+}
+
+/// Reads a header, and gives the length of the body.
+fn header(h: View[U8], names: inout Bytes, told: Told, e: inout Entry) -> Int in 0..=2147483647 or TarError
+  requires h.len == 512
+{
+  check(h)?
+  let flag = h[156]
+  let own = number(h[124..136])?
+  e.flag = flag
+  e.mode = number(h[100..108])?
+  e.user = told.user else number(h[108..116])?
+  e.group = told.group else number(h[116..124])?
+  e.modified = told.modified else number(h[136..148])?
+  if flag == 0x78 || flag == 0x4C || flag == 0x4B || flag == 0x67 { return narrow(own) else fail Malformed }
+  e.name = told.name else own_name(h, names)?
+  e.link = told.link else keep(names, xs: h[157..257])?
+  let slash = e.name.len > 0 && e.name.at + e.name.len <= names.len && names[e.name.at + e.name.len - 1] == 0x2F
+  e.kind = match flag {
+    0x30 -> File
+    0x00 -> if slash { Dir } else { File }
+    0x31 -> Link
+    0x32 -> Symlink
+    0x35 -> Dir
+    _    -> Other
+  }
+  // These have no body, whatever their size says.
+  if flag >= 0x31 && flag <= 0x36 { return 0 }
+  return narrow(told.size else own) else fail Malformed
+}
+
+/// The sum of a header's bytes is in it, taken with blanks where it stands. Some
+/// old programs counted bytes from 128 as negative.
+fn check(h: View[U8]) -> or TarError
+  requires h.len == 512
+{
+  var sum: Int in 0..=2147483647 = 0
+  var signed: Int in -2147483648..=2147483647 = 0
+  for i in 0..512 {
+    let x: U8 = if i >= 148 && i < 156 { 32 } else { h[i] }
+    sum = min(sum + x, 2147483647)
+    signed = clamp(signed + x - (if x >= 128 { 256 } else { 0 }), lo: -2147483648, hi: 2147483647)
+  }
+  let want = number(h[148..156])?
+  if want != sum && want != signed { fail Malformed }
+}
+
+/// A number in base 8, with blanks and zeros around it, or when the first bit
+/// is 1 in base 256.
+fn number(xs: View[U8]) -> Int in 0..=9223372036854775807 or TarError {
+  var n: Int in 0..=9223372036854775807 = 0
+  if xs.len > 0 && xs[0] >= 128 {
+    for i in 0..xs.len { n = narrow(n * 256 + (if i == 0 { xs[i] & 127 } else { xs[i] })) else fail Malformed }
+    return n
+  }
+  var ended = false
+  var begun = false
+  for x in xs {
+    if x == 0 || x == 32 {
+      ended = begun
+    } else {
+      if ended || x < 0x30 || x > 0x37 { fail Malformed }
+      begun = true
+      n = narrow(n * 8 + (x - 0x30)) else fail Malformed
+    }
+  }
+  return n
+}
+
+/// Adds the bytes before the first 0 to `names`.
+fn keep(names: inout Bytes, xs: View[U8]) -> bytes.Span or TarError {
+  let at = names.len
+  let end = bytes.index_byte(xs, b: 0) else xs.len
+  if end <= xs.len { names.append(xs[0..end]) else fail NoMemory }
+  return bytes.Span { at, len: max(names.len - at, 0) }
+}
+
+/// The name in a header; ustar has the start of a long one elsewhere.
+fn own_name(h: View[U8], names: inout Bytes) -> bytes.Span or TarError
+  requires h.len == 512
+{
+  let posix = h[257..263] == "ustar\u{0}"
+  if !posix || h[345] == 0 { return keep(names, xs: h[0..100]) }
+  let first = keep(names, xs: h[345..500])?
+  names.push(0x2F) else fail NoMemory
+  let _ = keep(names, xs: h[0..100])?
+  return bytes.Span { at: first.at, len: max(names.len - first.at, 0) }
+}
+
+/// Reads pax's lines, "30 path=...", where the number is the length of all.
+fn records(xs: View[U8], names: inout Bytes, told: inout Told) -> or TarError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let from = at
+    var n: Int in 0..=2147483647 = 0
+    while at < xs.len && xs[at] != 32 {
+      if xs[at] < 0x30 || xs[at] > 0x39 { fail Malformed }
+      n = narrow(n * 10 + (xs[at] - 0x30)) else fail Malformed
+      at = at + 1
+    }
+    let end = from + n
+    if n == 0 || end > xs.len || end < at + 3 || xs[end - 1] != 10 { fail Malformed }
+    record(xs[at + 1..end - 1], names, told)?
+    at = end
+  }
+}
+
+fn record(xs: View[U8], names: inout Bytes, told: inout Told) -> or TarError {
+  let eq = bytes.index_byte(xs, b: 0x3D) else fail Malformed
+  if eq == 0 || eq + 1 > xs.len { fail Malformed }
+  // With nothing after the = the header itself is right.
+  if eq + 1 == xs.len { return }
+  // A name with a 0 in it is cut there by some and not by others.
+  if (xs[0..eq] == "path" || xs[0..eq] == "linkpath") && bytes.index_byte(xs, b: 0) != none { fail Malformed }
+  if xs[0..eq] == "path" {
+    told.name = some(keep(names, xs: xs[eq + 1..])?)
+  } else if xs[0..eq] == "linkpath" {
+    told.link = some(keep(names, xs: xs[eq + 1..])?)
+  } else if xs[0..eq] == "size" {
+    told.size = some(decimal(xs[eq + 1..])?)
+  } else if xs[0..eq] == "uid" {
+    told.user = some(decimal(xs[eq + 1..])?)
+  } else if xs[0..eq] == "gid" {
+    told.group = some(decimal(xs[eq + 1..])?)
+  } else if xs[0..eq] == "mtime" {
+    let point = bytes.index_byte(xs, b: 0x2E) else xs.len
+    if point <= eq || point > xs.len { fail Malformed }
+    told.modified = some(decimal(xs[eq + 1..point])?)
+  }
+}
+
+fn decimal(xs: View[U8]) -> Int in 0..=9223372036854775807 or TarError {
+  if xs.len == 0 { fail Malformed }
+  var n: Int in 0..=9223372036854775807 = 0
+  for x in xs {
+    if x < 0x30 || x > 0x39 { fail Malformed }
+    n = narrow(n * 10 + (x - 0x30)) else fail Malformed
+  }
+  return n
+}
+
+fn fill(out: inout Bytes, n: Int in 0..=1024) -> or TarError {
+  for _i in 0..n { out.push(0) else fail NoMemory }
+}
+
+/// Writes the header of a file, with a pax one before it when a name is long or
+/// is not ASCII.
+fn put(out: inout Bytes, name: View[U8], link: View[U8], h: Head) -> or TarError {
+  var more: Bytes = []
+  if !fits(name) { line(more, key: "path", value: name)? }
+  if !fits(link) { line(more, key: "linkpath", value: link)? }
+  if more.len > 0 {
+    raw(out, name: "PaxHeaders.0/next", link: "", h: Head { size: more.len, flag: 0x78, mode: 420, modified: 0 })?
+    out.append(more) else fail NoMemory
+    fill(out, n: (512 - more.len % 512) % 512)?
+  }
+  raw(out, name, link, h)?
+}
+
+/// Whether a name can stand in a header as it is.
+fn fits(xs: View[U8]) -> Bool {
+  if xs.len > 100 { return false }
+  for x in xs {
+    if x == 0 || x >= 128 { return false }
+  }
+  return true
+}
+
+/// Adds "30 path=...": the number counts itself.
+fn line(out: inout Bytes, key: View[U8], value: View[U8]) -> or TarError {
+  let rest = key.len + value.len + 3
+  var n: Int in 0..=8589934592 = rest
+  for _i in 0..3 { n = rest + describe(n).len }
+  out.append(describe(n)) else fail NoMemory
+  out.push(32) else fail NoMemory
+  out.append(key) else fail NoMemory
+  out.push(0x3D) else fail NoMemory
+  out.append(value) else fail NoMemory
+  out.push(10) else fail NoMemory
+}
+
+fn raw(out: inout Bytes, name: View[U8], link: View[U8], h: Head) -> or TarError {
+  var b: Array[U8, 512] = filled(0)
+  for i in 0..min(name.len, 100) { b[i] = name[i] }
+  for i in 0..min(link.len, 100) { b[157 + i] = link[i] }
+  octal(b[100..107], n: h.mode)
+  octal(b[108..115], n: 0)
+  octal(b[116..123], n: 0)
+  octal(b[124..135], n: h.size)
+  octal(b[136..147], n: h.modified)
+  b[156] = h.flag
+  let magic: Array[U8, 8] = [0x75, 0x73, 0x74, 0x61, 0x72, 0, 0x30, 0x30]
+  for i in 0..8 { b[257 + i] = magic[i] }
+  var sum: Int in 0..=130816 = 0
+  for i in 0..512 { sum = min(sum + (if i >= 148 && i < 156 { 32 } else { b[i] }), 130816) }
+  octal(b[148..154], n: sum)
+  b[155] = 32
+  out.append(b) else fail NoMemory
+}
+
+fn octal(xs: inout View[U8], n: Int in 0..=8589934591) {
+  var left = n
+  for back in 0..xs.len {
+    xs[xs.len - 1 - back] = 0x30 + left % 8
+    left = left / 8
+  }
+}

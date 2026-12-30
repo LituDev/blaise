@@ -1,0 +1,289 @@
+// Code that runs more often than once, or not at all: what a call in it does is not
+// known after it. spins never returns, so its false clause is proven, and is only to be
+// believed where it did run.
+use std.slices
+
+fn nand(c: Bool, xs: Array[U8, 1]) -> U8 {
+  let _b = c && spins()
+  return xs[1]
+}
+
+fn nor(c: Bool, xs: Array[U8, 1]) -> U8 {
+  let _b = c || spins()
+  return xs[1]
+}
+
+fn nnotand(c: Bool, xs: Array[U8, 1]) -> U8 {
+  let _b = !(c && spins())
+  return xs[1]
+}
+
+fn nifcond(c: Bool, xs: Array[U8, 1]) -> U8 {
+  if c && spins() { return 0 }
+  return xs[1]
+}
+
+fn nopt(o: Bool?, xs: Array[U8, 1]) -> U8 {
+  let _b = o else spins()
+  return xs[1]
+}
+
+fn nmatch(c: Bool, n: U32, xs: Array[U8, 1]) -> U8 {
+  let _b = match n {
+    3 -> spins()
+    _ -> c
+  }
+  return xs[1]
+}
+
+fn nwhile(c: Bool, n: U32, xs: Array[U8, 1]) -> U8 {
+  while c && n > 3 && spins() { return 0 }
+  return xs[1]
+}
+
+fn nwhilebody(c: Bool, n: U32, xs: Array[U8, 1]) -> U8 {
+  while c && n > 3 {
+    let _b = spins()
+  }
+  return xs[1]
+}
+
+fn nfor(n: U32, xs: Array[U8, 1]) -> U8 {
+  for _i in 0..n { let _b = spins() }
+  return xs[1]
+}
+
+fn nforlist(v: View[U8], xs: Array[U8, 1]) -> U8 {
+  for _x in v { let _b = spins() }
+  return xs[1]
+}
+
+fn nfortable(xs: Array[U8, 1]) -> U8 {
+  for _r in items { let _b = spins() }
+  return xs[1]
+}
+
+fn nforret(v: View[U8], xs: Array[U8, 1]) -> U8 {
+  for _x in v {
+    let _b = spins()
+    return 0
+  }
+  return xs[1]
+}
+
+fn nlit(v: View[U8], xs: Array[U8, 1]) -> U8 {
+  let _b = slices.contains_func(v, is_it: fn(x) -> spun(x))
+  return xs[1]
+}
+
+fn nfnval(v: View[U8], xs: Array[U8, 1]) -> U8 {
+  let _b = slices.contains_func(v, is_it: spun)
+  return xs[1]
+}
+
+fn npar(xs: Array[U8, 1]) -> U8 {
+  var zs: List[U8, max 4] = []
+  parallel for p in split(zs, size: 1) {
+    for i in 0..p.zs.len { p.zs[i] = if spins() { 1 } else { 2 } }
+  }
+  return xs[1]
+}
+
+fn npargrow(v: View[U8], xs: Array[U8, 1]) -> U8 {
+  parallel for p in split(v, size: 1) {
+    let _b = spins() && p.v.len > 0
+  }
+  return xs[1]
+}
+
+fn nparsecond(v: View[U8], xs: Array[U8, 1]) -> U8 {
+  parallel for p in split(v, size: 1) {
+    p.v.len
+  } in order |m| {
+    let _b = spins() && m > 0
+  }
+  return xs[1]
+}
+
+fn nnested(c: Bool, o: Bool?, xs: Array[U8, 1]) -> U8 {
+  let _b = c && (o else spins())
+  return xs[1]
+}
+
+fn mfor(n: U32, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  for _i in 0..n { bump(k) }
+  return ys[k]
+}
+
+fn mwhile(ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  while up(k) {}
+  return ys[k]
+}
+
+fn mwhileand(c: Bool, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  while c && up(k) {}
+  return ys[k]
+}
+
+fn mforbound(n: U32, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  for _i in 0..n {
+    for _j in 0..count(k) { break }
+  }
+  return ys[k]
+}
+
+fn mforcont(n: U32, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  for i in 0..n {
+    if i > 3 { continue }
+    bump(k)
+  }
+  return ys[k]
+}
+
+fn mand(c: Bool, n: U32, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  for _i in 0..n { if c && up(k) { return 0 } }
+  return ys[k]
+}
+
+fn mparorder(v: View[U8], ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  parallel for p in split(v, size: 1) {
+    p.v.len
+  } in order |m| {
+    if m > 0 { bump(k) }
+  }
+  return ys[k]
+}
+
+fn mor0(c: Bool, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  let _b = c || up(k)
+  if k == 0 { return 0 }
+  bump(k)
+  return ys[k]
+}
+
+fn rcapture(n: U32, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  let _b = times(n, f: fn(q) -> ys[k] > 3 && q > 3)
+  k = 7
+  return ys[k]
+}
+
+fn iwhileis(c: Bool, o: Bool?, xs: Array[U8, 1]) -> U8 {
+  while (if c && spins() { o } else { none }) is some(b) { return if b { 1 } else { 0 } }
+  return xs[1]
+}
+
+fn iwhileisk(ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  while opt(k) is some(b) { if b { continue } }
+  return ys[k]
+}
+
+fn isplit(c: Bool, v: View[U8], xs: Array[U8, 1]) -> U8 {
+  parallel for p in split(v, size: (if c && spins() { 1 } else { 2 })) {
+    let _b = p.v.len > 0
+  }
+  return xs[1]
+}
+
+fn isplitk(n: U32, v: View[U8], ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  for _i in 0..n {
+    parallel for p in split(v, size: 1 + count(k)) {
+      let _b = p.v.len > 0
+    }
+  }
+  return ys[k]
+}
+
+fn ibound(c: Bool, n: U32, xs: Array[U8, 1]) -> U8 {
+  for _i in 0..(if c && spins() { n } else { 3 }) { bump0() }
+  return xs[1]
+}
+
+fn iindex(c: Bool, xs: Array[U8, 1]) -> U8 {
+  let _q = xs[if c && spins() { 0 } else { 0 }]
+  return xs[1]
+}
+
+fn iexpr(n: U32, ys: Array[U8, 2]) -> U8 {
+  var k: U32 = 0
+  for _i in 0..n { let _q = ys[0] + (if up(k) { 1 } else { 0 }) }
+  return ys[k]
+}
+
+fn scall(n: U32, ys: Array[U8, 2]) -> U8 {
+  seen.n = 0
+  for i in 0..n { if upseen(i) { return 0 } }
+  return ys[seen.n]
+}
+
+fn sand(c: Bool, n: U32, ys: Array[U8, 2]) -> U8 {
+  seen.n = 0
+  let _b = c && upseen(n)
+  if seen.n == 0 { return 0 }
+  let _d = c && upseen(n)
+  return ys[seen.n]
+}
+
+fn bump(k: inout U32)
+  ensures k == old(k) % 50 + 1
+{
+  k = k % 50 + 1
+}
+
+fn up(k: inout U32) -> Bool
+  ensures k == old(k) % 50 + 1
+{
+  k = k % 50 + 1
+  return k < 9
+}
+
+fn count(k: inout U32) -> U32
+  ensures k == old(k) % 50 + 1
+{
+  k = k % 50 + 1
+  return k
+}
+
+fn opt(k: inout U32) -> Bool?
+  ensures k == old(k) % 50 + 1
+{
+  k = k % 50 + 1
+  return if k < 9 { some(true) } else { none }
+}
+
+fn times(n: U32, f: fn(U32) -> Bool) -> Bool {
+  for i in 0..n { if f(i) { return true } }
+  return false
+}
+
+fn upseen(x: U32) -> Bool
+  writes seen
+{
+  seen.n = seen.n % 50 + 1
+  return x == 60
+}
+
+fn spun(x: U8) -> Bool
+  ensures 1 == 2
+{
+  while x == x {}
+  return spins()
+}
+
+fn spins() -> Bool
+  ensures 1 == 2
+{
+  while true {}
+}
+
+fn bump0() {}

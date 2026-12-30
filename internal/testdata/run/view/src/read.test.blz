@@ -1,0 +1,106 @@
+const TABLE: Array[U8, 3] = [1, 2, 3]
+
+test "every kind of list" {
+  let array: Array[U8, 4] = [1, 2, 3, 4]
+  let small: Bytes[max 9] = [5, 6]
+  var grown: Bytes = []
+  expect sum(grown) == 0
+  grown.append(array) else fail
+  expect sum(array) == 10
+  expect sum(small) == 11
+  expect sum(grown) == 10
+  expect sum(TABLE) == 6
+  expect sum([7, 8]) == 15
+  expect sum([]) == 0
+  expect sum("ab") == 195
+}
+
+test "slices are read in place" {
+  let array: Array[U8, 4] = [1, 2, 3, 4]
+  expect sum(array[1..3]) == 5
+  expect sum((array[1..])) == 9
+  expect first(array[2..]) == 3
+  var big: Bytes = []
+  big.push(1) else fail
+  big.append_back(1, count: 99999) else fail
+  if big.len == 100000 { expect sum(big[1..99999]) == 99998 }
+}
+
+test "an element that may not be there" {
+  var array: Array[U8, 4] = [1, 2, 3, 4]
+  expect take(array, i: 2) == 3
+  expect take(array, i: 2) == 0
+  expect take(array, i: 4) == 0
+  expect array == [1, 2, 0, 4]
+}
+
+test "records" {
+  let items: List[Item, max 3] = [Item { n: 1, w: 9 }, Item { n: 2, w: 9 }]
+  expect total(items) == 3
+  expect total([Item { n: 4, w: 0 }]) == 4
+}
+
+test "find, and views of views" {
+  expect find("banana", part: "nan") == some(2)
+  expect find("banana", part: "nab") == none
+  expect find("banana", part: "") == some(0)
+  expect find("", part: "a") == none
+}
+
+test "a view is appended" {
+  var out: Bytes = []
+  for n in 0..40 {
+    out = []
+    let from: Array[U8, 40] = filled(7)
+    add_all(from[0..n], out) else fail
+    expect out.len == n
+    expect sum(out) == n * 7
+  }
+}
+
+test "slices compared and walked" {
+  let array: Array[U8, 5] = [1, 2, 3, 2, 3]
+  let list: Bytes[max 9] = [2, 3]
+  var grown: Bytes = []
+  grown.append(array) else fail
+  expect array[1..3] == array[3..]
+  expect array[1..3] == list
+  expect list == array[1..3]
+  expect array[1..3] == [2, 3]
+  expect array[1..3] != [2, 4]
+  expect [2, 3] == array[1..3]
+  let word: Bytes[max 9] = [0x63, 0x61, 0x66, 0xC3, 0xA9]
+  if word.len == 5 { expect word[0..5] == "café" }
+  if grown.len == 5 {
+    expect grown[1..3] == list
+    expect list == grown[1..3]
+    expect grown == array[0..]
+    expect array[0..] == grown
+    var sum: U32 = 0
+    for x in grown[1..] { sum = min(sum + x, 1000) }
+    expect sum == 10
+  }
+}
+
+test "a walked slice is what it was when the loop began" {
+  var xs: Bytes[max 6] = [1, 2, 3]
+  var sum: U32 = 0
+  for x in xs[1..] {
+    xs = [9, 9, 9]
+    sum = min(sum + x, 1000)
+  }
+  expect sum == 5
+  expect xs == [9, 9, 9]
+}
+
+test "bytes beside text" {
+  var b: Bytes = []
+  b.append("abc") else fail
+  let small: Bytes[max 3] = [0x61, 0x62, 0x63]
+  let four: Array[U8, 3] = [0x61, 0x62, 0x63]
+  let t: Text[max 9] = "abc"
+  expect b == "abc" && "abc" == b && b != "abd" && b == t && t == b
+  expect small == "abc" && "ab" != small && small == t
+  expect four == "abc" && t == four && b[0..2] == "ab"
+  expect b == small && small == b
+}

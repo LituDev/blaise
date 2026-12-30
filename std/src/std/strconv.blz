@@ -1,0 +1,272 @@
+use cfloat
+use std.unicode.utf8
+
+const DIGITS: Text[max 36] = "0123456789abcdefghijklmnopqrstuvwxyz"
+const QUOTE: U8 = 0x22
+const ESCAPE: U8 = 0x5C
+
+/// A number without its sign, and where its digits start.
+type Start {
+  at:   Int in 0..=2
+  base: Int in 2..=36
+}
+
+fn atoi(xs: View[U8]) -> I64 or NumError {
+  let signed = xs.len > 0 && (xs[0] == 0x2D || xs[0] == 0x2B)
+  let minus = xs.len > 0 && xs[0] == 0x2D
+  let digits: Int in 0..=2147483647 = if signed { xs.len - 1 } else { xs.len }
+  if digits == 0 || digits > xs.len { fail Syntax }
+  let n = below_zero(xs[xs.len - digits..])?
+  if minus { return n }
+  let up: I64 = narrow(-n) else fail Range
+  return up
+}
+
+fn parse_int(xs: View[U8], base: Int in 0..=36) -> I64 or NumError {
+  if xs.len == 0 { fail Syntax }
+  let minus = xs[0] == 0x2D
+  let from: Int in 0..=1 = if minus || xs[0] == 0x2B { 1 } else { 0 }
+  let n = parse_uint(xs[from..], base)?
+  if minus {
+    let down: I64 = narrow(-n) else fail Range
+    return down
+  }
+  let up: I64 = narrow(n) else fail Range
+  return up
+}
+
+fn parse_uint(xs: View[U8], base: Int in 0..=36) -> U64 or NumError {
+  if xs.len == 0 { fail Syntax }
+  let s = if base >= 2 { Start { at: 0, base } } else { start_of(xs) }
+  if s.at >= xs.len { fail Syntax }
+  var n: U64 = 0
+  var wide = false
+  // An _ stands after a digit or after 0x, and before a digit.
+  var gap = s.at == 0
+  for i in s.at..xs.len {
+    let c = xs[i]
+    if c == 0x5F && base == 0 {
+      if gap || i + 1 == xs.len { fail Syntax }
+      gap = true
+    } else {
+      gap = false
+      let d = digit(c)
+      if d >= s.base { fail Syntax }
+      if !wide { n = grown(n, base: s.base, d, wide) }
+    }
+  }
+  if wide { fail Range }
+  return n
+}
+
+fn parse_float(xs: View[U8]) -> F64 or NumError {
+  if xs.len > 511 { fail Syntax }
+  var at: Int in 0..=2147483647 = 0
+  if xs.len > 0 && (xs[0] == 0x2D || xs[0] == 0x2B) { at = 1 }
+  let whole = digits(xs, at)
+  var part: Int in 0..=2147483647 = 0
+  if at < xs.len && xs[at] == 0x2E {
+    at = at + 1
+    part = digits(xs, at)
+  }
+  if whole == 0 && part == 0 { fail Syntax }
+  if at < xs.len && (xs[at] == 0x65 || xs[at] == 0x45) {
+    at = at + 1
+    if at < xs.len && (xs[at] == 0x2D || xs[at] == 0x2B) { at = at + 1 }
+    if digits(xs, at) == 0 { fail Syntax }
+  }
+  if at != xs.len { fail Syntax }
+  let x = cfloat.strtod(xs)
+  if x - x != 0.0 { fail Range }
+  return x
+}
+
+fn parse_bool(xs: View[U8]) -> Bool or NumError {
+  if xs == "1" || xs == "t" || xs == "T" || xs == "true" || xs == "True" || xs == "TRUE" { return true }
+  if xs == "0" || xs == "f" || xs == "F" || xs == "false" || xs == "False" || xs == "FALSE" { return false }
+  fail Syntax
+}
+
+fn format_int(n: I64, base: Int in 2..=36) -> Text[max 65] {
+  var out: Text[max 65] = if n < 0 { "-" } else { "" }
+  if out.len <= 1 { out.append(format_uint(abs(n), base)) else return out }
+  return out
+}
+
+fn format_uint(n: U64, base: Int in 2..=36) -> Text[max 64] {
+  var back: Array[U8, 64] = filled(0x30)
+  var at: Int in 0..=64 = 64
+  var left = n
+  while at > 0 {
+    at = at - 1
+    let d = left % base
+    if d < 36 { back[at] = DIGITS[d] }
+    left = left / base
+    if left == 0 { break }
+  }
+  let digits: Bytes[max 64] = copy(back[at..])
+  return utf8(digits) else ""
+}
+
+fn format_float(x: F64) -> Text[max 32] {
+  return cfloat.shortest(x)
+}
+
+fn quote(xs: View[U8], out: inout Bytes) -> or NumError {
+  out.push(QUOTE) else fail NoMemory
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let c = xs[at]
+    let from = at
+    let size = utf8.size_at(xs, at)
+    let good = size > 0
+    at = at + max(size, 1)
+    let short = short_of(c)
+    if short != 0 {
+      let two: Array[U8, 2] = [ESCAPE, short]
+      out.append(two) else fail NoMemory
+    } else if !good || c < 0x20 || c == 0x7F {
+      let four: Array[U8, 4] = [ESCAPE, 0x78, DIGITS[c >> 4], DIGITS[c & 15]]
+      out.append(four) else fail NoMemory
+    } else if at <= xs.len {
+      out.append(xs[from..at]) else fail NoMemory
+    }
+  }
+  out.push(QUOTE) else fail NoMemory
+}
+
+fn unquote(xs: View[U8], out: inout Bytes) -> or NumError {
+  if xs.len < 2 || xs[0] != xs[xs.len - 1] { fail Syntax }
+  let inner = xs.len - 1
+  if xs[0] == 0x60 {
+    for i in 1..inner {
+      if xs[i] == 0x60 { fail Syntax }
+      if xs[i] != 13 { out.push(xs[i]) else fail NoMemory }
+    }
+    return
+  }
+  if xs[0] != QUOTE { fail Syntax }
+  var at: Int in 0..=2147483647 = 1
+  while at < inner {
+    let c = xs[at]
+    if c == QUOTE || c == 10 { fail Syntax }
+    if c != ESCAPE {
+      out.push(c) else fail NoMemory
+      at = at + 1
+    } else {
+      let size = escape(xs[at..inner], out)?
+      at = at + size
+    }
+  }
+}
+
+/// n with one digit more; wide when a U64 does not hold it.
+fn grown(n: U64, base: Int in 2..=36, d: Int in 0..=36, wide: inout Bool) -> U64 {
+  let more: U64 = narrow(n * base + d) else |e| {
+    wide = e == OutOfRange
+    0
+  }
+  return more
+}
+
+/// Which base a number says it is in, and where its digits start.
+fn start_of(xs: View[U8]) -> Start {
+  if xs.len < 2 || xs[0] != 0x30 { return Start { at: 0, base: 10 } }
+  return match xs[1] | 32 {
+    0x78 -> Start { at: 2, base: 16 }
+    0x6F -> Start { at: 2, base: 8 }
+    0x62 -> Start { at: 2, base: 2 }
+    _    -> Start { at: 1, base: 8 }
+  }
+}
+
+/// The opposite of what the digits say, as the least I64 has none.
+fn below_zero(digits: View[U8]) -> I64 or NumError {
+  var n: I64 = 0
+  for x in digits {
+    if x < 0x30 || x > 0x39 { fail Syntax }
+    n = narrow(n * 10 - (x - 0x30)) else fail Range
+  }
+  return n
+}
+
+/// The value of a digit in base 36, or 36.
+fn digit(c: U8) -> Int in 0..=36 {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  let low = c | 32
+  if low >= 0x61 && low <= 0x7A { return low - 0x57 }
+  return 36
+}
+
+/// Steps over digits, and says how many.
+fn digits(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=2147483647
+  requires at <= xs.len
+  ensures at <= xs.len
+{
+  let from = at
+  while at < xs.len && xs[at] >= 0x30 && xs[at] <= 0x39 { at = at + 1 }
+  return at - from
+}
+
+/// The letter of a short escape, or 0.
+fn short_of(c: U8) -> U8 {
+  return match c {
+    7    -> 0x61
+    8    -> 0x62
+    12   -> 0x66
+    10   -> 0x6E
+    13   -> 0x72
+    9    -> 0x74
+    11   -> 0x76
+    0x22 -> 0x22
+    0x5C -> 0x5C
+    _    -> 0
+  }
+}
+
+/// Adds what the escape that starts `xs` stands for, and gives its length.
+fn escape(xs: View[U8], out: inout Bytes) -> Int in 2..=10 or NumError
+  requires xs.len > 0
+  ensures result <= xs.len
+{
+  if xs.len < 2 { fail Syntax }
+  let c = xs[1]
+  let more: Int in 0..=8 = match c {
+    0x78 -> 2
+    0x75 -> 4
+    0x55 -> 8
+    _    -> 0
+  }
+  if more > 0 {
+    if xs.len < 2 + more { fail Syntax }
+    let n = parse_uint(xs[2..2 + more], base: 16)?
+    if more == 2 {
+      out.push(n & 255) else fail NoMemory
+    } else {
+      if n > 1114111 { fail Syntax }
+      utf8.append_rune(n, out) else fail Syntax
+    }
+    return 2 + more
+  }
+  if c >= 0x30 && c <= 0x37 {
+    if xs.len < 4 { fail Syntax }
+    let n = parse_uint(xs[1..4], base: 8)?
+    if n > 255 { fail Syntax }
+    out.push(n) else fail NoMemory
+    return 4
+  }
+  let one: U8 = match c {
+    0x61 -> 7
+    0x62 -> 8
+    0x66 -> 12
+    0x6E -> 10
+    0x72 -> 13
+    0x74 -> 9
+    0x76 -> 11
+    0x5C -> ESCAPE
+    0x22 -> QUOTE
+    _    -> fail Syntax
+  }
+  out.push(one) else fail NoMemory
+  return 2
+}

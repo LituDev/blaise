@@ -1,0 +1,115 @@
+// HTTP/1.1 messages: reading what came, and writing an answer. It does no
+// input or output of its own: a server reads into a buffer, asks here what is
+// in it, and sends what was written. std.net.http.server and
+// examples/wsecho are two.
+
+use std.bytes
+
+/// One header line, as places in the buffer it was read from.
+type Header {
+  name:  bytes.Span
+  value: bytes.Span
+}
+
+/// The first line of a request. `size` is how many bytes there were up to the
+/// body.
+type Request {
+  method: bytes.Span
+  target: bytes.Span
+  minor:  Int in 0..=1
+  size:   Int in 0..=2147483647
+}
+
+/// The first line of an answer.
+type Response {
+  minor:  Int in 0..=1
+  status: Int in 100..=999
+  reason: bytes.Span
+  size:   Int in 0..=2147483647
+}
+
+/// How the body comes: Length for so many bytes, Chunked for `chunks`, and
+/// UntilClose for an answer that says neither.
+enum Framing { Length, Chunked, UntilClose }
+
+type Body {
+  framing: Framing
+  len:     Int in 0..=9223372036854775807
+}
+
+/// Where a chunked body is being read: how much of the chunk is to come, and
+/// what stands there next.
+type Chunks {
+  left: Int in 0..=9223372036854775807
+  step: Step
+}
+
+enum Step { Size, Data, DataEnd, Trailer, Done }
+
+/// Partial: more bytes have to come first. Malformed: it is not HTTP, or could
+/// be read in two ways, and the connection has to be closed. TooMany: more
+/// than 64 headers.
+error HttpError { Partial, Malformed, TooMany, NoMemory }
+
+/// Reads the head of a request at the start of `buf`. That HTTP/1.1 has to name a
+/// Host is left to the server.
+fn read_request(buf: View[U8], headers: inout List[Header, max 64]) -> Request or HttpError
+  ensures result.size <= buf.len
+  ensures result.method.at + result.method.len <= buf.len
+  ensures result.target.at + result.target.len <= buf.len
+
+/// Reads the head of an answer at the start of `buf`.
+fn read_response(buf: View[U8], headers: inout List[Header, max 64]) -> Response or HttpError
+  ensures result.size <= buf.len
+  ensures result.reason.at + result.reason.len <= buf.len
+
+/// The value of the first header of that name, in any case.
+fn find(buf: View[U8], headers: List[Header, max 64], name: View[U8]) -> bytes.Span?
+  ensures result == none || result.at + result.len <= buf.len
+
+/// Whether a header that is a list, such as Connection, has `word` in it.
+fn has_word(buf: View[U8], headers: List[Header, max 64], name: View[U8], word: View[U8]) -> Bool
+
+/// Whether the connection can take another request after this one.
+fn keep_alive(buf: View[U8], headers: List[Header, max 64], minor: Int in 0..=1) -> Bool
+
+/// How long the body of a request is. Malformed for two lengths that differ,
+/// a length beside chunks, or chunks in HTTP/1.0: what another server on the way may read
+/// otherwise.
+fn request_body(buf: View[U8], r: Request, headers: List[Header, max 64]) -> Body or HttpError
+
+/// The same for an answer. An answer to HEAD has none,
+/// whatever it says.
+fn response_body(buf: View[U8], r: Response, headers: List[Header, max 64]) -> Body or HttpError
+
+fn chunks() -> Chunks
+
+/// Reads a chunked body from `at` on, which moves past what was read, and adds
+/// what it holds to `out`. True at its end. Trailers are passed over.
+fn read_chunks(c: inout Chunks, buf: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> Bool or HttpError
+
+/// "Not Found" for 404; empty for one that has no name.
+fn status_text(status: Int in 100..=999) -> Text[max 32]
+
+/// Adds "HTTP/1.1 200 OK" and its line end.
+fn write_status(out: inout Bytes, status: Int in 100..=999) -> or NoMemory
+
+/// Adds a header line. Malformed when the name is not one, or a line end is in
+/// the value.
+fn write_header(out: inout Bytes, name: View[U8], value: View[U8]) -> or HttpError
+
+/// Adds a whole answer: the status, Content-Type, Content-Length and `body`.
+fn write_response(out: inout Bytes, status: Int in 100..=999, kind: View[U8], body: View[U8]) -> or HttpError
+
+/// Adds one chunk; the empty one ends the body.
+fn write_chunk(out: inout Bytes, xs: View[U8]) -> or NoMemory
+
+example "a request" {
+  var headers: List[Header, max 64] = []
+  let buf = "GET /a?b HTTP/1.1\r\nHost: x\r\n\r\n"
+  let r = read_request(buf, headers) else fail
+  expect r.size == buf.len && r.minor == 1
+  expect r.target == (bytes.Span { at: 4, len: 4 })
+  expect find(buf, headers, name: "host") == some(bytes.Span { at: 25, len: 1 })
+  expect keep_alive(buf, headers, minor: 1)
+}

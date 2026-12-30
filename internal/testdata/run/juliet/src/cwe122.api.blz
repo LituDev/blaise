@@ -1,0 +1,23 @@
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_fgets_01.c
+fn cwe122_c_cwe129_fgets_01_good(line: Text[max 14]) -> Int in 0..=1 or AllocError
+
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_fscanf_01.c
+fn cwe122_c_cwe129_fscanf_01_good(data: I32) -> Int in 0..=1 or AllocError
+
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_large_01.c
+fn cwe122_c_cwe129_large_01_good() -> Int in 0..=1 or AllocError
+
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_rand_01.c
+fn cwe122_c_cwe129_rand_01_good(seed: U32) -> Int in 0..=1 or AllocError
+
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE805_char_loop_01.c
+fn cwe122_c_cwe805_char_loop_01_good() -> U8 or AllocError
+
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE805_int_loop_01.c
+fn cwe122_c_cwe805_int_loop_01_good() -> I32 or AllocError
+
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE805_struct_loop_01.c
+fn cwe122_c_cwe805_struct_loop_01_good() -> I32 or AllocError
+
+/// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE806_char_loop_01.c
+fn cwe122_c_cwe806_char_loop_01_good() -> U8 or AllocError

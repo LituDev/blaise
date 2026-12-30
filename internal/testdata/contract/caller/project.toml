@@ -1,0 +1,4 @@
+name       = "caller"
+kind       = "bin"
+stack_max  = 262144
+[dependencies]

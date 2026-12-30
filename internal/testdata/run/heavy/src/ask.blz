@@ -1,0 +1,72 @@
+fn all(n: U8) -> Seen or TaskError {
+  let tens: Array[U32, 4] = [10, 20, 30, 40]
+  let at = heavy below_four(n) within: 5000?
+  var sum = tens[at]
+  let list = heavy count_to(n) within: 5000?
+  for x in list { sum = add(sum, b: x) }
+  let few = heavy four_of(n) within: 5000?
+  let name = heavy name_of("n", n: n) within: 5000?
+  heavy nothing(n) within: 5000?
+  sum = add(sum, b: heavy last_of(copy(few), xs: heavy count_to(3) within: 5000?) within: 5000?)
+  if heavy maybe(n) within: 5000? is some(x) { sum = add(sum, b: x) }
+  return Seen { sum, len: list.len, few, name }
+}
+
+fn all_to(n: U8, to: Chan[U32, max 4]) {
+  let got = all(n) else |e| {
+    to.send(code(e), within: 5000) else { to.close() }
+    return
+  }
+  to.send(got.sum, within: 5000) else { to.close() }
+}
+
+fn too_late(silent: Chan[U8, max 1]) -> TaskError? {
+  let _ = heavy hears(silent) within: 5 else |e| return some(e)
+  return none
+}
+
+fn crowd(n: U8, to: Chan[U32, max 4]) {
+  var sum: U32 = 0
+  for i in 0..20 {
+    let x = heavy below_four(n) within: 5000 else |e| {
+      to.send(code(e), within: 5000) else { to.close() }
+      return
+    }
+    sum = add(sum, b: i * 10 + x)
+  }
+  to.send(sum, within: 5000) else { to.close() }
+}
+
+fn add(a: U32, b: U32) -> U32 { return a % 65536 + b % 65536 }
+
+fn code(e: TaskError) -> U32 { return if e == Full { 100001 } else { 100002 } }
+
+fn below_four(n: U8) -> U8
+  ensures result < 4
+{
+  return n % 4
+}
+
+fn count_to(n: U8) -> Bytes {
+  var out: Bytes = []
+  for i in 0..n {
+    out.push(i) else |e| { return if describe(e).len == 0 { [] } else { out } }
+  }
+  return out
+}
+
+fn four_of(n: U8) -> Array[U8, 4] { return [n, n / 2, n / 4, 7] }
+
+fn name_of(what: Text[max 20], n: U8) -> Text[max 40] { return if n == 6 { "six" } else { what } }
+
+fn nothing(_n: U8) {
+}
+
+fn last_of(few: Array[U8, 4], xs: sink Bytes) -> U32 { return few[3] + xs.len % 1000 }
+
+fn maybe(n: U8) -> U8? { return if n > 100 { none } else { some(n) } }
+
+fn hears(silent: Chan[U8, max 1]) -> Bool {
+  let _ = silent.recv(within: 60) else |e| return e == Closed
+  return true
+}

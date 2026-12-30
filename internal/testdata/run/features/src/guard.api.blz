@@ -1,0 +1,7 @@
+/// x cubed, or 0 when x is over 1000: the test before the product is what
+/// makes it fit.
+fn cube(x: U64) -> U64
+
+fn later(now: U64, started: U64) -> Bool
+
+fn area(w: I64, h: I64) -> I64

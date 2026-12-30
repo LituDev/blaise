@@ -1,0 +1,72 @@
+use std.bytes
+
+/// `text` with zeros behind it.
+fn padded(text: View[U8]) -> Array[U8, 256] {
+  var out: Array[U8, 256] = filled(0)
+  for i in 0..min(text.len, 128) { out[i] = text[i] }
+  return out
+}
+
+test "three lines of two stations" {
+  var all = none_yet()
+  let xs = padded("Hamburg;12.0\nSaint-Pierre-et-Miquelon;-99.9\nHamburg;-0.4\n")
+  let end = add_lines(all, xs, upto: 57) else fail
+  expect end == 57
+  expect all.names.len == 2
+  if all.names.len != 2 { fail }
+  let a = station(all, at: 0)
+  let b = station(all, at: 1)
+  expect a.least == -4 && a.most == 120 && a.sum == 116
+  expect b.sum == -999 && b.count == 1
+}
+
+test "every number" {
+  for n in 0..=999 {
+    var text: Bytes[max 1024] = []
+    text.append("ab;-") else fail
+    if n > 99 { text.push(48 + n / 100) else fail }
+    text.push(48 + n / 10 % 10) else fail
+    text.push(46) else fail
+    text.push(48 + n % 10) else fail
+    text.push(10) else fail
+    let xs = padded(text)
+    var all = none_yet()
+    let end = add_lines(all, xs, upto: 1) else fail
+    expect end == text.len
+    expect all.names.len == 1
+    if all.names.len != 1 { fail }
+    let a = station(all, at: 0)
+    expect a.least == 0 - n
+  }
+}
+
+test "what is no line is refused" {
+  let wrong: List[Text[max 16], max 8] = ["ab;1\n", ";1.0\n", "ab;1.x\n", "ab;111.0\n", "ab;1.0x\n", "ab 1.0\n"]
+  for text in wrong {
+    var all = none_yet()
+    let xs = padded(text)
+    var refused = false
+    let _ = add_lines(all, xs, upto: 1) else |e| {
+      refused = e == Malformed
+      0
+    }
+    expect refused
+  }
+}
+
+test "stations put together and sorted" {
+  var all = none_yet()
+  var one = Station { name: [], least: 1, most: 2, sum: 3, count: 2 }
+  one.name.append("Oslo") else fail
+  merge(all, one) else fail
+  merge(all, one) else fail
+  one.name[0] = 65
+  merge(all, one) else fail
+  let order = sorted(all)
+  if all.names.len != 2 || order.len != 2 { fail }
+  expect order[0] == 1 && order[1] == 0
+  let first = station(all, at: 1)
+  let second = station(all, at: 0)
+  expect bytes.equal(first.name, b: "Aslo")
+  expect second.sum == 6 && second.count == 4
+}

@@ -1,0 +1,28 @@
+type Ring[T, max N] {
+  items: List[T, max N]
+  at:    Int in 0..N
+}
+
+type Bad[T: Pretty] {
+  x: T
+}
+
+fn first[T, max N](r: Ring[T, max N]) -> T
+
+fn less[T](a: T, b: T) -> Bool
+
+fn add[T: Ordered](a: T, b: T) -> T
+
+fn hashed[T: Equal](a: T) -> U64
+
+fn total[T: Number](a: T, b: T) -> T
+
+fn most[T: Ordered](a: T, b: T) -> Bool
+
+fn by[T, U](x: T, f: fn(T) -> U) -> U
+
+fn change[T](xs: inout View[T], f: fn(T) -> T)
+
+fn made[T]() -> T?
+
+fn uses(sys: System, n: U32, r: Ring[U8, 4], s: Ring[max 4, max 4])

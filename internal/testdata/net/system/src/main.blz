@@ -1,0 +1,87 @@
+// std.os, std.os.exec, std.net.dns, std.fmt and std.time against the real
+// system. TestStdSystem runs it in an empty directory.
+
+use std.fmt
+use std.net.dns
+use std.os
+use std.os.exec
+use std.time
+
+/// What a directory holds: names, and the bytes in all of them.
+type Held {
+  names: Int in 0..=100
+  bytes: Count
+}
+
+fn why_make(fs: Fs, path: Text[max 4096]) -> os.OsError? {
+  os.mkdir(fs, path) else |e| return some(e)
+  return none
+}
+
+fn why_open(fs: Fs, path: Text[max 4096]) -> os.OsError? {
+  let _ = os.open_dir(fs, path) else |e| return some(e)
+  return none
+}
+
+fn count(fs: Fs, path: Text[max 4096]) -> Held or os.OsError {
+  var d = os.open_dir(fs, path)?
+  var name: Bytes[max 1024] = []
+  var n: Int in 0..=100 = 0
+  var bytes: Count = 0
+  while n < 100 {
+    let len = os.next_name(d, into: name) else |e| match e {
+      End -> return Held { names: n, bytes }
+      _   -> fail e
+    }
+    n = n + 1
+    bytes = bytes + len
+  }
+  return Held { names: n, bytes }
+}
+
+fn dirs(fs: Fs, out: Out) -> or os.OsError {
+  os.mkdir(fs, path: "d")?
+  if why_make(fs, path: "d") is some(e) { out.write_line(describe(e)) }
+  if why_open(fs, path: "e") is some(e) { out.write_line(describe(e)) }
+  os.mkdir(fs, path: "d/one")?
+  os.mkdir(fs, path: "d/three")?
+  let held = count(fs, path: "d")?
+  out.write_line(describe(held.names))
+  out.write_line(describe(held.bytes))
+  os.remove_dir(fs, path: "d/one")?
+  os.remove_dir(fs, path: "d/three")?
+  os.remove_dir(fs, path: "d")?
+}
+
+fn known(net: Net, name: Text[max 253]) -> Bool {
+  let _ = dns.lookup(net, name) else |e| return e != Unknown
+  return true
+}
+
+fn main(sys: System) -> Exit {
+  let out = sys.stdout
+  dirs(sys.fs, out) else |e| out.write_line(describe(e))
+  let status = exec.shell(sys, line: "exit 7") else |e| {
+    out.write_line(describe(e))
+    return Exit.Failure
+  }
+  out.write_line(describe(status))
+  let home = dns.lookup(sys.net, name: "localhost") else |e| {
+    out.write_line(describe(e))
+    return Exit.Failure
+  }
+  out.write_line(dns.dotted(home))
+  if known(sys.net, name: "no such name") { return Exit.Failure }
+  out.write_line(fmt.fixed(2.0 / 3.0, digits: 3))
+  out.write_line(fmt.hex(48879, width: 8))
+  out.write_line(fmt.column(-42, width: 6))
+  let start = sys.clock.millis()
+  time.sleep(sys.clock, ms: 30)
+  let took: U64 = narrow(sys.clock.millis() - start) else |e| {
+    out.write_line(describe(e))
+    return Exit.Failure
+  }
+  if took >= 29 { out.write_line("slept") }
+  if time.date(time.now(sys.clock)).year >= 2026 { out.write_line("this year") }
+  return Exit.Success
+}

@@ -1,0 +1,33 @@
+fn named(name: Text[max 256], folder: Bool) -> Item {
+  return Item { name, folder, size: 0 }
+}
+
+test "folders come first, then by name" {
+  expect first(named("z", folder: true), b: named("a", folder: false))
+  expect first(named("a", folder: false), b: named("b", folder: false))
+  expect !first(named("b", folder: false), b: named("b", folder: false))
+}
+
+test "the choice stops at the ends" {
+  move_by(5)
+  expect folder.chosen == 0
+  let names: Array[Text[max 256], 3] = ["a", "b", "Bc"]
+  for t in names { folder.items.push(named(t, folder: false)) else fail }
+  move_by(5000)
+  expect folder.chosen == 2
+  move_by(-1)
+  expect folder.chosen == 1
+  jump(0x62)
+  expect folder.chosen == 2
+  jump(0x62)
+  expect folder.chosen == 1
+  jump(0x78)
+  expect folder.chosen == 1
+}
+
+test "the path of the chosen one" {
+  expect chosen_path() == none
+  folder.path = "/tmp"
+  folder.items.push(named("a", folder: false)) else fail
+  expect chosen_path() == some("/tmp/a")
+}

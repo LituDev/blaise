@@ -1,0 +1,56 @@
+// Where pieces can go. A set of squares is a word with a bit for each, a1 the
+// lowest, b1 the next and h8 the highest.
+
+/// What does not depend on the pieces there are, worked out once by `start`.
+type Tables {
+  ready:   Bool
+  ranks:   Array[U8, 512]
+  files:   Array[U64, 64]
+  rising:  Array[U64, 64]
+  falling: Array[U64, 64]
+  knights: Array[U64, 64]
+  kings:   Array[U64, 64]
+  /// White's pawns, and then black's.
+  pawns:   Array[U64, 128]
+  between: Array[U64, 4096]
+  lines:   Array[U64, 4096]
+}
+
+state tables: Tables = Tables { ready: false, ranks: filled(0), files: filled(0), rising: filled(0), falling: filled(0), knights: filled(0), kings: filled(0), pawns: filled(0), between: filled(0), lines: filled(0) }
+
+/// Has to be called before the others are.
+fn start()
+  writes tables
+
+fn bit(square: Int in 0..=63) -> U64
+
+/// Where a rook on `square` can go when all squares in `full` have pieces, the
+/// first piece in each direction with it.
+fn rook(square: Int in 0..=63, full: U64) -> U64
+  reads tables
+
+fn bishop(square: Int in 0..=63, full: U64) -> U64
+  reads tables
+
+fn knight(square: Int in 0..=63) -> U64
+  reads tables
+
+fn king(square: Int in 0..=63) -> U64
+  reads tables
+
+/// The squares on which a pawn takes: white's for side 0, black's for 1.
+fn pawn(side: Int in 0..=1, square: Int in 0..=63) -> U64
+  reads tables
+
+/// The squares between two, where a queen could go from one to the other.
+fn between(a: Int in 0..=63, b: Int in 0..=63) -> U64
+  reads tables
+
+/// The whole line through two such squares.
+fn line(a: Int in 0..=63, b: Int in 0..=63) -> U64
+  reads tables
+
+example "a rook in a corner" {
+  start()
+  expect rook(0, full: 0x0000_0000_0001_0008) == 0x0000_0000_0001_010E
+}

@@ -1,0 +1,67 @@
+/// The value of a path in a line, "?" when it has none.
+fn get(text: View[U8], path: Text[max 64]) -> Bytes[max 128] or LineError {
+  return get_cut(text, cut: 2147483647, path)?
+}
+
+/// The same for the first `cut` bytes of a line.
+fn get_cut(text: View[U8], cut: Int in 0..=2147483647, path: Text[max 64]) -> Bytes[max 128] or LineError {
+  var line: Bytes[max 1024] = []
+  line.append(text[0..min(cut, text.len)]) else fail Malformed
+  let to = line.len
+  let spaces: Array[U8, 16] = filled(32)
+  if to > 1000 { fail Malformed }
+  line.append(spaces) else fail Malformed
+  var paths: List[Path, max 6] = []
+  paths.push(parse_path(path)?) else fail Malformed
+  var out: Array[Value, 6] = filled(Value { at: 0, len: 0, is_text: false })
+  find(line, from: 0, to, paths, out)?
+  let v = out[0]
+  if v.len == 0 { return [63] }
+  var got: Bytes[max 128] = []
+  if v.at + v.len > line.len { fail Malformed }
+  got.append(line[v.at..v.at + v.len]) else fail Malformed
+  return got
+}
+
+test "values are found, however deep" {
+  let line = "{\"a\": [1, {\"id\": 3}], \"s\": \"x}\\\"]y\", \"user\": {\"no\": {\"id\": 9}, \"id\": 42, \"at\": {\"id\": \"in\"}}, \"last\": true}"
+  let a = get(line, path: ".user.id") else fail
+  expect a == "42"
+  let b = get(line, path: ".user.at.id") else fail
+  expect b == "in"
+  let c = get(line, path: ".s") else fail
+  expect c == "x}\\\"]y"
+  let d = get(line, path: ".last") else fail
+  expect d == "true"
+  let e = get(line, path: ".id") else fail
+  expect e == "?"
+  let f = get(line, path: ".a") else fail
+  expect f == "[1, {\"id\": 3}]"
+}
+
+test "a line cut anywhere is an error or has its value, and never more" {
+  let line = "{\"a\":[1,{\"b\":\"]\"}],\"c\":{\"d\":-1.5e3},\"e\":\"f\\\\\"}"
+  for n in 0..line.len {
+    let got = get_cut(line, cut: n, path: ".e") else |e| {
+      expect e == Malformed
+      continue
+    }
+    expect got == "?" || got == "f\\\\"
+  }
+  let whole = get(line, path: ".e") else fail
+  expect whole == "f\\\\"
+}
+
+test "numbers" {
+  let a = number("0.1") else fail
+  expect a == 0.1
+  let b = number("123456789012345678") else fail
+  expect b == 123456789012345678.0
+  let c = number("-2.5E-3") else fail
+  expect c == -0.0025
+  let _ = number("abc") else |e| {
+    expect e == Malformed
+    return
+  }
+  fail
+}

@@ -1,0 +1,53 @@
+fn from_text(xs: View[U8]) -> Bytes[max 255] or NameError {
+  var name: Bytes[max 255] = []
+  var part: Bytes[max 63] = []
+  for c in xs {
+    if c == 46 {
+      if part.len == 0 { fail Malformed }
+      end_part(part, name)?
+    } else {
+      if c <= 32 || c > 126 { fail Malformed }
+      part.push(small(c)) else fail TooLong
+    }
+  }
+  if part.len > 0 { end_part(part, name)? }
+  name.push(0) else fail TooLong
+  return name
+}
+
+fn read(xs: View[U8], at: Int in 0..=65535) -> Bytes[max 255] or NameError {
+  var name: Bytes[max 255] = []
+  while at + name.len < xs.len {
+    let len = xs[at + name.len]
+    if len == 0 {
+      name.push(0) else fail TooLong
+      return name
+    }
+    if len > 63 || at + name.len + len >= xs.len { fail Malformed }
+    let from = at + name.len
+    if name.len + len + 1 > 254 { fail TooLong }
+    for i in 0..=len {
+      if from + i >= xs.len { fail Malformed }
+      name.push(if i == 0 { len } else { small(xs[from + i]) }) else fail TooLong
+    }
+  }
+  fail Malformed
+}
+
+fn parent(name: View[U8], at: Int in 0..=255) -> Int in 0..=255? {
+  if at >= name.len || name[at] == 0 { return none }
+  let next = at + name[at] + 1
+  if next >= name.len || next > 255 { return none }
+  return some(next)
+}
+
+fn small(c: U8) -> U8 {
+  if c >= 65 && c <= 90 { return c + 32 }
+  return c
+}
+
+fn end_part(part: inout Bytes[max 63], name: inout Bytes[max 255]) -> or NameError {
+  name.push(part.len) else fail TooLong
+  name.append(part) else fail TooLong
+  part = []
+}

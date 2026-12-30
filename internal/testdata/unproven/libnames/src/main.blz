@@ -1,0 +1,11 @@
+// Two libraries whose names are taken: by this file, which is the module main, and by m.
+
+type Pair {
+  a: I32
+}
+
+fn main(_sys: System) -> Exit {
+  let p = Pair { a: 1 }
+  if p.a > 1 { return Exit.Failure }
+  return Exit.Success
+}

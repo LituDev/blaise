@@ -1,0 +1,27 @@
+/// The part of a printer that a function may have without saying so.
+enum Tool {
+  With(Out)
+  Bare
+}
+
+type Kit {
+  out: Out?
+}
+
+type Many {
+  outs: Array[Out, 1]
+}
+
+type Kept {
+  tool: Tool
+}
+
+fn keep(o: Out)
+  writes kept
+
+fn hello()
+  reads kept
+
+fn parts(o: Out)
+
+fn packed(o: Out) -> Many

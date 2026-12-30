@@ -1,0 +1,2 @@
+/// Whether HOME is set, read through the C library.
+fn home_set() -> Bool

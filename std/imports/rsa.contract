@@ -1,0 +1,74 @@
+// std.crypto.rsa: RSA (RFC 8017), by OpenSSL, for what asks for it: Ed25519
+// and ECDSA are quicker and have smaller keys. What is signed is a digest of
+// SHA-256, SHA-384 or SHA-512, told by its length. Keys below 1024 bits are
+// refused.
+// Private keys are PKCS#8 and public ones SubjectPublicKeyInfo, both in DER,
+// which is what std.encoding.pem finds in a file of keys.
+import cpp "stdint.h" link "openssl" {
+  /// BadKey: not a key in DER, or of another kind. Forged: what came was not
+  /// made with that key.
+  error KeyError { BadKey = -1, Forged = -2, TooLong = -7, Failed }
+
+  /// A new private key. It takes from a tenth of a second to some seconds.
+  fn generate(sys: System, bits: Int in 2048..=8192, out: set Bytes[max 8192]) -> Int in 0..=8192 or KeyError
+    = "bz::pki::generate(\"RSA\", nullptr, $bits, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+
+  /// The public key that goes with a private one.
+  fn public_key(key: View[U8], out: set Bytes[max 4096]) -> Int in 0..=4096 or KeyError
+    = "bz::pki::public_of(EVP_PKEY_RSA, $key.ptr, $key.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Signs a digest by PSS, the one to choose, with a salt as long as it.
+  fn sign_pss(key: View[U8], digest: View[U8], out: set Bytes[max 2048]) -> Int in 0..=2048 or KeyError
+    = "bz::pki::sign(EVP_PKEY_RSA, bz::pki::Pad::Pss, $key.ptr, $key.len, $digest.ptr, $digest.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    requires digest.len == 32 || digest.len == 48 || digest.len == 64
+
+  /// Fails with Forged unless the signature is of this digest, by this key.
+  fn verify_pss(public: View[U8], digest: View[U8], signature: View[U8]) -> or KeyError
+    = "bz::pki::verify(EVP_PKEY_RSA, bz::pki::Pad::Pss, $public.ptr, $public.len, $digest.ptr, $digest.len, $signature.ptr, $signature.len)"
+    result nonzero -> KeyError
+    nothrow
+    never blocks from docs
+    requires digest.len == 32 || digest.len == 48 || digest.len == 64
+
+  /// Signs a digest the older way, which most certificates and tokens have.
+  fn sign_pkcs1v15(key: View[U8], digest: View[U8], out: set Bytes[max 2048]) -> Int in 0..=2048 or KeyError
+    = "bz::pki::sign(EVP_PKEY_RSA, bz::pki::Pad::Pkcs1, $key.ptr, $key.len, $digest.ptr, $digest.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    requires digest.len == 32 || digest.len == 48 || digest.len == 64
+
+  /// Fails with Forged unless the signature is of this digest, by this key.
+  fn verify_pkcs1v15(public: View[U8], digest: View[U8], signature: View[U8]) -> or KeyError
+    = "bz::pki::verify(EVP_PKEY_RSA, bz::pki::Pad::Pkcs1, $public.ptr, $public.len, $digest.ptr, $digest.len, $signature.ptr, $signature.len)"
+    result nonzero -> KeyError
+    nothrow
+    never blocks from docs
+    requires digest.len == 32 || digest.len == 48 || digest.len == 64
+
+  /// Hides a short text, such as a key, by OAEP with SHA-256. TooLong: it may
+  /// have 66 bytes fewer than the key.
+  fn encrypt_oaep(public: View[U8], text: View[U8], out: set Bytes[max 2048]) -> Int in 0..=2048 or KeyError
+    = "bz::pki::encrypt($public.ptr, $public.len, $text.ptr, $text.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Forged: it was not made for this key.
+  fn decrypt_oaep(key: View[U8], hidden: View[U8], out: set Bytes[max 2048]) -> Int in 0..=2048 or KeyError
+    = "bz::pki::decrypt($key.ptr, $key.len, $hidden.ptr, $hidden.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+}

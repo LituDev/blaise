@@ -1,0 +1,2 @@
+src/s.blz:8:14: V006 shift amount 18446744073709551615 is not proven below the width 32 (expected 18446744073709551615 < 32)
+src/s.blz:16:15: C013 v << 8 has range 0..=4722366482869645213440, which does not fit I64 or U64, and nothing known here bounds it (expected a test that bounds it before this line, narrow(...) else ..., or a Wrap type)

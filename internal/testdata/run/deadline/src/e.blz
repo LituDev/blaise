@@ -1,0 +1,57 @@
+fn heavily() -> U32 or TaskError {
+  let one: Array[U8, 1] = [0]
+  var k: U32 = 1
+  let _x = heavy half(dbl(k)) within: inc(k) * 1000?
+  if one[k - 3] == 1 { return 0 }
+  return k
+}
+
+fn talks(net: Net) -> Int in 0..=8 or NetError {
+  let one: Array[U8, 1] = [0]
+  let l = net.listen(0, address: "127.0.0.1")?
+  let port = net.port(l)?
+  var k: U32 = 1
+  let a = net.connect("127.0.0.1", port: keep(port, k), within: inc(k) * 1000)?
+  if one[k - 3] == 1 { return 0 }
+  let b = net.accept(l, within: 1000)?
+  k = 1
+  let data: Bytes[max 8] = [1, 2, 3, 4, 5]
+  let _sent = net.write(a, bytes: data[dbl(k)..], within: inc(k) * 1000)?
+  if one[k - 3] == 1 { return 0 }
+  var got: Bytes[max 8] = [9, 9]
+  let n = net.read(b, into: got, within: cut(got) * 1000)?
+  if one[got.len - n] == 1 { return 0 }
+  net.drop(a)
+  net.drop(b)
+  return n
+}
+
+fn half(n: U32) -> U32 { return n / 2 }
+
+fn cut(b: inout Bytes[max 8]) -> Int in 1..=1
+  ensures b.len == 0
+{
+  b = []
+  return 1
+}
+
+fn keep(p: U16, k: inout U32) -> U16
+  ensures old(k) > 100 || k == old(k) * 2
+{
+  if k <= 100 { k = k * 2 }
+  return p
+}
+
+fn dbl(k: inout U32) -> Int in 1..=1
+  ensures old(k) > 100 || k == old(k) * 2
+{
+  if k <= 100 { k = k * 2 }
+  return 1
+}
+
+fn inc(k: inout U32) -> Int in 1..=1
+  ensures old(k) > 100 || k == old(k) + 1
+{
+  if k <= 100 { k = k + 1 }
+  return 1
+}

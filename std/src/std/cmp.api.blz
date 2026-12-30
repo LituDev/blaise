@@ -1,0 +1,7 @@
+// Comparing two of anything that has an order.
+
+/// -1 when a comes before b, 1 when after, else 0. A NaN comes before every
+/// number.
+fn compare[T: Ordered](a: T, b: T) -> Int in -1..=1
+
+fn less[T: Ordered](a: T, b: T) -> Bool

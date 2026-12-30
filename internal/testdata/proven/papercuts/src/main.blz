@@ -1,0 +1,47 @@
+// Record constants, float literals that take the type their context
+// expects, and exp and ceil.
+
+use std.math
+use std.math32
+
+const BODY: Face = Face { size: 14.0, line: 20.0, weight: 400, bold: false, name: "body" }
+const TITLE: Style = Style { face: Face { size: 28.0, line: 34.0, weight: 700, bold: true, name: "title" }, inset: 8 }
+
+type Face {
+  size:   F32
+  line:   F32
+  weight: Int in 100..=900
+  bold:   Bool
+  name:   Text[max 16]
+}
+
+type Style {
+  face:  Face
+  inset: Int in 0..=64
+}
+
+fn px(v: F32) -> F32 {
+  return v * 2.0
+}
+
+fn springs(x: F32, y: F64) -> F32 {
+  let a = px(8.0 + 64.0)
+  let b = px(-(1.0 / 3.0))
+  let c: F32 = 0.5 * (1.0 + 2.0)
+  let d = math32.exp(x) + math32.ceil(x)
+  let e = math.exp(y) + math.ceil(y)
+  let f = to_f32(e) else return 0.0
+  return a + b + c + d + f + BODY.size
+}
+
+fn need_heavy(w: Int in 600..=900) -> Int in 600..=900 {
+  return w
+}
+
+fn main(sys: System) -> Exit {
+  let w = need_heavy(TITLE.face.weight)
+  if springs(1.0, y: 1.0) > 0.0 && w == 700 && TITLE.inset == 8 && !BODY.bold && math.ceil(2.5) == 3.0 {
+    sys.stdout.write_line("ok")
+  }
+  return Exit.Success
+}

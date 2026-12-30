@@ -1,0 +1,7 @@
+test "cwe478_basic_01 good" {
+  expect cwe478_basic_01_good(1) == 48
+  expect cwe478_basic_01_good(2) == 48
+  expect cwe478_basic_01_good(3) == 48
+  expect cwe478_basic_01_good(7) == 50
+  expect cwe478_basic_01_good(12) == 48
+}

@@ -1,0 +1,13 @@
+use fixtures
+
+fn half(n: U8) -> U8 {
+  return helper(n) / 2
+}
+
+fn spare() -> U8 {
+  return 1
+}
+
+fn small(n: U8) -> Bool {
+  return n < 10
+}

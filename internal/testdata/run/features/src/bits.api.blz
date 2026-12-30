@@ -1,0 +1,2 @@
+/// Sets the places from `at` on where both have room, two at a time.
+fn both(xs: inout View[U8], ys: inout View[U8], at: Int in 0..=100)

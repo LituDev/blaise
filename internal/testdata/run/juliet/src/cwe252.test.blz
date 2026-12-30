@@ -1,0 +1,27 @@
+use stdio
+
+test "cwe252_char_fgets_01 good" {
+  expect cwe252_char_fgets_01_good() == "Eof"
+  stdio.feed("hello")
+  expect cwe252_char_fgets_01_good() == "done"
+}
+
+test "cwe252_char_fputs_01 good" {
+  expect cwe252_char_fputs_01_good() == "done"
+}
+
+test "cwe252_char_fread_01 good" {
+  expect cwe252_char_fread_01_good() == "done"
+}
+
+test "cwe252_char_fwrite_01 good" {
+  expect cwe252_char_fwrite_01_good() == "done"
+}
+
+test "cwe252_char_remove_01 good" {
+  expect cwe252_char_remove_01_good() == "NotFound"
+}
+
+test "cwe252_char_rename_01 good" {
+  expect cwe252_char_rename_01_good() == "NotFound"
+}

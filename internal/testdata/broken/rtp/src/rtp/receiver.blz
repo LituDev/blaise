@@ -1,0 +1,32 @@
+test "tests come last" {
+  expect true
+}
+
+fn accept(buf: Bytes[max 1412], now_us: U64) -> PacketId or RecvError {
+  if buf.len < 12 { fail Short }
+  if buf[0] >> 6 != 2 fail BadVersion
+
+  let Seq: U16 = read_be(buf, at: 2)
+  let ssrc: U32 = read_be(buf, at: 8;
+  let sid = sessions.find(.ssrc == ssrc) else fail UnknownSession
+  let ok = 0 < seq < 10
+  let odd = seq & 1 == 1
+  let s = sessions.edit_at(sid) let t = 1
+
+  return packets.insert(Packet {
+    session: sid, seq, arrived_us: now_us, payload: buf[12..]
+  }) else fail BufferFull
+}
+
+fn open(ssrc: U32, first: U16) -> SessionId or RecvError
+  writes sessions
+{
+  return sessions.insert(Session { ssrc, next_seq: first, lost: 0 })
+    else fail TooManySessions
+}
+
+fn expire(now_us: U64, max_age_us: U64) -> Int in 0..=2048 {
+  if max_age_us > now_us { return 0 } // nothing is that old yet
+  let cutoff = now_us - max_age_us
+  return packets.remove_where(.arrived_us < cutoff)
+}

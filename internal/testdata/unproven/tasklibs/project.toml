@@ -1,0 +1,3 @@
+name       = "tasklibs"
+kind      = "bin"
+stack_max = 65536

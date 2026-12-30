@@ -1,0 +1,105 @@
+use std.net.dns
+use std.os
+
+type Seen { n: U32 }
+
+error Bad { Odd }
+
+state seen: Seen = Seen { n: 0 }
+
+fn main(sys: System) -> Exit
+  writes seen
+{
+  let n = refused(sys.net, fs: sys.fs) else |e| code(e)
+  let k = allowed(sys.net, fs: sys.fs) else |e| code(e)
+  let m = touches() else |e| code(e)
+  sys.stdout.write_line(describe(n % 100 + k % 100 + m % 100 + guesses()))
+  return Exit.Success
+}
+
+fn code(e: TaskError) -> U32 { return if e == Full { 1 } else { 2 } }
+
+fn refused(net: Net, fs: FsRead) -> U32 or TaskError {
+  let a = heavy fails(3) within: 10?
+  var n: U32 = 3
+  heavy changes(n) within: 10?
+  let b = heavy sums([1, 2, 3]) within: 10?
+  let c = heavy dials(net) within: 10?
+  let d = heavy dns.dotted(1) within: 10?
+  heavy six(1) within: 10
+  let t = go light loads(fs)?
+  t.join(within: 10)?
+  return (a + n + b + c) % 100 + d.len
+}
+
+fn fails(n: U32) -> U32 or Bad {
+  if n % 2 == 1 { fail Odd }
+  return n
+}
+
+fn changes(n: inout U32) { n = 1 }
+
+fn sums(xs: View[U8]) -> U32 { return xs.len % 100 }
+
+fn dials(net: Net) -> U32 {
+  let l = net.listen(0) else |e| return describe(e).len % 100
+  net.drop(l)
+  return 3
+}
+
+fn six(n: U8) -> U8 { return n }
+
+/// The file is read on the worker of the light task.
+fn loads(fs: FsRead) {
+  let _n = size(fs)
+}
+
+fn size(fs: FsRead) -> U32 {
+  let _f = os.open(fs, path: "x") else |e| return describe(e).len % 100
+  return 3
+}
+
+/// The same on a thread, and the address of a name, which takes Net.
+fn allowed(net: Net, fs: FsRead) -> U32 or TaskError {
+  let t = go light waits(net, fs)?
+  t.join(within: 10)?
+  return heavy size(fs) within: 10?
+}
+
+fn waits(net: Net, fs: FsRead) {
+  let _n = heavy size(fs) within: 10 else |e| code(e)
+  let _a = heavy address(net) within: 10 else |e| code(e)
+}
+
+fn address(net: Net) -> U32 {
+  return dns.lookup(net, name: "localhost") else |e| return describe(e).len % 100
+}
+
+/// Its state is reached from outside, and it may run twice at once.
+fn touches() -> U32 or TaskError
+  writes seen
+{
+  let a = heavy counts() within: 10?
+  let b = heavy counts() within: 10?
+  seen.n = 0
+  return a % 100 + b % 100
+}
+
+fn counts() -> U32
+  writes seen
+{
+  seen.n = seen.n % 100 + 1
+  return seen.n
+}
+
+/// Two calls with the same argument may give two results: a deadline may pass.
+fn guesses() -> U32 {
+  let xs: Array[U32, 4] = [1, 2, 3, 4]
+  let a = guess(9)
+  let b = guess(9)
+  return if a < 4 { xs[b] } else { 0 }
+}
+
+fn guess(n: U8) -> U8 {
+  return heavy six(n) within: 1 else |e| describe(e).len % 100
+}

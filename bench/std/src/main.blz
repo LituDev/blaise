@@ -1,0 +1,216 @@
+use std.bytes
+use std.compress.gzip
+use std.crypto.aes
+use std.crypto.gcm
+use std.crypto.md5
+use std.crypto.sha1
+use std.crypto.sha256
+use std.crypto.sha3
+use std.crypto.sha512
+use std.encoding.base64
+use std.encoding.hex
+use std.encoding.json
+use std.hash.crc32
+use std.slices
+use std.unicode.utf8
+
+// Times functions of the standard library on 1 MiB, for bench/std/run.sh; the
+// same is done with Go's in rival/main.go. Prints a name and MB/s in each line.
+
+const SIZE: U32 = 1_048_576
+
+enum Job { Sha256, Sha512, Sha1, Md5, Sha3, Crc32, AesGcmSeal, AesGcmOpen, AesCbc, Base64Encode, Base64Decode, HexEncode, HexDecode, Gzip, Gunzip, Json, Utf8Valid, RuneCount, IndexByte, Index, Count, Compare, Sort }
+
+/// `text` is English-like, `made` what a job starts from.
+type Data {
+  text: Bytes[max 1048576]
+  made: Bytes[max 2097152]
+  key:  aes.Key
+}
+
+type Numbers {
+  all: Array[I64, 131072]
+}
+
+error BenchError { Failed }
+
+state data: Data = Data { text: [], made: [], key: aes.Key { words: filled(0), rounds: 10 } }
+state numbers: Numbers = Numbers { all: filled(0) }
+
+fn main(sys: System) -> Exit
+  writes data, numbers
+{
+  run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or BenchError
+  writes data, numbers
+{
+  let jobs: Array[Job, 23] = [Sha256, Sha512, Sha1, Md5, Sha3, Crc32, AesGcmSeal, AesGcmOpen, AesCbc, Base64Encode, Base64Decode, HexEncode, HexDecode, Gzip, Gunzip, Json, Utf8Valid, RuneCount, IndexByte, Index, Count, Compare, Sort]
+  write_text()?
+  for job in jobs {
+    prepare(job)?
+    var best: U64 = 0
+    for _round in 0..5 {
+      let start = sys.clock.millis()
+      var n: Int in 0..=1000000 = 0
+      while since(start, clock: sys.clock) < 60 && n < 1000000 {
+        once(job)?
+        n = n + 1
+      }
+      let ms = max(since(start, clock: sys.clock), 1)
+      // MB/s: a job is 1.048576 MB.
+      best = max(best, n * 1048576 / (min(ms, 1000000) * 1000))
+    }
+    sys.stdout.write(describe(job))
+    sys.stdout.write(" ")
+    sys.stdout.write_line(describe(best))
+  }
+}
+
+fn since(start: U64, clock: Clock) -> U64 {
+  let now = clock.millis()
+  return if now > start { now - start } else { 0 }
+}
+
+/// Words of a small language with a few accents, always the same.
+fn write_text() -> or BenchError
+  writes data
+{
+  let words: List[Text[max 16], max 16] = ["the ", "of ", "and ", "water ", "caf\u{e9} ", "running ", "in ", "to ", "machine ", "light\n", "a ", "is ", "people ", "through ", "was ", "history, "]
+  var x: Wrap[U64] = 88172645463325252
+  data.text = []
+  while data.text.len + 16 <= SIZE {
+    x = x ^ (x << 13)
+    x = x ^ (x >> 7)
+    x = x ^ (x << 17)
+    data.text.append(words.get(bits(x) >> 60) else "") else fail Failed
+  }
+  while data.text.len < SIZE { data.text.push(46) else fail Failed }
+}
+
+fn prepare(job: Job) -> or BenchError
+  writes data
+{
+  var out: Bytes = []
+  let raw: Array[U8, 32] = filled(7)
+  let nonce: Array[U8, 12] = filled(0)
+  data.key = aes.new(raw) else fail Failed
+  match job {
+    AesGcmOpen   -> gcm.seal(data.key, nonce, plain: data.text, also: "", out) else fail Failed
+    Base64Decode -> base64.encode(data.text, out) else fail Failed
+    HexDecode    -> hex.encode(data.text, out) else fail Failed
+    Gunzip       -> gzip.compress(data.text, out) else fail Failed
+    Json         -> write_json(out)?
+    _            -> out.append(data.text) else fail Failed
+  }
+  data.made = []
+  data.made.append(out) else fail Failed
+}
+
+fn write_json(out: inout Bytes) -> or BenchError {
+  out.push(91) else fail Failed
+  while out.len + 100 < SIZE {
+    out.append("{\"id\": 12345, \"name\": \"some name\", \"tags\": [\"a\", \"b\"], \"ok\": true, \"x\": -1.25e3},\n") else fail Failed
+  }
+  while out.len + 2 < SIZE { out.push(32) else fail Failed }
+  out.append("1]") else fail Failed
+}
+
+fn once(job: Job) -> or BenchError
+  reads data
+  writes numbers
+{
+  match job {
+    Sha256    -> look(sha256.sum256(data.text))?
+    Sha512    -> look(sha512.sum512(data.text))?
+    Sha1      -> hash_sha1(data.text)?
+    Md5       -> hash_md5(data.text)?
+    Sha3      -> look(sha3.sum256(data.text))?
+    Crc32     -> check(crc32.checksum(data.text) != 1)?
+    Utf8Valid -> check(utf8.valid(data.text))?
+    RuneCount -> count_runes(data.text)?
+    IndexByte -> check(bytes.index_byte(data.text, b: 0) == none)?
+    Index     -> check(bytes.index(data.text, part: "through the water of machines") == none)?
+    Count     -> check(bytes.count(data.text, part: "and") > 0)?
+    Compare   -> check(bytes.compare(data.text, b: data.made) == 0)?
+    Json      -> read_json(data.made)?
+    Sort      -> sort_numbers()
+    _         -> transform(job, xs: data.made)?
+  }
+}
+
+/// Looks at a digest, or the compiler would leave out what made it.
+fn look(digest: View[U8]) -> or BenchError {
+  check(digest.len > 2 && (digest[0] != 1 || digest[1] != 2 || digest[2] != 3))?
+}
+
+fn check(yes: Bool) -> or BenchError {
+  if !yes { fail Failed }
+}
+
+fn count_runes(xs: View[U8]) -> or BenchError {
+  let n = utf8.rune_count(xs) else fail Failed
+  check(n > 0)?
+}
+
+fn hash_sha1(xs: View[U8]) -> or BenchError {
+  var d = sha1.new()
+  sha1.write(d, xs)
+  look(sha1.sum(d))?
+}
+
+fn hash_md5(xs: View[U8]) -> or BenchError {
+  var d = md5.new()
+  md5.write(d, xs)
+  look(md5.sum(d))?
+}
+
+fn transform(job: Job, xs: View[U8]) -> or BenchError
+  reads data
+{
+  var out: Bytes = []
+  let nonce: Array[U8, 12] = filled(0)
+  match job {
+    AesGcmSeal   -> gcm.seal(data.key, nonce, plain: xs, also: "", out) else fail Failed
+    AesGcmOpen   -> gcm.open(data.key, nonce, sealed: xs, also: "", out) else fail Failed
+    Base64Encode -> base64.encode(xs, out) else fail Failed
+    Base64Decode -> base64.decode(xs, out) else fail Failed
+    HexEncode    -> hex.encode(xs, out) else fail Failed
+    HexDecode    -> hex.decode(xs, out) else fail Failed
+    Gzip         -> gzip.compress(xs, out) else fail Failed
+    Gunzip       -> gzip.decompress(xs, most: SIZE, out) else fail Failed
+    AesCbc       -> {
+      out.append(xs) else fail Failed
+      var iv: Array[U8, 16] = filled(0)
+      aes.cbc_encrypt(data.key, iv, buf: out) else fail Failed
+    }
+    _ -> fail Failed
+  }
+  check(out.len > 0)?
+}
+
+fn read_json(xs: View[U8]) -> or BenchError {
+  var r = json.start()
+  while true {
+    let t = json.next(r, src: xs) else fail Failed
+    if t.kind == End { return }
+  }
+}
+
+fn sort_numbers()
+  writes numbers
+{
+  var x: Wrap[U64] = 88172645463325252
+  for i in 0..131072 {
+    x = x ^ (x << 13)
+    x = x ^ (x >> 7)
+    x = x ^ (x << 17)
+    numbers.all[i] = bits(x) >> 2
+  }
+  slices.sort(numbers.all)
+}

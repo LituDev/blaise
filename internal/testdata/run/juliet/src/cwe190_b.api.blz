@@ -1,0 +1,14 @@
+/// Juliet: CWE190_Integer_Overflow__int64_t_fscanf_multiply_01.c
+fn cwe190_int64_t_fscanf_multiply_01_good(data: I64) -> I64?
+
+/// Juliet: CWE190_Integer_Overflow__int64_t_rand_square_01.c
+fn cwe190_int64_t_rand_square_01_good(seed: U32) -> I64?
+
+/// Juliet: CWE190_Integer_Overflow__int64_t_rand_postinc_01.c
+fn cwe190_int64_t_rand_postinc_01_good(seed: U32) -> I64?
+
+/// Juliet: CWE190_Integer_Overflow__unsigned_int_max_add_01.c
+fn cwe190_unsigned_int_max_add_01_good() -> U32?
+
+/// Juliet: CWE190_Integer_Overflow__unsigned_int_rand_multiply_01.c
+fn cwe190_unsigned_int_rand_multiply_01_good(seed: U32) -> U32?

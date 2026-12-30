@@ -1,0 +1,24 @@
+src/w.api.blz:6:13: C034 Pretty is not what a type can be asked to have (expected Equal, Ordered, Number, Key or Error)
+src/w.blz:6:23: V002 index N - 1 is not proven below r.items.len (expected 0 <= N - 1 < r.items.len)
+src/w.blz:10:10: C011 < is not defined for T and T
+src/w.blz:14:10: C011 + is not defined for T and T
+src/w.blz:18:18: C002 hash_of is not defined for T: equal values must have equal hashes
+src/w.blz:22:10: V001 a + b has range 0..=8589934590, not proven to fit U32 (in total with T = U32) (expected 0 <= a + b <= 4294967295)
+src/w.blz:41:30: C030 parameter r is never used (expected _r if it is not used on purpose)
+src/w.blz:41:33: C002 Ring is written Ring[T, max N]
+src/w.blz:41:46: C030 parameter s is never used (expected _s if it is not used on purpose)
+src/w.blz:41:49: C002 Ring is written Ring[T, max N]
+src/w.blz:43:12: C034 T of most cannot be w.Point: it is not Equal or Ordered
+src/w.blz:45:30: C034 nothing in this call says what type this value has (expected a result with a declared type)
+src/w.blz:46:21: C034 this function takes 2 arguments, and the parameter is fn(T) -> U
+src/w.blz:47:21: C034 nothing in this call says what this function gives (expected a value after ->, or a result with a declared type)
+src/w.blz:48:34: C001 unknown name missing
+src/w.blz:49:35: V001 x + 1 has range 1..=4294967296, not proven to fit U32 (expected 0 <= x + 1 <= 4294967295)
+src/w.blz:51:17: C003 xs overlaps an inout or set argument
+src/w.blz:51:20: C030 parameter x is never used (expected _x if it is not used on purpose)
+src/w.blz:53:5: C034 sys is a capability, which a function that is passed cannot use; copy what it needs into a variable
+src/w.blz:56:12: C034 a function is written only where one is passed: it is not a value
+src/w.blz:57:12: C034 nothing in this call says what T of made is: a literal has no type of its own (expected an argument or a result with a declared type)
+src/w.blz:59:5: C008 n is a parameter; declare it inout to modify it
+src/w.blz:62:20: C002 hash_of is not defined for w.Point: equal values must have equal hashes
+src/w.blz:63:24: C034 nothing in this call says what type x has (expected an argument with a declared type)

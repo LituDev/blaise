@@ -1,0 +1,5 @@
+name       = "life"
+kind       = "bin"
+stack_max  = 262144
+commit     = "on_use"
+[dependencies]

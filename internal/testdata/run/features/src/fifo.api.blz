@@ -1,0 +1,7 @@
+// Bounded stacks and queues.
+
+/// The sum of what q holds, taken from it front first.
+fn drain(q: inout Queue[U16, max 4]) -> Count
+
+/// The front of q, which stays in q.
+fn front(q: Queue[U16, max 8]) -> U16?

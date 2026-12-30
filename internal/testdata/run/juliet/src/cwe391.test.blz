@@ -1,0 +1,7 @@
+test "cwe391_strtol_01 good" {
+  let _ = cwe391_strtol_01_good() else |e| {
+    expect e == Range
+    return
+  }
+  fail
+}

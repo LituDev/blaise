@@ -1,0 +1,6 @@
+use a
+
+fn main(_sys: System) -> Exit {
+  let _x = a.f()
+  return Exit.Success
+}

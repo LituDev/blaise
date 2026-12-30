@@ -1,0 +1,7 @@
+test "stored" {
+  let was = note(5) else fail
+  expect was.first == 0
+  let then = note(4) else fail
+  expect then.first == 5 && then.second
+  expect seen() == 5
+}

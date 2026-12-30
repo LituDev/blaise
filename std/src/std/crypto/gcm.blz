@@ -1,0 +1,114 @@
+use std.crypto.aes
+use std.crypto.subtle
+use std.simd
+
+/// A number of GCM's field, the first bit of the first byte highest.
+type Element {
+  high: U64
+  low:  U64
+}
+
+fn seal(key: aes.Key, nonce: Array[U8, 12], plain: View[U8], also: View[U8], out: inout Bytes) -> or NoMemory {
+  let from = out.len
+  out.append(plain)?
+  let end = out.len
+  if from > end { fail NoMemory }
+  var counter = first(nonce, number: 2)
+  aes.ctr(key, counter, buf: out[from..end])
+  out.append(tag(key, nonce, sealed: out[from..end], also))?
+}
+
+fn open(key: aes.Key, nonce: Array[U8, 12], sealed: View[U8], also: View[U8], out: inout Bytes) -> or GcmError {
+  if sealed.len < 16 { fail Forged }
+  let size = sealed.len - 16
+  let want = tag(key, nonce, sealed: sealed[0..size], also)
+  if !subtle.constant_time_compare(want, b: sealed[size..]) { fail Forged }
+  let from = out.len
+  out.append(sealed[0..size]) else fail NoMemory
+  var counter = first(nonce, number: 2)
+  if from <= out.len { aes.ctr(key, counter, buf: out[from..]) }
+}
+
+fn first(nonce: Array[U8, 12], number: U32) -> Array[U8, 16] {
+  var out: Array[U8, 16] = filled(0)
+  for i in 0..12 { out[i] = nonce[i] }
+  write_be(out, at: 12, value: number)
+  return out
+}
+
+fn tag(key: aes.Key, nonce: Array[U8, 12], sealed: View[U8], also: View[U8]) -> Array[U8, 16] {
+  let zero: Array[U8, 16] = filled(0)
+  let start = aes.encrypt(key, block: zero)
+  var sizes: Array[U8, 16] = filled(0)
+  let a: Wrap[U64] = also.len
+  let b: Wrap[U64] = sealed.len
+  write_be(sizes, at: 0, value: a * 8)
+  write_be(sizes, at: 8, value: b * 8)
+  var out = aes.encrypt(key, block: first(nonce, number: 1))
+  var sum: Array[U8, 16] = filled(0)
+  if simd.ghash(start, y: sum, xs: also) && simd.ghash(start, y: sum, xs: sealed) && simd.ghash(start, y: sum, xs: sizes) {
+    subtle.xor_bytes(out, b: sum)
+    return out
+  }
+  let h = turned(start)
+  var y = Element { high: 0, low: 0 }
+  absorb(y, h, xs: also)
+  absorb(y, h, xs: sealed)
+  absorb(y, h, xs: sizes)
+  let high: U64 = read_be(out, at: 0)
+  let low: U64 = read_be(out, at: 8)
+  write_be(out, at: 0, value: high ^ y.high)
+  write_be(out, at: 8, value: low ^ y.low)
+  return out
+}
+
+fn turned(b: Array[U8, 16]) -> Array[Element, 16] {
+  // h times each number of four bits, for mul.
+  var out: Array[Element, 16] = filled(Element { high: 0, low: 0 })
+  out[8] = Element { high: read_be(b, at: 0), low: read_be(b, at: 8) }
+  out[4] = halved(out[8])
+  out[2] = halved(out[4])
+  out[1] = halved(out[2])
+  let powers: Array[Int in 2..=8, 3] = [2, 4, 8]
+  for p in powers {
+    for i in 1..p {
+      out[(p + i) & 15] = Element { high: out[p].high ^ out[i].high, low: out[p].low ^ out[i].low }
+    }
+  }
+  return out
+}
+
+/// Times x, which moves the bits one down.
+fn halved(e: Element) -> Element {
+  let up: Wrap[U64] = e.high
+  let out: U64 = if (e.low & 1) == 1 { 0xE100000000000000 } else { 0 }
+  return Element { high: (e.high >> 1) ^ out, low: (e.low >> 1) | bits(up << 63) }
+}
+
+fn absorb(y: inout Element, h: Array[Element, 16], xs: View[U8]) {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    var block: Array[U8, 16] = filled(0)
+    for i in 0..16 {
+      if at + i < xs.len { block[i] = xs[at + i] }
+    }
+    let high: U64 = read_be(block, at: 0)
+    let low: U64 = read_be(block, at: 8)
+    y = mul(Element { high: y.high ^ high, low: y.low ^ low }, h)
+    at = min(at + 16, 2147483647)
+  }
+}
+
+/// x times h, four bits of x at a time from the last.
+fn mul(x: Element, h: Array[Element, 16]) -> Element {
+  var z = Element { high: 0, low: 0 }
+  for half in 0..2 {
+    let word = if half == 0 { x.low } else { x.high }
+    for i in 0..16 {
+      for _j in 0..4 { z = halved(z) }
+      let n = (word >> (i * 4)) & 15
+      z = Element { high: z.high ^ h[n].high, low: z.low ^ h[n].low }
+    }
+  }
+  return z
+}

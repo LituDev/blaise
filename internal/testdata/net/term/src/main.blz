@@ -1,0 +1,118 @@
+// Run on a terminal by TestRunTerm: `keys` shows what is pressed until q, and
+// `draw SEED FRAMES EACH` draws at random, showing each picture or the last alone.
+use std.math.rand
+use std.os
+use std.strconv
+use std.term
+use std.term.screen
+
+error Stop { Term(term.TermError), Screen(screen.ScreenError), Usage }
+
+fn main(sys: System) -> Exit
+  writes term.typed, screen.drawn
+{
+  run(sys) else |e| {
+    term.close(sys)
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or Stop
+  writes term.typed, screen.drawn
+{
+  var what: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at: 0, into: what) else fail Usage
+  term.open(sys) else |e| fail Term(e)
+  if what == "keys" {
+    keys(sys)?
+  } else {
+    let each = number(sys, at: 3)?
+    draw(sys, seed: number(sys, at: 1)?, frames: number(sys, at: 2)?, each: each == 1)?
+  }
+}
+
+fn number(sys: System, at: Int in 0..=99) -> Int in 0..=1000000 or Stop {
+  var held: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at, into: held) else fail Usage
+  let n = strconv.atoi(held) else fail Usage
+  return narrow(n) else fail Usage
+}
+
+fn keys(sys: System) -> or Stop
+  writes term.typed, screen.drawn
+{
+  var said: Text[max 256] = "ready"
+  while true {
+    let size = screen.begin(sys)
+    let _ = screen.write(0, y: 0, text: describe(size.width), style: screen.plain())
+    let _ = screen.write(5, y: 0, text: describe(size.height), style: screen.plain())
+    let _ = screen.write(0, y: 1, text: said, style: screen.plain())
+    screen.show(sys) else |e| fail Screen(e)
+    let e = term.next(sys, within: 20000) else |e| fail Term(e)
+    match e {
+      Resized(_) -> { said = "resized" }
+      Pressed(p) -> {
+        if p.key == Char(0x71) && !p.ctrl { return }
+        said = held(p)
+      }
+    }
+  }
+}
+
+fn held(p: term.Press) -> Text[max 256] {
+  var t: Text[max 256] = ""
+  if p.ctrl { t.append("ctrl ") else return t }
+  if p.alt { t.append("alt ") else return t }
+  if p.shift { t.append("shift ") else return t }
+  match p.key {
+    Char(c)     -> { t.append(describe(c)) else return t }
+    Function(n) -> {
+      t.append("F") else return t
+      t.append(describe(n)) else return t
+    }
+    Up     -> { t.append("up") else return t }
+    Enter  -> { t.append("enter") else return t }
+    Escape -> { t.append("escape") else return t }
+    _      -> { t.append("another") else return t }
+  }
+  return t
+}
+
+fn draw(sys: System, seed: Int in 0..=1000000, frames: Int in 0..=1000000, each: Bool) -> or Stop
+  writes screen.drawn
+{
+  var r = rand.new(seed)
+  let _ = screen.begin(sys)
+  for i in 0..frames {
+    for _j in 0..rand.int_n(r, n: 6) { one(sys, r) }
+    if each || i + 1 == frames { screen.show(sys) else |e| fail Screen(e) }
+  }
+}
+
+/// Draws something somewhere, partly outside now and then.
+fn one(sys: System, r: inout rand.Random)
+  writes screen.drawn
+{
+  let x: I32 = rand.int_n(r, n: 50) - 5
+  let y: I32 = rand.int_n(r, n: 16) - 3
+  var s = screen.colors(Index(rand.int_n(r, n: 256)), back: Default)
+  if rand.int_n(r, n: 2) == 0 { s.back = Rgb(1, 2, rand.int_n(r, n: 256)) }
+  s.bold = rand.int_n(r, n: 3) == 0
+  s.reverse = rand.int_n(r, n: 5) == 0
+  let kind = rand.int_n(r, n: 8)
+  if kind == 0 {
+    let _ = screen.begin(sys)
+  } else if kind == 1 {
+    screen.fill(x, y, width: rand.int_n(r, n: 20), height: rand.int_n(r, n: 6), c: 0x4E2D, style: s)
+  } else if kind == 2 {
+    screen.fill(x, y, width: rand.int_n(r, n: 20), height: rand.int_n(r, n: 6), c: 0x2E, style: s)
+  } else if kind == 3 {
+    screen.cursor(x, y)
+  } else if kind == 4 {
+    let _ = screen.write(x, y, text: "中文a😀é", style: s)
+  } else {
+    let _ = screen.write(x, y, text: "some words", style: s)
+  }
+}

@@ -1,0 +1,109 @@
+// Times three loops on lists of several lengths. Each line has the loop, the
+// length, the nanoseconds that the loop takes at best, and what it computed.
+const MOST: U32 = 1_048_576
+
+type World {
+  x:   Array[F32, MOST]
+  dx:  Array[F32, MOST]
+  n:   Array[U32, MOST]
+  got: U64
+}
+
+enum Kind { Move, Sum, Mix }
+
+state world: World = World { x: filled(1.0), dx: filled(0.5), n: filled(7), got: 0 }
+
+fn main(sys: System) -> Exit
+  writes world
+{
+  let kinds: List[Kind, max 3] = [Move, Sum, Mix]
+  for kind in kinds {
+    var n: Int in 1..=MOST = 256
+    while true {
+      measure(sys.stdout, clock: sys.clock, kind, n)
+      if n > MOST / 4 { break }
+      n = n * 4
+    }
+  }
+  return Exit.Success
+}
+
+fn measure(out: Out, clock: Clock, kind: Kind, n: Int in 1..=MOST)
+  writes world
+{
+  var best: U64 = 1_000_000_000_000
+  var times: Int in 1..=16_777_216 = 1
+  var tries: U32 = 0
+  while tries < 5 {
+    let from = clock.millis()
+    for _ in 0..times { once(kind, n) }
+    let now = clock.millis()
+    let took: U64 = if now > from && now - from < 1_000_000 { now - from } else { 0 }
+    if took < 20 && times <= 8_388_608 {
+      times = times * 2
+      continue
+    }
+    best = min(best, took * 1_000_000 / times)
+    tries += 1
+  }
+  out.write(describe(kind))
+  out.write(" ")
+  out.write(describe(n))
+  out.write(" ")
+  out.write(describe(best))
+  out.write(" ")
+  out.write_line(describe(world.got))
+}
+
+fn once(kind: Kind, n: Int in 1..=MOST)
+  writes world
+{
+  match kind {
+    Move -> move_all(n)
+    Sum  -> sum_all(n)
+    Mix  -> mix_all(n)
+  }
+}
+
+// A cheap body: a multiplication and an addition for each number.
+fn move_all(n: Int in 1..=MOST)
+  writes world
+{
+  parallel for part in split(world.x[0..n], world.dx[0..n], size: 1024) {
+    for i in 0..part.x.len { part.x[i] = part.x[i] * 0.999 + part.dx[i] }
+  }
+}
+
+// A cheap body, and a second block.
+fn sum_all(n: Int in 1..=MOST)
+  writes world
+{
+  var sum: Wrap[U64] = 0
+  parallel for part in split(world.n[0..n], size: 4096) {
+    total(part.n)
+  } in order |mine| {
+    sum = sum + mine
+  }
+  world.got = bits(sum)
+}
+
+fn total(xs: View[U32]) -> U64 {
+  var sum: Wrap[U64] = 0
+  for x in xs { sum = sum + x }
+  return bits(sum)
+}
+
+// A dear body: 100 steps, each waiting for the last, for each number.
+fn mix_all(n: Int in 1..=MOST)
+  writes world
+{
+  parallel for part in split(world.n[0..n], size: 64) {
+    for i in 0..part.n.len { part.n[i] = mix(part.n[i]) }
+  }
+}
+
+fn mix(n: U32) -> U32 {
+  var x: Wrap[U32] = n
+  for _ in 0..100 { x = x * 1_664_525 + 1_013_904_223 }
+  return bits(x)
+}

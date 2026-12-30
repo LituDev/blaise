@@ -1,0 +1,21 @@
+// What the machine is doing: imports/host.hpp asks the system.
+
+import cpp "host.hpp" {
+  error HostError { Unknown = -1 }
+
+  /// What each core has done since the machine started, in ticks; gives how many
+  /// cores there are, up to 256.
+  fn cores(busy: inout Array[U64, 256], total: inout Array[U64, 256]) -> Int in 1..=256 or HostError
+    = "host::cores($busy.ptr, $total.ptr, 256)"
+    nothrow
+
+  /// Bytes of memory in use, and in all. False when the system does not say.
+  fn memory(used: set U64, all: set U64) -> Bool
+    = "host::memory($used.ptr, $all.ptr)"
+    nothrow
+
+  /// Bytes that came and went since the machine started, but for its own loop.
+  fn network(came: set U64, went: set U64) -> Bool
+    = "host::network($came.ptr, $went.ptr)"
+    nothrow
+}

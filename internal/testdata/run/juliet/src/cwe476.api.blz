@@ -1,0 +1,17 @@
+/// Juliet: CWE476_NULL_Pointer_Dereference__char_01.c
+fn cwe476_char_01_good() -> U8
+
+/// Juliet: CWE476_NULL_Pointer_Dereference__int_01.c
+fn cwe476_int_01_good() -> I32
+
+/// Juliet: CWE476_NULL_Pointer_Dereference__int64_t_01.c
+fn cwe476_int64_t_01_good() -> I64
+
+/// Juliet: CWE476_NULL_Pointer_Dereference__struct_01.c
+fn cwe476_struct_01_good() -> I32
+
+/// Juliet: CWE476_NULL_Pointer_Dereference__binary_if_01.c
+fn cwe476_binary_if_01_good() -> Int in 0..=1
+
+/// Juliet: CWE476_NULL_Pointer_Dereference__deref_after_check_01.c
+fn cwe476_deref_after_check_01_good() -> I32

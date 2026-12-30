@@ -1,0 +1,24 @@
+// A sealed file is in pieces, each hidden and proven for itself, so that one of
+// any size takes little memory and several cores. A piece is proven with its
+// number and with whether it is the last: none can be changed, left out, moved,
+// or cut off at the end.
+
+use std.crypto.aes
+
+/// The bytes in a piece, all but the last being full, and what they take sealed.
+const PLAIN: U32 = 65_520
+const SEALED: U32 = 65_536
+
+/// Where a piece is.
+type Place {
+  number: U64
+  last:   Bool
+}
+
+/// Forged: the piece is not what was sealed there.
+error PieceError { Forged, NoMemory }
+
+/// Appends `plain` hidden to `out`, 16 bytes longer.
+fn seal(key: aes.Key, at: Place, plain: View[U8], out: inout Bytes) -> or PieceError
+
+fn open(key: aes.Key, at: Place, sealed: View[U8], out: inout Bytes) -> or PieceError

@@ -1,0 +1,7 @@
+test "the oldest goes first" {
+  var r: Ring[U8, max 3] = new()
+  for i in 0..3 { expect push(r, x: i) == none }
+  expect push(r, x: 3) == some(0)
+  expect push(r, x: 4) == some(1)
+  expect len(r) == 3 && get(r, back: 0) == some(2) && get(r, back: 2) == some(4) && get(r, back: 3) == none
+}

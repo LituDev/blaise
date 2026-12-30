@@ -1,0 +1,20 @@
+/// The CRC-32 as it is defined, a bit at a time.
+fn slow(xs: View[U8]) -> U32 {
+  var c: U32 = 0xFFFFFFFF
+  for x in xs {
+    c = c ^ x
+    for _ in 0..8 { c = if (c & 1) == 1 { (c >> 1) ^ 0xEDB88320 } else { c >> 1 } }
+  }
+  return c ^ 0xFFFFFFFF
+}
+
+test "crc32 of every length, whole and in two pieces" {
+  var xs: Array[U8, 300] = filled(0)
+  for i in 0..300 { xs[i] = (i * 167 + 13) & 255 }
+  for n in 0..=300 {
+    let want = slow(xs[0..n])
+    expect update(xs[0..n], before: 0) == want
+    let cut = n / 3
+    expect update(xs[cut..n], before: update(xs[0..cut], before: 0)) == want
+  }
+}

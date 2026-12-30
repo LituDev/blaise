@@ -1,0 +1,63 @@
+use std.math.bits
+use std.math32
+
+fn add(a: Vec, b: Vec) -> Vec {
+  return Vec { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+}
+
+fn sub(a: Vec, b: Vec) -> Vec {
+  return Vec { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+fn mul(a: Vec, b: Vec) -> Vec {
+  return Vec { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z }
+}
+
+fn scale(a: Vec, by: F32) -> Vec {
+  return Vec { x: a.x * by, y: a.y * by, z: a.z * by }
+}
+
+fn along(a: Vec, d: Vec, t: F32) -> Vec {
+  return Vec { x: a.x + d.x * t, y: a.y + d.y * t, z: a.z + d.z * t }
+}
+
+fn dot(a: Vec, b: Vec) -> F32 {
+  return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+fn cross(a: Vec, b: Vec) -> Vec {
+  return Vec { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+
+fn unit(a: Vec) -> Vec {
+  return scale(a, by: 1.0 / math32.sqrt(dot(a, b: a)))
+}
+
+fn mirrored(d: Vec, n: Vec) -> Vec {
+  return along(d, d: n, t: -2.0 * dot(d, b: n))
+}
+
+fn dice(seed: U64) -> Dice {
+  let s: Wrap[U64] = seed
+  var d = Dice { at: s * 0x9E37_79B9_7F4A_7C15 + 0xDA3E_39CB_94B9_5BDB }
+  for _i in 0..4 { let _ = roll(d) }
+  return d
+}
+
+fn roll(d: inout Dice) -> F32 {
+  let before = d.at
+  d.at = before * 6364136223846793005 + 1442695040888963407
+  let mixed = ((bits(before) >> 18) ^ bits(before)) >> 27
+  let word = mixed & 0xFFFF_FFFF
+  // Turned by the five highest bits, as a number of 32 bits.
+  let turned = bits.rotate_right(word | (word << 32), n: bits(before) >> 59) & 0xFFFF_FFFF
+  return to_f32(turned >> 8) * 0.000000059604644775390625
+}
+
+fn any_way(d: inout Dice) -> Vec {
+  while true {
+    let p = Vec { x: 2.0 * roll(d) - 1.0, y: 2.0 * roll(d) - 1.0, z: 2.0 * roll(d) - 1.0 }
+    let size = dot(p, b: p)
+    if size <= 1.0 && size > 0.000001 { return scale(p, by: 1.0 / math32.sqrt(size)) }
+  }
+}

@@ -1,0 +1,3 @@
+fn empty() -> Weight {
+  return Weight { grams: 0 }
+}

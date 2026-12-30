@@ -1,0 +1,52 @@
+import cpp "opus.h" link "opus" {
+  type Encoder = owned "OpusEncoder*" release "opus_encoder_destroy"
+  type Decoder = owned "OpusDecoder*" release "opus_decoder_destroy"
+
+  error OpusError {
+    BadArg = -1
+    BufferTooSmall = -2
+    InternalError = -3
+    InvalidPacket = -4
+    Unimplemented = -5
+    InvalidState = -6
+    AllocFail = -7
+    Other
+  }
+
+  /// A mono or stereo encoder tuned for speech.
+  fn new_encoder(rate: Int in 8000..=48000, channels: Int in 1..=2) -> Encoder or OpusError
+    = "opus_encoder_create($rate, $channels, OPUS_APPLICATION_VOIP, nullptr)"
+    result null -> OpusError.AllocFail from docs
+    nothrow from docs
+
+  fn new_decoder(rate: Int in 8000..=48000, channels: Int in 1..=2) -> Decoder or OpusError
+    = "opus_decoder_create($rate, $channels, nullptr)"
+    result null -> OpusError.AllocFail
+    nothrow
+
+  /// Encodes one frame of mono samples into packet.
+  fn encode(
+    enc: inout Encoder,
+    pcm: List[I16, max 2880],
+    frame: Int in 1..=2880,
+    packet: set Bytes[max 1275]
+  ) -> Int in 1..=1275 or OpusError
+    = "opus_encode($enc, $pcm.ptr, $frame, $packet.ptr, $packet.cap)"
+    result negative -> OpusError from docs
+    sets packet.len = result from docs
+    nothrow from docs
+    requires frame <= pcm.len from docs
+
+  /// Decodes one packet into mono samples.
+  fn decode(dec: inout Decoder, data: Bytes[max 1275], pcm: set List[I16, max 5760]) -> Int in 0..=5760 or OpusError
+    = "opus_decode($dec, $data.ptr, $data.len, $pcm.ptr, $pcm.cap, 0)"
+    result negative -> OpusError
+    sets pcm.len = result
+    nothrow
+
+  /// The sample rate the encoder was created with.
+  fn sample_rate(enc: inout Encoder, rate: set Int in 8000..=48000) -> or OpusError
+    = "opus_encoder_ctl($enc, OPUS_GET_SAMPLE_RATE((opus_int32*)$rate.ptr))"
+    result negative -> OpusError from docs
+    nothrow from docs
+}

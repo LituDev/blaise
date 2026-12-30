@@ -1,0 +1,33 @@
+fn starts(h: Array[U8, 32], want: U64) -> Bool {
+  let n: U64 = read_be(h, at: 0)
+  return n == want
+}
+
+test "FIPS 180-4" {
+  expect starts(sum256(""), want: 0xE3B0C44298FC1C14)
+  expect starts(sum256("abc"), want: 0xBA7816BF8F01CFEA)
+  expect starts(sum256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), want: 0x248D6A61D20638B8)
+}
+
+test "a piece at a time" {
+  let xs: Array[U8, 300] = filled(7)
+  let whole = sum256(xs)
+  for cut in 0..301 {
+    var s = new()
+    write(s, xs: xs[0..cut])
+    write(s, xs: xs[cut..])
+    expect sum(s) == whole
+  }
+}
+
+test "the processor's rounds and the plain ones agree" {
+  var xs: Array[U8, 64] = filled(0)
+  for turn in 0..200 {
+    for i in 0..64 { xs[i] = ((i * 37 + turn * 101) ^ (turn * 7)) & 255 }
+    var a: Array[U32, 8] = filled(turn * 7919)
+    var b = copy(a)
+    mix_plain(a, xs)
+    mix_fast(b, xs)
+    expect a == b
+  }
+}

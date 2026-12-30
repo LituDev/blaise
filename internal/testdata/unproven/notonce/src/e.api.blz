@@ -1,0 +1,84 @@
+type Seen {
+  n: U32
+}
+
+table items: Item[max 4] {
+  n: U32
+}
+
+state seen: Seen = Seen { n: 0 }
+
+fn nand(c: Bool, xs: Array[U8, 1]) -> U8
+
+fn nor(c: Bool, xs: Array[U8, 1]) -> U8
+
+fn nnotand(c: Bool, xs: Array[U8, 1]) -> U8
+
+fn nifcond(c: Bool, xs: Array[U8, 1]) -> U8
+
+fn nopt(o: Bool?, xs: Array[U8, 1]) -> U8
+
+fn nmatch(c: Bool, n: U32, xs: Array[U8, 1]) -> U8
+
+fn nwhile(c: Bool, n: U32, xs: Array[U8, 1]) -> U8
+
+fn nwhilebody(c: Bool, n: U32, xs: Array[U8, 1]) -> U8
+
+fn nfor(n: U32, xs: Array[U8, 1]) -> U8
+
+fn nforlist(v: View[U8], xs: Array[U8, 1]) -> U8
+
+fn nfortable(xs: Array[U8, 1]) -> U8
+  reads items
+
+fn nforret(v: View[U8], xs: Array[U8, 1]) -> U8
+
+fn nlit(v: View[U8], xs: Array[U8, 1]) -> U8
+
+fn nfnval(v: View[U8], xs: Array[U8, 1]) -> U8
+
+fn npar(xs: Array[U8, 1]) -> U8
+
+fn npargrow(v: View[U8], xs: Array[U8, 1]) -> U8
+
+fn nparsecond(v: View[U8], xs: Array[U8, 1]) -> U8
+
+fn nnested(c: Bool, o: Bool?, xs: Array[U8, 1]) -> U8
+
+fn mfor(n: U32, ys: Array[U8, 2]) -> U8
+
+fn mwhile(ys: Array[U8, 2]) -> U8
+
+fn mwhileand(c: Bool, ys: Array[U8, 2]) -> U8
+
+fn mforbound(n: U32, ys: Array[U8, 2]) -> U8
+
+fn mforcont(n: U32, ys: Array[U8, 2]) -> U8
+
+fn mand(c: Bool, n: U32, ys: Array[U8, 2]) -> U8
+
+fn mparorder(v: View[U8], ys: Array[U8, 2]) -> U8
+
+fn mor0(c: Bool, ys: Array[U8, 2]) -> U8
+
+fn rcapture(n: U32, ys: Array[U8, 2]) -> U8
+
+fn iwhileis(c: Bool, o: Bool?, xs: Array[U8, 1]) -> U8
+
+fn iwhileisk(ys: Array[U8, 2]) -> U8
+
+fn isplit(c: Bool, v: View[U8], xs: Array[U8, 1]) -> U8
+
+fn isplitk(n: U32, v: View[U8], ys: Array[U8, 2]) -> U8
+
+fn ibound(c: Bool, n: U32, xs: Array[U8, 1]) -> U8
+
+fn iindex(c: Bool, xs: Array[U8, 1]) -> U8
+
+fn iexpr(n: U32, ys: Array[U8, 2]) -> U8
+
+fn scall(n: U32, ys: Array[U8, 2]) -> U8
+  writes seen
+
+fn sand(c: Bool, n: U32, ys: Array[U8, 2]) -> U8
+  writes seen

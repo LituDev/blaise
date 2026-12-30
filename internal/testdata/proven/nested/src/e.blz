@@ -1,0 +1,193 @@
+type In {
+  n:  U8
+  xs: Bytes[max 4]
+}
+
+type Box {
+  n:  U8
+  k:  U8
+  xs: Bytes[max 4]
+  of: In
+}
+
+type Slot {
+  xs: Bytes[max 4]
+}
+
+type Held {
+  g: Array[Bytes[max 4], 4]
+}
+
+state held: Held = Held { g: filled([]) }
+
+/// The length of a list in an element has one term until the list changes: what a
+/// test said of it holds for the index after it.
+fn guard(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    g[0][j] = 1
+    return g[0][j]
+  }
+  return 0
+}
+
+fn keeps_other(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    g[1].truncate(0)
+    g[2] = [1]
+    return g[0][j]
+  }
+  return 0
+}
+
+fn write(v: U16) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if g[0].len == 4 {
+    write_be(g[0], at: 2, value: v)
+    return g[0][3]
+  }
+  return 0
+}
+
+fn push() -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  g[1].push(7) else |e| {
+    let _ = e
+    return 0
+  }
+  return g[1][0]
+}
+
+fn assign() -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  g[2] = [1, 2, 3]
+  return g[2][2]
+}
+
+fn copy(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    let h = g[0]
+    g[0].truncate(0)
+    return h[j]
+  }
+  return 0
+}
+
+fn back(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    let h = g[0]
+    g[1] = h
+    return g[1][j]
+  }
+  return 0
+}
+
+fn box(j: U8) -> U8 {
+  var g: Array[Box, 4] = filled(new_box())
+  if j < g[0].xs.len {
+    g[0].n = 3
+    g[0].of.xs = []
+    g[0].xs[j] = 4
+    return g[0].xs[j]
+  }
+  return 0
+}
+
+fn deep_rec(ys: Array[U8, 1]) -> U8 {
+  var g: Array[Box, 4] = filled(new_box())
+  g[0].of.n = 0
+  g[0].n = 9
+  return ys[g[0].of.n]
+}
+
+fn promised() -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  one(g[0])
+  return g[0][0]
+}
+
+fn outer() -> U8 {
+  var g: List[Bytes[max 4], max 4] = [[1], []]
+  if g.len > 1 {
+    g[0] = [2]
+    g[0].truncate(0)
+    return g.len & g[1].len
+  }
+  return 0
+}
+
+fn kept(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    stamps(g[0])
+    return g[0][j]
+  }
+  return 0
+}
+
+fn stated(j: U8) -> U8 {
+  if j < held.g[0].len {
+    held.g[1].truncate(0)
+    return held.g[0][j]
+  }
+  return 0
+}
+
+fn guarded(j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    g[0][j] = 1
+  }
+  return 0
+}
+
+fn guarded_read(j: U8) -> U8 {
+  let g: Array[Bytes[max 4], 4] = filled([])
+  if j < g[0].len {
+    return g[0][j]
+  }
+  return 0
+}
+
+fn boxed(j: U8) -> U8 {
+  var g: Array[Slot, 4] = filled(Slot { xs: [] })
+  if j < g[1].xs.len {
+    g[1].xs[j] = 1
+  }
+  return 0
+}
+
+fn fixed(j: U8) -> U8 {
+  var g: Array[Array[U8, 4], 4] = filled(filled(0))
+  if j < 4 {
+    g[0][j] = 1
+  }
+  return 0
+}
+
+fn var_row(i: U8, j: U8) -> U8 {
+  var g: Array[Bytes[max 4], 4] = filled([])
+  if i < 4 && j < g[i].len {
+    g[i][j] = 1
+  }
+  return 0
+}
+
+fn new_box() -> Box {
+  return Box { n: 9, k: 9, xs: [], of: In { n: 9, xs: [] } }
+}
+
+fn stamps(xs: inout Bytes[max 4]) {
+  if xs.len > 0 {
+    xs[0] = 1
+  }
+}
+
+fn one(xs: inout Bytes[max 4])
+  ensures xs.len == 1
+{
+  xs = [1]
+}

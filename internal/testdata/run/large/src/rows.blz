@@ -1,0 +1,31 @@
+fn row(n: U32) -> Row {
+  return Row { xs: [], n: n }
+}
+
+fn page(n: U32) -> Page {
+  return Page { title: "p", row: row(n), more: none }
+}
+
+fn shelf(n: U32) -> Shelf {
+  return Shelf { rows: filled(row(n)), full: false }
+}
+
+fn sum(s: Shelf) -> Int in 0..=3000 {
+  var all: Int in 0..=3000 = 0
+  for r in s.rows {
+    if r.n <= 1000 && all <= 2000 { all = all + r.n }
+  }
+  return all
+}
+
+fn got(n: U32) -> Got {
+  if n == 0 { return Nothing }
+  if n == 1 { return One(row(n)) }
+  return Many(page(n))
+}
+
+fn last(s: Shelf) -> Row? {
+  var found: Row? = none
+  for r in s.rows { found = some(copy(r)) }
+  return found
+}

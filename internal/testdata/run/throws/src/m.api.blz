@@ -1,0 +1,4 @@
+use text
+
+/// The sum of two digits.
+fn sum(a: U8, b: U8) -> I32 or text.TextError

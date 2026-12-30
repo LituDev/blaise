@@ -1,0 +1,16 @@
+use std.math.rand
+
+test "the first comes out first" {
+  var r = rand.new(3)
+  var h: Heap[U32, max 100] = new()
+  for _i in 0..100 {
+    push(h, x: rand.uint64(r) >> 40, before: fn(a, b) -> a > b) else fail
+  }
+  var last: U32 = 4294967295
+  for _i in 0..100 {
+    let x = pop(h, before: fn(a, b) -> a > b) else fail
+    expect x <= last
+    last = x
+  }
+  expect pop(h, before: fn(a, b) -> a > b) == none
+}

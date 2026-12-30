@@ -1,0 +1,36 @@
+fn crop(pixels: View[U8], size: Size, x: Int in 0..=65535, y: Int in 0..=65535, part: Size, out: inout Bytes) -> Bool or NoMemory {
+  if x + part.width > size.width || y + part.height > size.height { return false }
+  if pixels.len != size.width * size.height * 4 { return false }
+  for row in 0..part.height {
+    let from = ((y + row) * size.width + x) * 4
+    let end = from + part.width * 4
+    if end <= pixels.len { out.append(pixels[from..end])? }
+  }
+  return true
+}
+
+fn draw(pixels: inout View[U8], size: Size, top: View[U8], of: Size, x: Int in -65535..=65535, y: Int in -65535..=65535) {
+  for row in 0..of.height {
+    let down = y + row
+    if down < 0 || down >= size.height { continue }
+    for column in 0..of.width {
+      let along = x + column
+      if along < 0 || along >= size.width { continue }
+      let from = (row * of.width + column) * 4
+      let to = (down * size.width + along) * 4
+      if from + 4 <= top.len && to + 4 <= pixels.len { over(pixels, to, top, from) }
+    }
+  }
+}
+
+/// One pixel over another.
+fn over(pixels: inout View[U8], to: Int in 0..=17179869180, top: View[U8], from: Int in 0..=17179869180)
+  requires to + 4 <= pixels.len && from + 4 <= top.len
+{
+  let solid = top[from + 3]
+  let below = pixels[to + 3] * (255 - solid)
+  let all = solid * 255 + below
+  if all == 0 { return }
+  for i in 0..3 { pixels[to + i] = clamp((top[from + i] * solid * 255 + pixels[to + i] * below + all / 2) / all, lo: 0, hi: 255) }
+  pixels[to + 3] = clamp((all + 127) / 255, lo: 0, hi: 255)
+}

@@ -1,0 +1,3 @@
+name      = "parts"
+kind      = "bin"
+stack_max = 262144

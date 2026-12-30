@@ -1,0 +1,5 @@
+/// The arguments of a wait run from left to right, its deadline last: one[k - 3] is in
+/// one only when k was doubled first and counted up after.
+fn heavily() -> U32 or TaskError
+
+fn talks(net: Net) -> Int in 0..=8 or NetError

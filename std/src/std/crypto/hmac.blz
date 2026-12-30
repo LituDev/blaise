@@ -1,0 +1,65 @@
+use std.crypto.sha1
+use std.crypto.sha256
+use std.crypto.sha512
+use std.crypto.subtle
+
+fn sha1(key: View[U8], xs: View[U8]) -> Array[U8, 20] {
+  var pad: Array[U8, 64] = filled(0)
+  if key.len > 64 {
+    let short = sha1.checksum(key)
+    for i in 0..20 { pad[i] = short[i] }
+  } else {
+    for i in 0..key.len { pad[i] = key[i] }
+  }
+  for i in 0..64 { pad[i] = pad[i] ^ 0x36 }
+  var d = sha1.new()
+  sha1.write(d, xs: pad)
+  sha1.write(d, xs)
+  let inner = sha1.sum(d)
+  for i in 0..64 { pad[i] = pad[i] ^ 0x36 ^ 0x5C }
+  sha1.write(d, xs: pad)
+  sha1.write(d, xs: inner)
+  return sha1.sum(d)
+}
+
+fn sha256(key: View[U8], xs: View[U8]) -> Array[U8, 32] {
+  var pad: Array[U8, 64] = filled(0)
+  if key.len > 64 {
+    let short = sha256.sum256(key)
+    for i in 0..32 { pad[i] = short[i] }
+  } else {
+    for i in 0..key.len { pad[i] = key[i] }
+  }
+  for i in 0..64 { pad[i] = pad[i] ^ 0x36 }
+  var d = sha256.new()
+  sha256.write(d, xs: pad)
+  sha256.write(d, xs)
+  let inner = sha256.sum(d)
+  for i in 0..64 { pad[i] = pad[i] ^ 0x36 ^ 0x5C }
+  sha256.write(d, xs: pad)
+  sha256.write(d, xs: inner)
+  return sha256.sum(d)
+}
+
+fn sha512(key: View[U8], xs: View[U8]) -> Array[U8, 64] {
+  var pad: Array[U8, 128] = filled(0)
+  if key.len > 128 {
+    let short = sha512.sum512(key)
+    for i in 0..64 { pad[i] = short[i] }
+  } else {
+    for i in 0..key.len { pad[i] = key[i] }
+  }
+  for i in 0..128 { pad[i] = pad[i] ^ 0x36 }
+  var d = sha512.new()
+  sha512.write(d, xs: pad)
+  sha512.write(d, xs)
+  let inner = sha512.sum(d)
+  for i in 0..128 { pad[i] = pad[i] ^ 0x36 ^ 0x5C }
+  sha512.write(d, xs: pad)
+  sha512.write(d, xs: inner)
+  return sha512.sum(d)
+}
+
+fn equal(a: View[U8], b: View[U8]) -> Bool {
+  return subtle.constant_time_compare(a, b)
+}

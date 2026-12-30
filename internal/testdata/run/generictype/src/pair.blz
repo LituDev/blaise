@@ -1,0 +1,30 @@
+fn swap[A, B](p: Pair[A, B]) -> Pair[B, A] {
+  return Pair { first: copy(p.second), second: copy(p.first) }
+}
+
+fn find[T](xs: View[T], wanted: fn(T) -> Bool) -> Found[T] {
+  var n: U32 = 0
+  for x in xs {
+    if wanted(x) { return At(copy(x), n) }
+    if n < 4294967295 { n = n + 1 }
+  }
+  return Nowhere
+}
+
+fn put[K, V](m: inout Small[K, V], key: K, v: V, same: fn(K, K) -> Bool) -> or Full {
+  for i in 0..m.entries.len {
+    if same(m.entries[i].first, key) {
+      m.entries[i].second = copy(v)
+      return
+    }
+  }
+  let entry = Pair { first: copy(key), second: copy(v) }
+  m.entries.push(entry)?
+}
+
+fn get[K, V](m: Small[K, V], key: K, same: fn(K, K) -> Bool) -> V? {
+  for e in m.entries {
+    if same(e.first, key) { return some(copy(e.second)) }
+  }
+  return none
+}

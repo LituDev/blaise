@@ -1,0 +1,5 @@
+test "a test touches what its task touches" {
+  let t = go heavy counts() else fail
+  tally.n = 5
+  t.join(within: 5000) else fail
+}

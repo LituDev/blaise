@@ -1,0 +1,7 @@
+// Comparing secrets in a time that does not tell where they differ.
+
+/// Whether both are the same. The time tells their lengths.
+fn constant_time_compare(a: View[U8], b: View[U8]) -> Bool
+
+/// Changes each byte of `a` by that of `b` at the same place.
+fn xor_bytes(a: inout View[U8], b: View[U8])

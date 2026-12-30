@@ -1,0 +1,67 @@
+use std.image
+use std.image.gif
+use std.image.jpeg
+use std.image.png
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "unpng" {
+    let s = png.decode(a, most: 4000000, out) else fail Refused
+    say(s.width, out)?
+    say(s.height, out)?
+  } else if op == "png" {
+    if b.len != 2 || b[0] == 0 || b[1] == 0 { fail Refused }
+    png.encode(a, size: image.Size { width: b[0], height: b[1] }, out) else fail Refused
+  } else if op == "unjpeg" {
+    let s = jpeg.decode(a, most: 4000000, out) else fail Refused
+    say(s.width, out)?
+    say(s.height, out)?
+  } else if op == "jpeg" {
+    if b.len != 3 || b[0] == 0 || b[1] == 0 || b[2] == 0 || b[2] > 100 { fail Refused }
+    jpeg.encode(a, size: image.Size { width: b[0], height: b[1] }, quality: b[2], out) else fail Refused
+  } else if op == "ungif" {
+    frames(a, out) else fail Refused
+  } else if op == "gif" {
+    movie(a, b, out) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn say(n: Int in 0..=9223372036854775807, out: inout Bytes) -> or Bad {
+  out.push(124) else fail Refused
+  out.append(describe(n)) else fail Refused
+}
+
+fn frames(a: View[U8], out: inout Bytes) -> or gif.GifError {
+  var at: Int in 0..=2147483647 = 0
+  var m = gif.open(a, at)?
+  var f = gif.blank()
+  var pixels: Bytes = []
+  while true {
+    let more = gif.next(a, m, at, most: 4000000, f, pixels)?
+    if !more { break }
+    gif.rgba(f, pixels, out) else fail NoMemory
+    let numbers: Array[Int in 0..=65535, 5] = [f.x, f.y, f.width, f.height, f.delay]
+    for n in numbers { say(n, out) else fail NoMemory }
+    out.append(describe(f.after)) else fail NoMemory
+  }
+  say(m.loops, out) else fail NoMemory
+}
+
+/// Two frames of the same pixels, b[0] wide, of 2^b[1] colours.
+fn movie(a: View[U8], b: View[U8], out: inout Bytes) -> or gif.GifError {
+  if b.len != 2 || b[0] == 0 || b[1] == 0 || b[1] > 8 || a.len > 65535 { fail Malformed }
+  var f = gif.blank()
+  f.width = b[0]
+  f.height = a.len / b[0]
+  f.delay = 7
+  f.after = Restore
+  f.count = 1 << clamp(b[1], lo: 1, hi: 8)
+  for i in 0..256 { f.colours[i] = 0xFF000000 + i * 65793 }
+  gif.write_head(out, m: gif.Movie { width: b[0] + 1, height: f.height, shared: 0, loops: 4 })?
+  gif.write_frame(out, f, pixels: a)?
+  f.x = 1
+  f.clear = some(1)
+  gif.write_frame(out, f, pixels: a)?
+  gif.finish(out)?
+}

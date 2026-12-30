@@ -1,0 +1,29 @@
+type Sum {
+  total: I64
+  parts: Int in 0..=1000
+}
+
+type Log {
+  events: Int in 0..=1000
+  far:    F32
+  name:   Text[max 16]
+}
+
+type Synth {
+  level: F32
+}
+
+state sum: Sum = Sum { total: 0, parts: 0 }
+state log: Log = Log { events: 0, far: 0.0, name: "" }
+state synth: Synth = Synth { level: 0.0 }
+state levels: Chan[F32, max 8] = chan()
+
+/// The sums of all the ends of xs, added up.
+fn ends(xs: View[I32]) -> I64
+  writes sum
+
+fn poll(n: Int in 0..=99) -> Int in 0..=1000
+  writes log
+
+fn play(level: F32, times: Int in 0..=99) -> F32 or ChanError
+  reads levels

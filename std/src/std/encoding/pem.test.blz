@@ -1,0 +1,16 @@
+// OpenSSL reads these, and so do others.
+test "the last digit may have bits that stand for nothing" {
+  var at: Int in 0..=2147483647 = 0
+  var out: Bytes = []
+  let _ = decode("-----BEGIN KEY-----\nTWFuTWF=\n-----END KEY-----\n-----BEGIN KEY-----\nTX==\n-----END KEY-----\n", at, out) else fail
+  expect out == "ManMa"
+  let _ = decode("-----BEGIN KEY-----\nTWFuTWF=\n-----END KEY-----\n-----BEGIN KEY-----\nTX==\n-----END KEY-----\n", at, out) else fail
+  expect out == "ManMaM"
+}
+
+test "lines before the base64 have an empty one after them" {
+  var at: Int in 0..=2147483647 = 0
+  var out: Bytes = []
+  let _ = decode("-----BEGIN KEY-----\nA: b\n-----END KEY-----\n-----BEGIN KEY-----\nA: b\n\nTWFu\n-----END KEY-----\n", at, out) else fail
+  expect out == "Man"
+}

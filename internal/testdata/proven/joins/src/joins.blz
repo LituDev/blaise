@@ -1,0 +1,186 @@
+/// Each function here stands beside one of internal/testdata/unproven/falseproofs: what was
+/// repaired there must leave these proven.
+fn counted(xs: Array[U8, 4]) -> U8 {
+  var last: U8 = 0
+  for c in 9223372036854775808..9223372036854775812 {
+    last = xs[c - 9223372036854775808]
+  }
+  return last
+}
+
+/// The body knows what the condition gave, and the code after the loop too.
+fn tested(ys: Array[U8, 101]) -> U8 {
+  var n: Int in 0..=100 = 0
+  var last: U8 = 0
+  while next(n) {
+    last = ys[n]
+  }
+  return last ^ ys[n]
+}
+
+fn after(ys: Array[U8, 101]) -> U8 {
+  var n: U32 = 7
+  while n < 100 {
+    n += 1
+  }
+  if n > 100 {
+    return 0
+  }
+  return ys[n]
+}
+
+/// The right side of && runs with the left one true, and that of || with it false.
+fn guarded(n: U8, xs: Array[U8, 4]) -> U8 {
+  if n < 4 && xs[n] > 3 {
+    return xs[n]
+  }
+  if n >= 4 || xs[n] == 0 {
+    return 0
+  }
+  return xs[n]
+}
+
+/// The left side always runs.
+fn either(c: Bool, xs: Array[U8, 10]) -> U8 {
+  var n: Int in 5..=9
+  if gives(n) && c {
+    return xs[n]
+  }
+  return xs[n]
+}
+
+/// What the language itself writes into a list leaves its length.
+fn written(v: U16) -> U8 {
+  var xs: Bytes[max 4] = [1, 2, 3]
+  write_be(xs, at: 1, value: v)
+  return xs[2]
+}
+
+fn arms(n: U8, xs: Array[U8, 4]) -> U8 {
+  var x: U8 = 9
+  match n {
+    1 -> {
+      x = 1
+    }
+    2..=9 -> {
+      x = 2
+    }
+    _ -> {
+      x = 3
+    }
+  }
+  return xs[x]
+}
+
+fn value(n: U8, xs: Array[U8, 4]) -> U8 {
+  let x: U8 = match n {
+    1     -> 1
+    2..=9 -> 2
+    _     -> 3
+  }
+  if x == 1 {
+    return xs[n]
+  }
+  if n == 1 {
+    return xs[9]
+  }
+  return x
+}
+
+fn called(n: U8, m: U8) -> U8 {
+  if n < m && small(n, m) {
+    return m - n
+  }
+  return 0
+}
+
+fn rows(ys: Array[U8, 8]) -> U8 or Full {
+  let id = items.insert(Item { n: 0 })?
+  let row = items.edit(id) else fail Full
+  row.n = 0
+  var last: U8 = 0
+  for _i in 0..3 {
+    if row.n < 8 {
+      last = ys[row.n]
+    }
+    row.n = (row.n + 1) & 7
+  }
+  return last
+}
+
+/// Moved before a break, a list may be given a new value.
+fn broken(c: Bool) -> U64 or NoMemory {
+  var rows: List[Point] = []
+  rows.push(Point { a: 1, b: 2 })?
+  var t: U64 = 0
+  for _i in 0..3 {
+    if c {
+      let mine = rows
+      t = mine.len
+      break
+    }
+    t = rows[0].a
+  }
+  rows = []
+  rows.push(Point { a: 1, b: 2 })?
+  return t ^ rows[0].a
+}
+
+fn again() -> U64 or NoMemory {
+  var rows: List[Point] = []
+  var t: U64 = 0
+  for i in 0..3 {
+    rows.push(Point { a: 1, b: 2 })?
+    let mine = rows
+    t = mine.len
+    rows = []
+    if i == 2 {
+      continue
+    }
+    t = 0
+  }
+  return t
+}
+
+/// To return the list ends the loop that walks it.
+fn given(c: Bool) -> List[Point] or NoMemory {
+  var rows: List[Point] = []
+  rows.push(Point { a: 1, b: 2 })?
+  for r in rows {
+    if c && r.a == 1 {
+      return rows
+    }
+  }
+  return []
+}
+
+fn drained() -> U8 {
+  var q: List[U8, max 4] = [1, 2]
+  var t: U8 = 0
+  while q.pop() is some(v) {
+    t = t ^ v
+    if q.len > 0 {
+      t = t ^ q[0]
+    }
+  }
+  return t
+}
+
+fn next(n: inout Int in 0..=100) -> Bool {
+  if n < 100 {
+    n += 1
+    return true
+  }
+  return false
+}
+
+fn gives(n: set Int in 5..=9) -> Bool {
+  n = 6
+  return false
+}
+
+fn small(n: U8, m: U8) -> Bool
+  requires n < m
+{
+  return m - n < 9
+}

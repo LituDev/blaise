@@ -1,0 +1,64 @@
+// Regular expressions, as Go's regexp and RE2 write them: . [a-z] \d \w \s \b
+// ^ $ * + ? {2,5} | ( ) (?P<name> ) (?i), and *? +? ?? that take as little as
+// they can. Not \p{Greek}, and not \1 for what a group matched. However it is
+// written, the time to look through a text is in proportion to the text.
+//
+//   let date = regexp.compile("(\\d{4})-(\\d\\d)") else ...
+//   if regexp.find(date, text) is some(m) { ... m.groups[1] ... }
+
+use std.internal.reprog
+use std.internal.retree
+
+type Regexp {
+  program: reprog.Program
+  /// The names of the groups: `chars` holds them one after another.
+  names: List[Name, max 9]
+  chars: Bytes[max 256]
+}
+
+type Name {
+  at:    Int in 0..=65535
+  len:   Int in 0..=255
+  group: Int in 1..=9
+}
+
+/// Where a search for one match after another is.
+type Search {
+  at: Int in 0..=2147483647
+  /// Where the last match ended.
+  last: Int in 0..=2147483647?
+}
+
+/// Reads an expression. TooBig when it takes more than 512 steps, or has more
+/// than nine groups; {1000} takes a thousand.
+fn compile(pattern: View[U8]) -> Regexp or retree.RegexpError
+
+/// The first match: `groups[0]` is where it is, and `groups[1]` on where its
+/// groups are, none for one that took no part.
+fn find(re: Regexp, xs: View[U8]) -> reprog.Match?
+
+/// Whether there is a match anywhere.
+fn matches(re: Regexp, xs: View[U8]) -> Bool
+
+fn search() -> Search
+
+/// The next match after those that `s` gave, none over another.
+fn next(re: Regexp, xs: View[U8], s: inout Search) -> reprog.Match?
+
+/// The number of the group with that name.
+fn group(re: Regexp, name: View[U8]) -> Int in 1..=9?
+
+/// Adds `xs` to `out` with each match replaced by `with`, in which $1, $name
+/// and ${name} are what that group matched, and $$ is a $.
+fn replace_all(re: Regexp, xs: View[U8], with: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Adds the expression that matches `xs` and nothing else.
+fn quote_meta(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+example "a date" {
+  let date = compile("(\\d{4})-(?P<month>\\d\\d)") else fail
+  let m = find(date, xs: "on 2026-12-28") else fail
+  expect group(date, name: "month") == some(2)
+  let month = m.groups[2] else fail
+  expect month.at == 8 && month.len == 2
+}

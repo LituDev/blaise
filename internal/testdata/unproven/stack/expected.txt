@@ -1,0 +1,4 @@
+src/m.blz:1:4: C023 big_variable may use 1000153 bytes of stack, more than stack_max = 65536 (frames: big_variable 1000072 -> sum 81) (expected stack_max >= 1000153, or smaller frames or depths; a large value belongs in a state)
+src/m.blz:7:4: C023 deep may use 152000 bytes of stack, more than stack_max = 65536 (frames: deep 76 x 2000) (expected stack_max >= 152000, or smaller frames or depths; a large value belongs in a state)
+src/m.blz:13:4: C023 wide may use 2000227 bytes of stack, more than stack_max = 65536 (frames: wide 1000073 x 2 -> sum 81) (expected stack_max >= 2000227, or smaller frames or depths; a large value belongs in a state)
+src/m.test.blz:1:1: C023 this test may use 1000153 bytes of stack, more than stack_max = 65536 (frames: the test 1000072 -> sum 81) (expected stack_max >= 1000153, or smaller frames or depths; a large value belongs in a state)

@@ -1,0 +1,49 @@
+// std.crypto.ed25519: Ed25519 signatures (RFC 8032), by OpenSSL: small, quick,
+// and with nothing to choose. The whole message is signed, and not a digest.
+// Private keys are PKCS#8 and public ones SubjectPublicKeyInfo, both in DER,
+// which is what std.encoding.pem finds in a file of keys.
+// The last 32 bytes of either are the key itself.
+import cpp "stdint.h" link "openssl" {
+  /// BadKey: not a key in DER, or of another kind. Forged: what came was not
+  /// made with that key.
+  error KeyError { BadKey = -1, Forged = -2, TooLong = -7, Failed }
+
+  /// A new private key.
+  fn generate(sys: System, out: set Bytes[max 128]) -> Int in 0..=128 or KeyError
+    = "bz::pki::generate(\"ED25519\", nullptr, 0, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The private key that 32 bytes, RFC 8032's seed, stand for.
+  fn from_seed(seed: Array[U8, 32], out: set Bytes[max 128]) -> Int in 0..=128 or KeyError
+    = "bz::pki::from_seed($seed.ptr, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// The public key that goes with a private one.
+  fn public_key(key: View[U8], out: set Bytes[max 128]) -> Int in 0..=128 or KeyError
+    = "bz::pki::public_of(EVP_PKEY_ED25519, $key.ptr, $key.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Signs a message.
+  fn sign(key: View[U8], message: View[U8], out: set Bytes[max 64]) -> Int in 0..=64 or KeyError
+    = "bz::pki::sign(EVP_PKEY_ED25519, bz::pki::Pad::None, $key.ptr, $key.len, $message.ptr, $message.len, $out.ptr, $out.cap)"
+    result negative -> KeyError
+    sets out.len = result
+    nothrow
+    never blocks from docs
+
+  /// Fails with Forged unless the signature is of this message, by this key.
+  fn verify(public: View[U8], message: View[U8], signature: View[U8]) -> or KeyError
+    = "bz::pki::verify(EVP_PKEY_ED25519, bz::pki::Pad::None, $public.ptr, $public.len, $message.ptr, $message.len, $signature.ptr, $signature.len)"
+    result nonzero -> KeyError
+    nothrow
+    never blocks from docs
+}

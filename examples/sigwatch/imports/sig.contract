@@ -1,0 +1,17 @@
+// The catchable signals a person sends with kill, without a signal
+// handler: main blocks them before any thread starts, so every thread
+// inherits the mask, and the kernel keeps them pending until take()
+// collects one. No code ever runs inside a signal, so nothing here needs
+// to be async-signal-safe. SIGKILL and SIGSTOP cannot be blocked or
+// caught by any program; they are not listed.
+
+import cpp "signal.h" {
+  /// Waits for one of the blocked signals and collects it: 1 SIGHUP,
+  /// 2 SIGINT, 3 SIGQUIT, 4 SIGTERM, 5 SIGUSR1, 6 SIGUSR2. Codes, not
+  /// signal numbers, which differ between Linux and macOS. sigwait, not
+  /// sigpending: macOS keeps a signal every thread blocks pending on one
+  /// thread, which sigpending on another does not see.
+  fn wait() -> Int in 1..=6
+    = "[]() -> int { const int all[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2}; sigset_t s; sigemptyset(&s); for (int n : all) sigaddset(&s, n); int got = 0; while (sigwait(&s, &got) != 0) {} for (int i = 0; i < 6; ++i) if (all[i] == got) return i + 1; return 1; }()"
+    nothrow from annotation
+}

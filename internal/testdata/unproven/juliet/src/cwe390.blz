@@ -1,0 +1,20 @@
+use stdio
+
+// Juliet: CWE390_Error_Without_Action__fopen_01.c
+fn cwe390_fopen_01_bad() -> Int in 0..=100
+  reads stdio.files
+{
+  // FLAW: the missing file is noticed and nothing is done about it
+  let file = stdio.fopen("file.txt") else return 0
+  let data = stdio.fread(file) else ""
+  return data.len
+}
+
+// Juliet: CWE390_Error_Without_Action__fgets_char_01.c
+fn cwe390_fgets_char_01_bad() -> Int in 0..=100
+  writes stdio.console
+{
+  // FLAW: the failure is noticed and nothing is done about it
+  let data = stdio.fgets() else ""
+  return data.len
+}

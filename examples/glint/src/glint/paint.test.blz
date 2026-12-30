@@ -1,0 +1,8 @@
+use glint.scene
+
+test "a row is the same each time, and as wide as the picture" {
+  let s = scene.sample(1) else fail
+  let a = row(s, c: camera(), y: 400, samples: 1)
+  let b = row(s, c: camera(), y: 400, samples: 1)
+  expect a.pixels.len == WIDTH * 4 && a.pixels == b.pixels && a.rays > 1280
+}

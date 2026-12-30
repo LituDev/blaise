@@ -1,0 +1,11 @@
+project.toml:1:1: T002 stack_max is missing
+project.toml:3:1: T002 unknown key optimise; the keys are name, kind, stack_max, heap_max, net_max, task_max, light_max, chan_max, commit, loop_max and [dependencies]
+src/Util:1:1: T007 directory Util is part of a module path and must be snake_case
+src/Util/strings.blz:1:1: T005 module Util.strings has no src/Util/strings.api.blz
+src/config.api.blz:1:17: N002 variant debug must be PascalCase
+src/config.api.blz:17:4: S003 public function reload has no body in src/config.blz
+src/config.blz:1:7: N003 constant default_port must be UPPER_SNAKE
+src/config.blz:5:36: L007 text literals have no interpolation; turn a value into text with describe(x) and write the parts separately
+src/main.api.blz:1:1: T008 main.blz has no .api.blz
+src/main.blz:1:1: T004 a "lib" project has no src/main.blz
+src/notes.txt:1:1: T006 only .blz, .api.blz and .test.blz files belong in src/

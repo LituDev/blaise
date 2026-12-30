@@ -1,0 +1,94 @@
+use std.bytes
+use tally.groups
+use tally.line
+
+fn parse(words: List[Bytes[max 256], max 20]) -> Query or QueryError {
+  var q = Query { paths: [], measured: false, tests: [] }
+  if words.len < 2 || words[0] != "by" { fail Usage }
+  q.paths.push(line.parse_path(words[1]) else fail Usage) else fail Usage
+  var at: Int in 2..=24 = 2
+  if words.len >= 4 && words[2] == "of" {
+    q.paths.push(line.parse_path(words[3]) else fail Usage) else fail Usage
+    q.measured = true
+    at = 4
+  }
+  while at < words.len {
+    if at + 4 > words.len || words[at] != "where" { fail Usage }
+    let p = line.parse_path(words[at + 1]) else fail Usage
+    let t = test_of(q.paths.len, how: how(words[at + 2])?, text: words[at + 3])?
+    q.tests.push(t) else fail Usage
+    q.paths.push(p) else fail Usage
+    at = at + 4
+  }
+  return q
+}
+
+fn take(q: Query, xs: View[U8], from: Int in 0..=2147483647, to: Int in 0..=2147483647, all: inout groups.Groups, seen: inout Seen) -> or groups.GroupsError {
+  var values: Array[line.Value, 6] = filled(line.Value { at: 0, len: 0, is_text: false })
+  line.find(xs, from, to, paths: q.paths, out: values) else |_e| {
+    seen.wrong = seen.wrong + 1
+    return
+  }
+  for t in q.tests {
+    let v = values[t.path]
+    if v.at + v.len > xs.len { return }
+    if !holds(t, xs: xs[v.at..v.at + v.len]) { return }
+  }
+  let g = values[0]
+  if g.len == 0 || g.at + g.len > xs.len { return }
+  if q.measured {
+    let v = values[1]
+    if v.len == 0 || v.is_text || v.at + v.len > xs.len { return }
+    let x = line.number(xs[v.at..v.at + v.len]) else |_e| {
+      seen.wrong = seen.wrong + 1
+      return
+    }
+    groups.measure(all, name: xs[g.at..g.at + g.len], x)?
+  } else {
+    groups.count(all, name: xs[g.at..g.at + g.len])?
+  }
+  seen.lines = seen.lines + 1
+}
+
+fn test_of(path: U32, how: How, text: Bytes[max 256]) -> Test or QueryError {
+  var t = Test { path: narrow(path) else fail Usage, how, text: [], number: 0.0, is_number: false }
+  t.text.append(text) else fail Usage
+  if text.len > 0 && (text[0] == 45 || (text[0] >= 48 && text[0] <= 57)) {
+    t.number = line.number(text) else fail Usage
+    t.is_number = true
+  }
+  return t
+}
+
+fn how(xs: View[U8]) -> How or QueryError {
+  if xs == "=" || xs == "==" { return Equal }
+  if xs == "!=" { return Differs }
+  if xs == "<" { return Less }
+  if xs == "<=" { return AtMost }
+  if xs == ">" { return More }
+  if xs == ">=" { return AtLeast }
+  fail Usage
+}
+
+fn holds(t: Test, xs: View[U8]) -> Bool {
+  // The same text is the same number, which spares most numbers from being read.
+  let same = bytes.equal(t.text, b: xs)
+  if !t.is_number || same {
+    return match t.how {
+      Equal   -> same
+      Differs -> !same
+      AtMost  -> same
+      AtLeast -> same
+      _       -> false
+    }
+  }
+  let x = line.number(xs) else |e| return e == Malformed && t.how == Differs
+  return match t.how {
+    Equal   -> x == t.number
+    Differs -> x != t.number
+    Less    -> x < t.number
+    AtMost  -> x <= t.number
+    More    -> x > t.number
+    AtLeast -> x >= t.number
+  }
+}

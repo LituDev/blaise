@@ -1,0 +1,31 @@
+fn sender(to: Chan[Row, max 2], n: U32) {
+  to.send(row(n), within: 1000) else |_| { to.close() }
+}
+
+test "a new value has what its fields say" {
+  expect row(7).n == 7
+  expect row(7).xs.len == 0
+  expect page(3).title == "p"
+  expect page(3).row.n == 3
+  expect page(3).more == none
+  expect sum(shelf(5)) == 15
+  let r = last(shelf(6)) else fail
+  expect r.n == 6
+}
+
+test "an enum has what it was made with" {
+  let r: U32 = match got(1) {
+    One(x)  -> x.n
+    Many(p) -> p.row.n
+    Nothing -> 0
+  }
+  expect r == 1
+}
+
+test "a large value crosses a channel" {
+  let c: Chan[Row, max 2] = chan() else fail
+  let t = go light sender(c, n: 9) else fail
+  let r = c.recv(within: 1000) else fail
+  expect r.n == 9
+  t.join(within: 1000) else fail
+}

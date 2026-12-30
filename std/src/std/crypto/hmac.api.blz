@@ -1,0 +1,11 @@
+// HMAC (RFC 2104): proof that bytes come from someone who has the key.
+
+fn sha1(key: View[U8], xs: View[U8]) -> Array[U8, 20]
+
+fn sha256(key: View[U8], xs: View[U8]) -> Array[U8, 32]
+
+fn sha512(key: View[U8], xs: View[U8]) -> Array[U8, 64]
+
+/// Whether two of them are the same, in a time that does not tell where they
+/// differ.
+fn equal(a: View[U8], b: View[U8]) -> Bool

@@ -1,0 +1,54 @@
+fn wrong(xs: inout View[U8], ys: View[U8]) -> or NoMemory {
+  xs.push(1)?
+  xs.truncate(0)
+  xs.append(ys)?
+  xs = ys
+  ys[0] = 1
+  let kept = xs
+  for x in xs { if xs.len > 0 { xs[0] = x } }
+}
+
+fn callers(xs: inout Bytes, ys: View[U8]) {
+  let fixed: Array[U8, 2] = [1, 2]
+  var words: Array[U16, 2] = [1, 2]
+  var text: Text[max 4] = "abc"
+  zero(ys)
+  zero(fixed)
+  zero(words)
+  zero(text)
+  zero([1, 2])
+  zero(xs[2..])
+  two(xs, b: xs)
+  if xs.len > 4 { two(xs[0..2], b: xs[2..4]) }
+}
+
+/// What was known of an element does not outlast a call that may change it,
+/// in a loop too.
+fn stale(xs: inout Bytes) -> U8 {
+  let four: Array[U8, 4] = [1, 2, 3, 4]
+  xs[1] = 2
+  zero(xs[0..3])
+  let a = four[xs[1]]
+  xs[1] = 2
+  var i: U8 = 0
+  while i < 3 {
+    i = i + 1 + (four[xs[1]] & 1)
+    zero(xs[1..2])
+  }
+  return a
+}
+
+fn again(xs: inout View[U8]) -> U8 {
+  let four: Array[U8, 4] = [1, 2, 3, 4]
+  xs[1] = 2
+  zero(xs)
+  return four[xs[1]]
+}
+
+fn zero(a: inout View[U8]) {
+  for i in 0..a.len { a[i] = 200 }
+}
+
+fn two(a: inout View[U8], b: inout View[U8]) {
+  if a.len > 0 && b.len > 0 { a[0] = b[0] }
+}

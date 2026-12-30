@@ -1,0 +1,339 @@
+use sdl
+
+const WIDTH: F32 = 640.0
+const HEIGHT: F32 = 480.0
+const SHIP_Y: F32 = 440.0
+const SHIP_W: F32 = 28.0
+const SHIP_H: F32 = 18.0
+
+table rocks: Rock[max 64] {
+  x:     F32
+  y:     F32
+  size:  F32
+  speed: F32
+  shade: Int in 110..=200
+}
+
+table sparks: Spark[max 16] {
+  x:     F32
+  y:     F32
+  speed: F32
+}
+
+table stars: Star[max 96] {
+  x:     F32
+  y:     F32
+  speed: F32
+  light: U8
+}
+
+table bits: Bit[max 256] {
+  x:    F32
+  y:    F32
+  vx:   F32
+  vy:   F32
+  life: F32
+  r:    U8
+  g:    U8
+  b:    U8
+}
+
+fn setup(seed: U32) {
+  world.rng = seed
+  for _i in 0..96 {
+    let layer = rand_int(3)
+    let speed = 15.0 + to_f32(layer) * 30.0
+    let light = 70 + layer * 60
+    if stars.len >= 96 { break }
+    let _ = stars.insert(Star { x: rand() * WIDTH, y: rand() * HEIGHT, speed, light }) else break
+  }
+}
+
+fn step(input: Input, dt: F32) {
+  move_stars(dt)
+  move_bits(dt)
+  match world.phase {
+    Title -> {
+      if input.start { begin() }
+    }
+    Over -> {
+      if input.start && !world.started { begin() }
+    }
+    Playing -> play(input, dt)
+  }
+  world.started = input.start
+}
+
+fn pilot() -> Input {
+  if world.phase != Playing { return Input { left: false, right: false, start: !world.started } }
+  let mid = world.ship_x + SHIP_W / 2.0
+  var threat: F32 = -1.0
+  var away: F32 = 0.0
+  for r in rocks {
+    let centre = r.x + r.size / 2.0
+    let gap = centre - mid
+    let reach = r.size / 2.0 + SHIP_W
+    if r.y > SHIP_Y - 160.0 && r.y < SHIP_Y + SHIP_H && gap < reach && gap > 0.0 - reach && r.y > threat {
+      threat = r.y
+      away = gap
+    }
+  }
+  if threat >= 0.0 {
+    let go_left = away > 0.0 && mid > 40.0 || mid > WIDTH - 40.0
+    return Input { left: go_left, right: !go_left, start: false }
+  }
+  var target = mid
+  var near: F32 = 1000.0
+  for k in sparks {
+    if k.y < SHIP_Y && SHIP_Y - k.y < near {
+      near = SHIP_Y - k.y
+      target = k.x
+    }
+  }
+  return Input { left: target < mid - 6.0, right: target > mid + 6.0, start: false }
+}
+
+fn draw(ren: inout sdl.Renderer) -> or sdl.SdlError {
+  sdl.color(ren, r: 8, g: 10, b: 24, a: 255)?
+  sdl.clear(ren)?
+  for s in stars {
+    sdl.color(ren, r: s.light, g: s.light, b: s.light, a: 255)?
+    sdl.fill(ren, r: sdl.Rect { x: s.x, y: s.y, w: 2.0, h: 2.0 })?
+  }
+  for k in sparks {
+    sdl.color(ren, r: 255, g: 215, b: 80, a: 255)?
+    sdl.fill(ren, r: sdl.Rect { x: k.x - 5.0, y: k.y - 5.0, w: 10.0, h: 10.0 })?
+    sdl.color(ren, r: 255, g: 250, b: 210, a: 255)?
+    sdl.fill(ren, r: sdl.Rect { x: k.x - 2.0, y: k.y - 2.0, w: 4.0, h: 4.0 })?
+  }
+  for rk in rocks {
+    sdl.color(ren, r: rk.shade, g: rk.shade - 20, b: rk.shade - 40, a: 255)?
+    sdl.fill(ren, r: sdl.Rect { x: rk.x, y: rk.y, w: rk.size, h: rk.size })?
+  }
+  for p in bits {
+    // clamp proves the alpha fits a U8, so the else is never taken
+    let a: U8 = to_int(clamp(p.life * 255.0, lo: 0.0, hi: 255.0)) else return
+    sdl.color(ren, r: p.r, g: p.g, b: p.b, a)?
+    sdl.fill(ren, r: sdl.Rect { x: p.x, y: p.y, w: 3.0, h: 3.0 })?
+  }
+  if world.phase == Playing { draw_ship(ren)? }
+  draw_text(ren)?
+}
+
+/// A random number in [0, 1).
+fn rand() -> F32
+  writes world
+{
+  world.rng = world.rng * 1664525 + 1013904223
+  return to_f32(world.rng >> 8) / 16777216.0
+}
+
+/// A random integer in 0..n.
+fn rand_int(n: Int in 1..=256) -> Int in 0..=255
+  ensures result < n
+  writes world
+{
+  world.rng = world.rng * 1664525 + 1013904223
+  return (world.rng >> 16) % n
+}
+
+fn begin()
+  writes world, rocks, sparks
+{
+  let _ = rocks.remove_where(true)
+  let _ = sparks.remove_where(true)
+  world.phase = Playing
+  world.ship_x = (WIDTH - SHIP_W) / 2.0
+  world.ship_vx = 0.0
+  world.lives = 3
+  world.score = 0
+  world.elapsed = 0.0
+  world.shield = 1.0
+  world.spawn = 0.5
+  world.spark = 2.0
+  world.started = true
+}
+
+fn play(input: Input, dt: F32)
+  writes world, rocks, sparks, bits
+{
+  world.elapsed = world.elapsed + dt
+  steer(input, dt)
+
+  world.spawn = world.spawn - dt
+  if world.spawn <= 0.0 {
+    spawn_rock()
+    let pause = max(0.12, b: 0.65 - world.elapsed * 0.008)
+    world.spawn = pause * (0.5 + rand())
+  }
+  world.spark = world.spark - dt
+  if world.spark <= 0.0 {
+    if sparks.len < 16 {
+      let _ = sparks.insert(Spark { x: 20.0 + rand() * (WIDTH - 40.0), y: -12.0, speed: 110.0 + rand() * 60.0 }) else return
+    }
+    world.spark = 1.5 + rand() * 2.5
+  }
+
+  let hurry = 1.0 + world.elapsed * 0.015
+  for r in edit rocks { r.y = r.y + r.speed * hurry * dt }
+  for s in edit sparks { s.y = s.y + s.speed * dt }
+  let _ = rocks.remove_where(.y > HEIGHT + 50.0)
+  let _ = sparks.remove_where(.y > HEIGHT + 20.0)
+
+  let sx = world.ship_x
+  while sparks.find(touches(.x - 5.0, y: .y - 5.0, w: 10.0, h: 10.0, ship: sx)) is some(id) {
+    let s = sparks.at(id)
+    let x = s.x
+    let y = s.y
+    sparks.drop(id)
+    burst(x, y: y, count: 18, r: 255, g: 220, b: 90)
+    world.score = min(world.score + 250, 99999999)
+  }
+
+  if world.shield > 0.0 {
+    world.shield = world.shield - dt
+  } else if rocks.find(touches(.x, y: .y, w: .size, h: .size, ship: sx)) is some(id) {
+    let rk = rocks.at(id)
+    let x = rk.x + rk.size / 2.0
+    let y = rk.y + rk.size / 2.0
+    rocks.drop(id)
+    burst(x, y: y, count: 40, r: 255, g: 110, b: 60)
+    hit()
+  }
+
+  if world.phase == Playing {
+    let points: Int in 0..=1000 = to_int(clamp(dt * 100.0, lo: 0.0, hi: 1000.0)) else return
+    world.score = min(world.score + points, 99999999)
+  }
+}
+
+fn steer(input: Input, dt: F32)
+  writes world
+{
+  var push: F32 = 0.0
+  if input.left { push = push - 1900.0 }
+  if input.right { push = push + 1900.0 }
+  var vx = world.ship_vx + push * dt
+  vx = vx - vx * min(1.0, b: 4.0 * dt)
+  vx = max(-380.0, b: min(380.0, b: vx))
+  var x = world.ship_x + vx * dt
+  if x < 0.0 {
+    x = 0.0
+    vx = 0.0
+  }
+  if x > WIDTH - SHIP_W {
+    x = WIDTH - SHIP_W
+    vx = 0.0
+  }
+  world.ship_x = x
+  world.ship_vx = vx
+}
+
+fn hit()
+  writes world, bits
+{
+  world.shield = 1.5
+  if world.lives > 1 {
+    world.lives = world.lives - 1
+    return
+  }
+  world.lives = 0
+  world.phase = Over
+  world.best = max(world.best, world.score)
+  burst(world.ship_x + SHIP_W / 2.0, y: SHIP_Y, count: 80, r: 120, g: 200, b: 255)
+}
+
+fn spawn_rock()
+  writes world, rocks
+{
+  let size = 14.0 + rand() * 30.0
+  let x = rand() * (WIDTH - size)
+  let speed = 90.0 + rand() * 150.0
+  let shade = 110 + rand_int(90)
+  if rocks.len >= 64 { return }
+  let _ = rocks.insert(Rock { x, y: -size, size, speed, shade }) else return
+}
+
+/// Whether a box at (x, y) of size w by h overlaps the ship at `ship`.
+fn touches(x: F32, y: F32, w: F32, h: F32, ship: F32) -> Bool {
+  return x < ship + SHIP_W && x + w > ship && y < SHIP_Y + SHIP_H && y + h > SHIP_Y
+}
+
+fn burst(x: F32, y: F32, count: Int in 1..=100, r: U8, g: U8, b: U8)
+  writes world, bits
+{
+  for _i in 0..count {
+    let vx = (rand() - 0.5) * 320.0
+    let vy = (rand() - 0.5) * 320.0
+    let life = 0.4 + rand() * 0.6
+    if bits.len >= 256 { return }
+    let _ = bits.insert(Bit { x, y, vx, vy, life, r, g, b }) else return
+  }
+}
+
+fn move_stars(dt: F32)
+  writes stars
+{
+  for s in edit stars {
+    s.y = s.y + s.speed * dt
+    if s.y > HEIGHT { s.y = s.y - HEIGHT }
+  }
+}
+
+fn move_bits(dt: F32)
+  writes bits
+{
+  for p in edit bits {
+    p.x = p.x + p.vx * dt
+    p.y = p.y + p.vy * dt
+    p.vy = p.vy + 260.0 * dt
+    p.life = p.life - dt
+  }
+  let _ = bits.remove_where(.life <= 0.0)
+}
+
+fn draw_ship(ren: inout sdl.Renderer) -> or sdl.SdlError
+  reads world
+{
+  let blink: Int in 0..=1000 = to_int(clamp(world.shield * 12.0, lo: 0.0, hi: 1000.0)) else return
+  if world.shield > 0.0 && blink % 2 == 1 { return }
+  let x = world.ship_x
+  sdl.color(ren, r: 110, g: 200, b: 255, a: 255)?
+  sdl.fill(ren, r: sdl.Rect { x, y: SHIP_Y + 8.0, w: SHIP_W, h: 10.0 })?
+  sdl.fill(ren, r: sdl.Rect { x: x + 9.0, y: SHIP_Y, w: 10.0, h: 10.0 })?
+  sdl.color(ren, r: 255, g: 140, b: 60, a: 255)?
+  sdl.fill(ren, r: sdl.Rect { x: x + 4.0, y: SHIP_Y + 18.0, w: 6.0, h: 4.0 })?
+  sdl.fill(ren, r: sdl.Rect { x: x + 18.0, y: SHIP_Y + 18.0, w: 6.0, h: 4.0 })?
+}
+
+fn draw_text(ren: inout sdl.Renderer) -> or sdl.SdlError
+  reads world
+{
+  sdl.color(ren, r: 230, g: 235, b: 255, a: 255)?
+  // A label, then its number where the label ends: 8 pixels a character.
+  sdl.text(ren, x: 12.0, y: 12.0, t: "SCORE ")?
+  sdl.text(ren, x: 60.0, y: 12.0, t: describe(world.score))?
+  sdl.text(ren, x: 12.0, y: 26.0, t: "BEST ")?
+  sdl.text(ren, x: 52.0, y: 26.0, t: describe(world.best))?
+  sdl.text(ren, x: 560.0, y: 12.0, t: "LIVES ")?
+  sdl.text(ren, x: 608.0, y: 12.0, t: describe(world.lives))?
+  match world.phase {
+    Title -> {
+      big(ren, x: 256.0, y: 180.0, t: "DRIFT")?
+      sdl.text(ren, x: 196.0, y: 240.0, t: "dodge the rocks, catch the sparks")?
+      sdl.text(ren, x: 216.0, y: 270.0, t: "arrows to steer, space to start")?
+    }
+    Over -> {
+      big(ren, x: 216.0, y: 180.0, t: "GAME OVER")?
+      sdl.text(ren, x: 236.0, y: 250.0, t: "press space to fly again")?
+    }
+    Playing -> {}
+  }
+}
+
+/// Text at three times the size.
+fn big(ren: inout sdl.Renderer, x: F32, y: F32, t: Text[max 128]) -> or sdl.SdlError {
+  sdl.scale(ren, sx: 3.0, sy: 3.0)?
+  sdl.text(ren, x: x / 3.0, y: y / 3.0, t)?
+  sdl.scale(ren, sx: 1.0, sy: 1.0)?
+}

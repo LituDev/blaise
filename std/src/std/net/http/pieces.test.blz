@@ -1,0 +1,50 @@
+use std.net.http
+
+/// Reads `wire` as a body, `step` bytes of it at a time and M out at a time.
+fn told[max M](wire: View[U8], body: http.Body, step: Int in 1..=64, one: inout Bytes[max M], out: inout Bytes) -> Int in 0..=2147483647 or http.HttpError {
+  var r = rest(body)
+  var buf: Bytes[max 64] = []
+  buf.append("head") else fail NoMemory
+  var at: Int in 0..=2147483647 = 0
+  while !is_over(r) {
+    one = []
+    read(r, buf, from: min(4, buf.len), into: one)?
+    out.append(one) else fail NoMemory
+    if one.len > 0 || is_over(r) { continue }
+    if at >= wire.len { fail Partial }
+    let end = min(at + step, wire.len)
+    buf.append(wire[at..end]) else fail TooMany
+    at = end
+  }
+  if buf[0..min(4, buf.len)] != "head" { fail Malformed }
+  return at + 4 - min(buf.len, 4)
+}
+
+test "a body is the same however it comes, and however little is taken" {
+  let wire = "3;a=b\r\nabc\r\n00a\r\n0123456789\r\n0\r\nX: y\r\n\r\n"
+  for step in 1..20 {
+    var small: Bytes[max 1] = []
+    var out: Bytes = []
+    let _ = told(wire, body: http.Body { framing: Chunked, len: 0 }, step, one: small, out) else fail
+    expect out == "abc0123456789"
+    var large: Bytes[max 7] = []
+    var again: Bytes = []
+    let _ = told(wire, body: http.Body { framing: Chunked, len: 0 }, step, one: large, out: again) else fail
+    expect again == "abc0123456789"
+    var sized: Bytes = []
+    let _ = told("0123456789", body: http.Body { framing: Length, len: 7 }, step, one: large, out: sized) else fail
+    expect sized == "0123456"
+  }
+}
+
+test "what was good comes before the fault" {
+  for step in 1..20 {
+    var one: Bytes[max 9] = []
+    var out: Bytes = []
+    let _ = told("2\r\nab\r\n3\r\ncdeX\r\n", body: http.Body { framing: Chunked, len: 0 }, step, one, out) else |e| {
+      expect e == Malformed && out == "abcde"
+      continue
+    }
+    fail
+  }
+}

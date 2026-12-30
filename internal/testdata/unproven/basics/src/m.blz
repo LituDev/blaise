@@ -1,0 +1,23 @@
+fn f(buf: Bytes[max 64], at: Int in 0..=64) -> U8 or ParseError {
+  if buf.len - at < 2 { fail Short }
+  let b = buf[at + 1]
+  return b
+}
+
+fn g(x: U8, y: U8) -> U8 {
+  if x < y { return 0 }
+  let d: U8 = x - y
+  return d / y
+}
+
+fn h(c: Color) -> U8 {
+  return match c {
+    Red   -> 1
+    Green -> 2
+  }
+}
+
+fn u(buf: Bytes[max 64]) -> U8 {
+  let _v = f(buf, at: 0)
+  return Purple
+}

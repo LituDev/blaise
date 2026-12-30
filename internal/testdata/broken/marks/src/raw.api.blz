@@ -1,0 +1,2 @@
+/// Bytes that are no text: ÿþ.
+fn two() -> U8

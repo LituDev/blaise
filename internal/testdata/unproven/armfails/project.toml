@@ -1,0 +1,3 @@
+name      = "armfails"
+kind      = "lib"
+stack_max = 65536

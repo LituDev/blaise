@@ -1,0 +1,24 @@
+// Keys, and the secret that a sealed file starts with. It comes from two
+// exchanges at once: ML-KEM-768, which a quantum computer does not break, and
+// X25519, which has been looked at for twenty years. Who wants the secret has to
+// break both.
+
+use std.crypto.aes
+
+/// What a sealed file starts with: "vault 1", X25519's half and ML-KEM's.
+const HEAD: U32 = 1_140
+
+/// BadKey: not a key of vault's. BadFile: not a file that vault sealed. System:
+/// OpenSSL is older than 3.5, or gave no keys.
+error KeysError { BadKey, BadFile, System }
+
+/// A new private key.
+fn generate(sys: System) -> Bytes[max 512] or KeysError
+
+fn public_of(private: View[U8]) -> Bytes[max 2048] or KeysError
+
+/// Makes a key for one file, and the head from which only who has the private key
+/// can make it again.
+fn lock(sys: System, public: View[U8], head: inout Bytes[max 1140]) -> aes.Key or KeysError
+
+fn unlock(private: View[U8], head: View[U8]) -> aes.Key or KeysError

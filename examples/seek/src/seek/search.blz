@@ -1,0 +1,129 @@
+use seek.needle
+use std.bytes
+use std.os
+
+/// The most of a line that is printed.
+const SHOWN: U32 = 32_768
+
+fn lines(file: inout os.File, want: Want, path: Text[max 4096], part: Part, out: Out, found: inout Count) -> or SearchError {
+  // From one byte sooner, to see whether a line starts right at `from`.
+  var base = part.from
+  if base > 0 { base = base - 1 }
+  if base > 0 { os.seek(file, at: base) else |e| fail File(e) }
+  var skipping = part.from > 0
+  var buf: Bytes = []
+  var block: Bytes[max 65536] = []
+  var more = true
+  while more && base < part.to {
+    more = read(file, buf)?
+    if part.from == 0 && base == 0 && is_binary(buf) { return }
+    if skipping {
+      let start = bytes.index_byte(buf, b: 10) else {
+        base = drop_first(buf, n: buf.len, base)?
+        continue
+      }
+      base = drop_first(buf, n: start + 1, base)?
+      skipping = false
+    }
+    if base >= part.to { break }
+    let stop = last_line(buf, left: part.to - base, more)
+    if stop > buf.len { fail NoMemory }
+    in_lines(buf[0..stop], want, path, out, block, found)
+    base = drop_first(buf, n: stop, base)?
+  }
+  print(block, out)
+}
+
+fn is_text(file: inout os.File) -> Bool or SearchError {
+  var buf: Bytes = []
+  let _ = read(file, buf)?
+  os.seek(file, at: 0) else |e| fail File(e)
+  return !is_binary(buf)
+}
+
+/// Adds the next bytes of the file; false when there are no more.
+fn read(file: inout os.File, buf: inout Bytes) -> Bool or SearchError {
+  var piece: Bytes[max 65536] = []
+  let _ = os.read(file, into: piece) else |e| match e {
+    End -> return false
+    _   -> fail File(e)
+  }
+  if buf.len > 1_073_741_824 { fail NoMemory }
+  buf.append(piece) else fail NoMemory
+  // Less than was asked for: that was the end.
+  return piece.len == 65536
+}
+
+fn is_binary(buf: View[U8]) -> Bool {
+  return bytes.index_byte(buf, b: 0) != none
+}
+
+/// Takes the first `n` bytes away, and says where in the file the rest starts.
+fn drop_first(buf: inout Bytes, n: Int in 0..=2147483647, base: Int in 0..=9223372036854775807) -> Int in 0..=9223372036854775807 or SearchError {
+  if n < buf.len {
+    var rest: Bytes = []
+    rest.append(buf[n..]) else fail NoMemory
+    buf.truncate(0)
+    buf.append(rest) else fail NoMemory
+  } else {
+    buf.truncate(0)
+  }
+  return narrow(base + n) else fail NoMemory
+}
+
+/// Where the last line ends that is whole and starts in the first `left` bytes:
+/// 0 when none does yet. At the end of the file the last line needs no end.
+fn last_line(buf: View[U8], left: Int in 0..=9223372036854775807, more: Bool) -> Int in 0..=2147483647 {
+  if left == 0 { return 0 }
+  if left <= buf.len {
+    if bytes.index_byte(buf[left - 1..], b: 10) is some(p) { return min(left + p, 2147483647) }
+  }
+  if !more { return min(buf.len, 2147483647) }
+  if left <= buf.len { return 0 }
+  let p = bytes.last_index_byte(buf, b: 10) else return 0
+  return min(p, 2147483646) + 1
+}
+
+/// Looks through whole lines.
+fn in_lines(xs: View[U8], want: Want, path: Text[max 4096], out: Out, block: inout Bytes[max 65536], found: inout Count) {
+  if xs.len > 2147483647 { return }
+  var at: Int in 0..=2147483648 = 0
+  while at < xs.len {
+    let p = needle.find(want.text, xs, from: at)
+    if p >= xs.len || p < at { return }
+    var end = xs.len
+    if bytes.index_byte(xs[p..], b: 10) is some(n) { end = min(p + n, xs.len) }
+    found = found + 1
+    if !want.quiet {
+      var start = at
+      if bytes.last_index_byte(xs[at..p], b: 10) is some(n) { start = min(at + n + 1, p) }
+      show(xs[start..end], path, out, block)
+    }
+    at = end + 1
+  }
+}
+
+/// Puts a line in the block, which is printed when it is full: whole, so that
+/// the lines of two workers do not mix.
+fn show(line: View[U8], path: Text[max 4096], out: Out, block: inout Bytes[max 65536]) {
+  let part = line[0..min(line.len, SHOWN)]
+  if block.len + path.len + part.len + 2 > 65536 { print(block, out) }
+  if block.len + path.len + part.len + 2 <= 65536 {
+    block.append(path) else return
+    block.push(58) else return
+    block.append(part) else return
+    block.push(10) else return
+  }
+}
+
+fn print(block: inout Bytes[max 65536], out: Out) {
+  if block.len == 0 { return }
+  block.truncate(block.len - 1)
+  if utf8(block) == none {
+    for i in 0..block.len {
+      if block[i] > 127 { block[i] = 63 }
+    }
+  }
+  if utf8(block) is some(t) { out.write_line(t) }
+  block.truncate(0)
+}

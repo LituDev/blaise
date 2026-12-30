@@ -1,0 +1,4 @@
+src/m.blz:22:11: V010 may() can fail, and its else branch binds the failure as _e and neither looks at it nor leaves a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)
+src/m.blz:30:11: V010 may() can fail, and its else branch binds the failure as _e and neither looks at it nor leaves a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)
+src/m.blz:47:11: V010 may() can fail, and its else branch binds the failure as _e and neither looks at it nor leaves a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)
+src/m.blz:64:11: V010 may() can fail, and its else branch binds the failure as _e and neither looks at it nor leaves a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)

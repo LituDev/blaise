@@ -1,0 +1,145 @@
+/// A value that may have wrapped is no amount until bits says so. All but the last three
+/// are refused.
+///
+/// In what holds it.
+fn list(ws: List[Wrap[U8], max 4]) -> List[U8, max 4] {
+  return copy(ws)
+}
+
+fn wider(w: Wrap[U8]?) -> U16? {
+  return w
+}
+
+fn same(w: Wrap[U8]?) -> U8? {
+  return w
+}
+
+fn view(ws: View[Wrap[U8]]) -> U8 {
+  return first(ws)
+}
+
+/// Written through a plain one.
+fn through(p: U8) -> U8 {
+  var n = p
+  spin(n)
+  return n
+}
+
+/// From one of two branches, in either order.
+fn branch(yes: Bool, w: Wrap[U8], p: U8) -> U8 {
+  let y = if yes { p } else { w }
+  return y
+}
+
+fn broad(yes: Bool, w: Wrap[U8], p: U16) -> U16 {
+  let y = if yes { p } else { w }
+  return y
+}
+
+/// Through a function of the language.
+fn most(w: Wrap[U8]) -> U8 {
+  return max(w, 3)
+}
+
+fn least(w: Wrap[U8]) -> U8 {
+  return min(3, w)
+}
+
+fn held(w: Wrap[U8]) -> U8 {
+  return clamp(w, lo: 0, hi: 9)
+}
+
+fn size(w: Wrap[U8]) -> U8 {
+  return abs(w)
+}
+
+fn cut(w: Wrap[U16]) -> U8 or OutOfRange {
+  return narrow(w)?
+}
+
+fn float(w: Wrap[U8]) -> F64 {
+  return to_f64(w)
+}
+
+/// Through an operator.
+fn below(w: Wrap[U8]) -> Int in -255..=0 {
+  return -w
+}
+
+fn since(c: Count, w: Wrap[U64]) -> U64 {
+  return c - w
+}
+
+/// As a place.
+fn word(w: Wrap[U8], b: Array[U8, 260]) -> U32 {
+  return read_be(b, at: w)
+}
+
+fn place(w: Wrap[U8], xs: Array[U8, 256]) -> U8 {
+  return xs[w]
+}
+
+fn maybe(w: Wrap[U8], xs: Array[U8, 9]) -> U8? {
+  return xs.get(w)
+}
+
+fn part(w: Wrap[U8], xs: Array[U8, 256]) -> U8 {
+  return first(xs[w..])
+}
+
+/// As the bounds of a loop, or the size of its parts.
+fn from(w: Wrap[U8]) -> U8 {
+  var n: U8 = 0
+  for i in w..200 { n = i }
+  return n
+}
+
+fn to(w: Wrap[U8]) -> U8 {
+  var n: U8 = 0
+  for i in 0..w { n = i }
+  return n
+}
+
+fn parts_from(w: Wrap[U8]) -> U8 {
+  var n: U8 = 0
+  parallel for part in split(w..200, size: 4) { part.at } in order |v| { n = v }
+  return n
+}
+
+fn parts_to(w: Wrap[U8]) -> U8 {
+  var n: U8 = 0
+  parallel for part in split(0..w, size: 4) { part.at } in order |v| { n = v }
+  return n
+}
+
+fn parts_of(w: Wrap[U8]) -> U32 {
+  var n: U32 = 0
+  if bits(w) == 0 { return 0 }
+  parallel for part in split(0..100, size: w) { part.end - part.at } in order |v| { n = v }
+  return n
+}
+
+/// These say it, or keep it.
+fn told(w: Wrap[U8]) -> U8 {
+  var n: U8 = 0
+  if bits(w) == 0 { return 0 }
+  for i in 0..bits(w) { n = i }
+  parallel for part in split(0..bits(w), size: bits(w)) { part.at } in order |v| { n = v }
+  return n
+}
+
+fn said(w: Wrap[U8], xs: Array[U8, 256]) -> U8 {
+  return max(xs[bits(w)], xs[w & 15])
+}
+
+fn kept(yes: Bool, w: Wrap[U8], p: U8) -> Wrap[U8] {
+  return if yes { p } else { w }
+}
+
+fn first(xs: View[U8]) -> U8 {
+  return if xs.len > 0 { xs[0] } else { 0 }
+}
+
+fn spin(x: inout Wrap[U8]) {
+  x = x + 255
+}

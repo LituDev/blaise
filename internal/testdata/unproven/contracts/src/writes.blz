@@ -1,0 +1,73 @@
+// A write changes what it writes: these postconditions are false.
+
+type Packet {
+  kind: U8
+  data: Bytes[max 16]
+}
+
+fn kind_changes(p: inout Packet)
+  requires p.data.len == 4
+  ensures p.kind == old(p.kind)
+{
+  p.kind = 3
+}
+
+fn element_changes(buf: inout Bytes[max 16])
+  requires buf.len == 4
+  ensures buf[0] == old(buf[0])
+{
+  buf[0] = 9
+}
+
+fn length_unknown(p: inout Packet)
+  ensures p.data.len == 4
+{
+  p.kind = 1
+}
+
+fn write_past_end(buf: inout Bytes[max 16])
+  requires buf.len == 4
+{
+  let v: U32 = 7
+  write_le(buf, at: 1, value: v)
+}
+
+fn append_keeps_length(t: inout Text[max 16], s: Text[max 4]) -> or Full
+  ensures t.len == old(t.len)
+{
+  t.append(s)?
+}
+
+fn bits_keep_value(x: I16) -> U16
+  ensures result == x
+{
+  return bits(x)
+}
+
+fn grow(xs: inout Bytes[max 64]) {
+  if xs.len < xs.cap { xs.push(0) else return }
+}
+
+/// grow may change the length, so it is not known after the call.
+fn last_after_grow(xs: inout Bytes[max 64]) -> U8
+  requires xs.len == 64
+{
+  grow(xs)
+  return xs[63]
+}
+
+fn push_one(xs: inout Bytes[max 64]) -> or Full {
+  xs.push(1) else fail Full
+}
+
+/// A forwarded result owes the ensures on success, and this one is false.
+fn forward_wrong(xs: inout Bytes[max 64]) -> or Full
+  ensures xs.len == 0
+{
+  return push_one(xs)
+}
+
+/// The distance may be past the start of the list.
+fn match_unchecked(out: inout Bytes[max 256], back: Int in 1..=65535) -> or Full {
+  return out.append_back(back, count: 4)
+}

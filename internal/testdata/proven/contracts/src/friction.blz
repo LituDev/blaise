@@ -1,0 +1,83 @@
+// The forms added after the LZ4 port: each must be proven.
+
+use std.math.bits
+
+/// Writes elements only, so a caller keeps knowing the length.
+fn halve(xs: inout Bytes[max 64]) {
+  for i in 0..xs.len {
+    xs[i] = xs[i] >> 1
+  }
+}
+
+fn last_after_halve(xs: inout Bytes[max 64]) -> U8 {
+  halve(xs)
+  return xs[63]
+}
+
+fn push_one(xs: inout Bytes[max 64]) -> or Full {
+  xs.push(1) else fail Full
+}
+
+/// A unit result forwarded with return; the callee's ensures holds after.
+fn forward(xs: inout Bytes[max 64]) -> or Full {
+  return push_one(xs)
+}
+
+/// A list append, forwarded; its length facts prove the ensures.
+fn append_part(xs: inout Bytes[max 64], ys: Bytes[max 32]) -> or Full {
+  return xs.append(ys)
+}
+
+/// A slice of the list itself, inside its length.
+fn repeat_head(xs: inout Bytes[max 64]) -> or Full {
+  return xs.append(xs[0..2])
+}
+
+fn lookup(i: Int in 0..=255) -> U16 {
+  let t: Array[U16, 256] = filled(7)
+  return t[i]
+}
+
+/// The index of the first byte that differs: under 8 when they differ.
+fn first_diff(a: Bytes[max 64], b: Bytes[max 64]) -> Int in 0..=7? {
+  let x: U64 = read_le(a, at: 0)
+  let y: U64 = read_le(b, at: 0)
+  let d = x ^ y
+  if d == 0 { return none }
+  return some(bits.trailing_zeros(d) / 8)
+}
+
+fn top_bit(x: U32) -> Int in 0..=32 {
+  return 64 - bits.leading_zeros(x)
+}
+
+fn mix(x: U32) -> U32 {
+  let w: Wrap[U32] = x
+  return bits(w * 2654435761)
+}
+
+/// Exact where it fits: 3 + 4 does not wrap in a U8.
+fn small(x: U8) -> U8 {
+  let w: Wrap[U8] = x
+  return bits(w + 4)
+}
+
+/// An LZ77 match: the length grows by the count, and the distance is in
+/// range because it was tested.
+fn match_copy(out: inout Bytes[max 256], back: Int in 0..=65535, count: Int in 4..=18) -> or Full {
+  if back == 0 || back > out.len { fail Full }
+  return out.append_back(back, count)
+}
+
+/// A forwarded optional or result keeps what was known of it.
+fn some_byte(xs: List[U8, max 4]) -> U8? {
+  return xs.get(0)
+}
+
+fn some_pop(xs: inout List[U8, max 4]) -> U8? {
+  return xs.pop()
+}
+
+fn second(xs: List[U8, max 4]) -> U8? {
+  return some_byte(xs)
+}

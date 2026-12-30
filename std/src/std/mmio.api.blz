@@ -1,0 +1,35 @@
+// The registers of a device that are mapped into memory: for drivers.
+//
+// Every access is made, once and in order. That the region is the device's
+// is the word of whoever made it; that an access stays in it, and is
+// aligned, is proven.
+
+/// `len` bytes of registers from the address `base`.
+type Region {
+  base: Int in 0..=0xFFFFFFFEFFFFFFFF
+  len:  Int in 0..=4294967295
+}
+
+fn read8(r: Region, at: Int in 0..=4294967295) -> U8
+  requires at + 1 <= r.len
+
+fn read16(r: Region, at: Int in 0..=4294967295) -> U16
+  requires at % 2 == 0 && at + 2 <= r.len
+
+fn read32(r: Region, at: Int in 0..=4294967295) -> U32
+  requires at % 4 == 0 && at + 4 <= r.len
+
+fn read64(r: Region, at: Int in 0..=4294967295) -> U64
+  requires at % 8 == 0 && at + 8 <= r.len
+
+fn write8(r: Region, at: Int in 0..=4294967295, value: U8)
+  requires at + 1 <= r.len
+
+fn write16(r: Region, at: Int in 0..=4294967295, value: U16)
+  requires at % 2 == 0 && at + 2 <= r.len
+
+fn write32(r: Region, at: Int in 0..=4294967295, value: U32)
+  requires at % 4 == 0 && at + 4 <= r.len
+
+fn write64(r: Region, at: Int in 0..=4294967295, value: U64)
+  requires at % 8 == 0 && at + 8 <= r.len

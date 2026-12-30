@@ -1,0 +1,7 @@
+src/facts.blz:4:13: V002 index a | b is not proven below xs.len (expected 0 <= a | b < xs.len)
+src/facts.blz:8:13: V002 index a ^ b is not proven below xs.len (expected 0 <= a ^ b < xs.len)
+src/facts.blz:12:13: V002 index a & b is not proven below xs.len (expected 0 <= a & b < xs.len)
+src/facts.blz:16:13: V002 index a % b is not proven below xs.len (expected 0 <= a % b < xs.len)
+src/facts.blz:20:17: V002 index b >> 3 is not proven below DIGITS.len (expected 0 <= b >> 3 < DIGITS.len)
+src/facts.blz:24:15: C004 to_int(clamp(x, lo: 0.0, hi: 256.0)) can fail and must be handled here (expected ?, else fail ... or else |e| ... after a U8 or OutOfRange)
+src/facts.blz:30:3: V005 postcondition not proven at this return (expected result)

@@ -1,0 +1,112 @@
+use glint.paint
+use glint.scene
+use std.fmt
+use std.image
+use std.image.png
+use std.os
+use std.os.files
+use std.strconv
+
+const BLANK: Array[U8, 4] = [0, 0, 0, 255]
+
+// A path tracer: glint FILE.png [SAMPLES] [TASKS]. The rows of the picture are
+// painted by tasks, each taking the next one that is left.
+
+type Options {
+  file:    Text[max 4096]
+  samples: Int in 1..=4096
+  tasks:   Int in 1..=16
+}
+
+type Desk {
+  todo: Chan[Int in 0..=719, max 720]
+  done: Chan[paint.Row, max 64]
+}
+
+error GlintError { Usage, Scene(scene.SceneError), Start(TaskError), Lost(ChanError), Picture(png.PngError), File(files.FilesError), NoMemory, TooDeep }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("glint FILE.png [SAMPLES] [TASKS]")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or GlintError {
+  let o = options(sys.args)?
+  let s = scene.sample(2026) else |e| fail Scene(e)
+  let todo: Chan[Int in 0..=719, max 720] = chan() else |e| fail Start(e)
+  let done: Chan[paint.Row, max 64] = chan() else |e| fail Start(e)
+  for y in 0..720 { todo.send(y, within: 0) else |e| fail Lost(e) }
+  todo.close()
+  let before = sys.clock.millis()
+  var pixels: Bytes = []
+  for _i in 0..paint.WIDTH * paint.HEIGHT { pixels.append(BLANK) else fail NoMemory }
+  var rays: Count = 0
+  crew(o.tasks, s, samples: o.samples, desk: Desk { todo, done }, pixels, rays)?
+  let after = sys.clock.millis()
+  let took = if after > before { after - before } else { 1 }
+  sys.stdout.write(describe(took))
+  sys.stdout.write(" ms, ")
+  sys.stdout.write(fmt.fixed(to_f64(rays) / to_f64(took) / 1000.0, digits: 1))
+  sys.stdout.write_line(" million rays a second")
+  var file: Bytes = []
+  png.encode(pixels, size: image.Size { width: paint.WIDTH, height: paint.HEIGHT }, out: file) else |e| fail Picture(e)
+  files.write_file(sys.fs, path: o.file, bytes: file) else |e| fail File(e)
+}
+
+fn options(args: Args) -> Options or GlintError {
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(args, at: 0, into: raw) else fail Usage
+  var o = Options { file: utf8(raw) else fail Usage, samples: 64, tasks: 10 }
+  if os.arg_count(args) > 1 { o.samples = narrow(number(args, at: 1)?) else fail Usage }
+  if os.arg_count(args) > 2 { o.tasks = narrow(number(args, at: 2)?) else fail Usage }
+  if o.samples == 0 || o.tasks == 0 { fail Usage }
+  return o
+}
+
+fn number(args: Args, at: Int in 1..=2) -> Int in 1..=4096 or GlintError {
+  var raw: Bytes[max 4096] = []
+  let _ = os.arg(args, at, into: raw) else fail Usage
+  let n = strconv.atoi(raw) else fail Usage
+  if n < 1 || n > 4096 { fail Usage }
+  return n
+}
+
+/// Starts `left` painters, puts their rows in the picture, and waits for each.
+fn crew(left: Int in 0..=16, s: scene.Scene, samples: Int in 1..=4096, desk: Desk, pixels: inout Bytes, rays: inout Count) -> or GlintError
+  recurses max 17 else TooDeep
+{
+  if left == 0 {
+    for _i in 0..720 {
+      let r = desk.done.recv(within: 3600000) else |e| fail Lost(e)
+      let from = r.y * 5120
+      if from + r.pixels.len > pixels.len { fail TooDeep }
+      for i in 0..r.pixels.len { pixels[from + i] = r.pixels[i] }
+      if r.rays < 4294967296 { rays = rays + r.rays }
+    }
+    return
+  }
+  let task = go heavy painter(s, samples, desk) else |e| fail Start(e)
+  var failed: GlintError? = none
+  crew(left - 1, s, samples, desk, pixels, rays) else |e| { failed = some(e) }
+  if failed != none { desk.done.close() }
+  task.join(within: 60000) else |e| fail Start(e)
+  if failed is some(e) { fail e }
+}
+
+/// A task: paints rows until none is left.
+fn painter(s: scene.Scene, samples: Int in 1..=4096, desk: Desk) {
+  let c = paint.camera()
+  while desk.todo.take() is some(y) {
+    desk.done.send(paint.row(s, c, y, samples), within: 60000) else |_e| {
+      desk.done.close()
+      return
+    }
+  }
+}

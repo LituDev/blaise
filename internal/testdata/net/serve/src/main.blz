@@ -1,0 +1,118 @@
+// A server of light tasks with std.net.http.server, one for each client: it greets,
+// counts, sends back what it is given, and speaks WebSocket. PORT is the port; with
+// CHAIN and KEY as arguments it speaks TLS.
+
+use std.bytes
+use std.crypto.tls
+use std.net.http.server
+use std.net.websocket
+use std.net.websocket.line
+use std.os
+
+error Stop { Socket(NetError), Secure(tls.TlsError), File(os.OsError), Tasks(TaskError), Usage, Memory }
+
+fn main(sys: System) -> Exit {
+  serve(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn serve(sys: System) -> or Stop {
+  let port: U16 = sys.env.parse("PORT") else fail Usage
+  let listener = sys.net.listen(port, address: "127.0.0.1") else |e| fail Socket(e)
+  var chain: Bytes = []
+  slurp(sys, at: 0, out: chain)?
+  if chain.len > 0 {
+    var key: Bytes = []
+    slurp(sys, at: 1, out: key)?
+    tls.serve(sys.net, listener, chain, key) else |e| fail Secure(e)
+  }
+  sys.stdout.write("listening on ")
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write_line(describe(bound))
+  // How many asked for /visits: who has the number may change it.
+  let visits: Chan[Count, max 1] = chan() else |e| fail Tasks(e)
+  visits.send(0, within: 0) else fail Usage
+  var clients: Tasks[max 300] = tasks()
+  let why = accepts(sys, listener, visits, clients)
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  fail Socket(why)
+}
+
+/// Gives why it ended.
+fn accepts(sys: System, listener: Listener, visits: Chan[Count, max 1], clients: inout Tasks[max 300]) -> NetError {
+  while true {
+    let conn = sys.net.accept(listener, within: 3600000) else |e| {
+      if e == Wait || e == Full { continue }
+      return e
+    }
+    go light client(sys.net, clock: sys.clock, log: sys.stderr, conn, visits) in clients else { sys.net.drop(conn) }
+  }
+}
+
+/// Reads the file that argument `at` names; nothing when there is none.
+fn slurp(sys: System, at: Int in 0..=9, out: inout Bytes) -> or Stop {
+  var name: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at, into: name) else |e| {
+    if e == End { return }
+    fail File(e)
+  }
+  let path = utf8(name) else fail Usage
+  var f = os.open(sys.fs, path) else |e| fail File(e)
+  var piece: Bytes[max 65536] = []
+  while true {
+    let _ = os.read(f, into: piece) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    out.append(piece) else fail Memory
+  }
+}
+
+fn client(net: Net, clock: Clock, log: Out, conn: Conn, visits: Chan[Count, max 1]) {
+  var s: server.Session[max 32768] = server.new(conn)
+  s.limits.ms = 1500
+  while server.next(net, clock, s) is some(ask) {
+    route(net, s, ask, visits) else |e| {
+      if e != Gone { log.write_line(describe(e)) }
+      server.close(net, s)
+    }
+  }
+}
+
+fn route(net: Net, s: inout server.Session[max 32768], ask: server.Ask, visits: Chan[Count, max 1]) -> or server.ServerError {
+  if part(s.input, at: ask.path) == "/" {
+    server.answer(net, s, status: 200, kind: "text/plain", body: "Hello, World!")?
+  } else if part(s.input, at: ask.path) == "/visits" {
+    let n = visits.recv(within: 5000) else fail Gone
+    visits.send(n + 1, within: 0) else fail Gone
+    server.answer(net, s, status: 200, kind: "text/plain", body: describe(n + 1))?
+  } else if part(s.input, at: ask.path) == "/echo" {
+    let body = part(s.input, at: ask.body)
+    server.answer(net, s, status: 200, kind: "application/octet-stream", body)?
+  } else if part(s.input, at: ask.path) == "/chat" {
+    chat(net, s, ask)?
+  } else if part(s.input, at: ask.path) == "/old" {
+    server.answer_with(net, s, status: 200, headers: "X-Date: 1\r\ndate: Thu, 01 Jan 1970 00:00:00 GMT\r\n", body: "")?
+  } else if part(s.input, at: ask.path) != "/forgotten" {
+    server.answer(net, s, status: 404, kind: "text/plain", body: "there is nothing here\n")?
+  }
+}
+
+fn part(xs: Bytes[max 32768], at: bytes.Span) -> Bytes[max 32768] {
+  return if at.at + at.len <= xs.len { copy(xs[at.at..at.at + at.len]) } else { [] }
+}
+
+/// Sends every message back.
+fn chat(net: Net, s: inout server.Session[max 32768], ask: server.Ask) -> or server.ServerError {
+  line.upgrade(net, s, ask)?
+  var r: websocket.Reader[max 65536] = websocket.new(true)
+  while s.end == none {
+    if line.hear(net, s, r, within: 30000) is some(event) {
+      if event == Text { line.send_text(net, s, xs: r.message)? }
+      if event == Binary { line.send_binary(net, s, xs: r.message)? }
+    }
+  }
+}

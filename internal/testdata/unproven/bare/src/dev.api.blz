@@ -1,0 +1,23 @@
+// What a project with no operating system cannot have, and what a driver
+// must prove of its registers.
+use std.mmio
+
+error DeepError { TooDeep }
+
+fn half(x: F64) -> F64
+
+fn told(c: Clock) -> U64
+
+fn deep(n: Int in 0..=9) -> U8 or DeepError
+  recurses max 9 else TooDeep
+
+fn odd(r: mmio.Region, at: Int in 0..=4294967295) -> U32
+  requires at + 4 <= r.len
+
+fn past(r: mmio.Region) -> U32
+  requires r.len >= 32
+
+fn fine(r: mmio.Region, i: Int in 0..=7) -> U32
+  requires r.len >= 32
+
+fn large(xs: Bytes[max 65536]) -> U8

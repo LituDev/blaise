@@ -1,0 +1,132 @@
+// Functions of F64 beyond the built-in floor. None fails: a
+// result that does not exist is a NaN. Angles are in radians. For F32, std.math32.
+
+const PI: F64 = 3.141592653589793
+const E: F64 = 2.718281828459045
+
+/// NaN for a number below 0.
+fn sqrt(x: F64) -> F64
+
+/// The whole number at or above `x`.
+fn ceil(x: F64) -> F64
+
+/// The whole number at or below `x`, as an integer: the nearest I64 when it
+/// is out of range, and 0 for a NaN. One instruction on ARM, where
+/// `to_int(clamp(floor(x), ...))` is five.
+fn whole(x: F64) -> I64
+
+fn sin(x: F64) -> F64
+
+fn cos(x: F64) -> F64
+
+fn exp(x: F64) -> F64
+
+fn pow(x: F64, y: F64) -> F64
+
+/// The angle of the point (x, y), from -PI to PI.
+fn atan2(y: F64, x: F64) -> F64
+
+/// The natural logarithm.
+fn log(x: F64) -> F64
+
+fn log2(x: F64) -> F64
+
+fn log10(x: F64) -> F64
+
+fn tan(x: F64) -> F64
+
+fn asin(x: F64) -> F64
+
+fn acos(x: F64) -> F64
+
+fn atan(x: F64) -> F64
+
+fn sinh(x: F64) -> F64
+
+fn cosh(x: F64) -> F64
+
+fn tanh(x: F64) -> F64
+
+/// The cube root, of a negative number too.
+fn cbrt(x: F64) -> F64
+
+/// What is left of x / y, with the sign of x.
+fn mod(x: F64, y: F64) -> F64
+
+/// Cut towards zero.
+fn trunc(x: F64) -> F64
+
+/// The nearest whole number, a half away from zero.
+fn round(x: F64) -> F64
+
+/// The same, a half to the even one.
+fn round_to_even(x: F64) -> F64
+
+fn exp2(x: F64) -> F64
+
+/// e to the x less 1, exact for a small x.
+fn expm1(x: F64) -> F64
+
+/// The logarithm of 1 + x, exact for a small x.
+fn log1p(x: F64) -> F64
+
+fn gamma(x: F64) -> F64
+
+/// The logarithm of the absolute value of gamma.
+fn lgamma(x: F64) -> F64
+
+fn erf(x: F64) -> F64
+
+fn erfc(x: F64) -> F64
+
+fn asinh(x: F64) -> F64
+
+fn acosh(x: F64) -> F64
+
+fn atanh(x: F64) -> F64
+
+/// The size of x with the sign of `sign`.
+fn copysign(x: F64, sign: F64) -> F64
+
+/// What x is past the nearest multiple of y, as IEEE 754 says.
+fn remainder(x: F64, y: F64) -> F64
+
+/// x * y + z, rounded once.
+fn fma(x: F64, y: F64, z: F64) -> F64
+
+/// x times 2 to the `by`.
+fn ldexp(x: F64, by: Int in -2147483648..=2147483647) -> F64
+
+fn is_nan(x: F64) -> Bool
+
+/// Whether it is infinite, of either sign.
+fn is_inf(x: F64) -> Bool
+
+/// Whether the sign is a minus, of a zero and a NaN too.
+fn signbit(x: F64) -> Bool
+
+/// Infinity, or minus it.
+fn inf(minus: Bool) -> F64
+
+fn nan() -> F64
+
+/// The power of two in x: x is mantissa(x) * 2^exponent(x). 0 for a zero, an
+/// infinity and a NaN.
+fn exponent(x: F64) -> Int in -1100..=1100
+
+/// x with that power taken out: from 0.5 to below 1, with the sign of x.
+fn mantissa(x: F64) -> F64
+
+fn hypot(x: F64, y: F64) -> F64
+
+/// A number from 0 up to but not 1, from 64 random bits (std.math.rand).
+fn unit(bits64: U64) -> F64
+
+example "logarithms" {
+  expect log2(8.0) == 3.0
+  expect log10(1000.0) == 3.0
+  expect log(E) == 1.0
+  expect mod(-7.5, y: 2.0) == -1.5
+  expect hypot(3.0, y: 4.0) == 5.0
+  expect abs(tan(PI / 4.0) - 1.0) < 0.000000000001
+}

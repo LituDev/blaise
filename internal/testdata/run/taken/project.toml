@@ -1,0 +1,7 @@
+name      = "taken"
+kind      = "lib"
+stack_max = 131072
+heap_max  = 1048576
+task_max  = 2
+light_max = 2
+chan_max  = 8

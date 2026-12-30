@@ -1,0 +1,236 @@
+use std.bytes
+use std.fmt
+use std.math.rand
+use std.os
+use std.slices
+use std.strconv
+use tally.groups
+use tally.query
+
+// Questions to files of JSON lines, answered on all cores:
+//
+//   tally log.jsonl by .service of .ms where .status '>=' 500
+
+const TASKS: Int in 1..=16 = 10
+
+/// What stands behind the last line of the file, for those who read sixteen bytes
+/// at a time.
+const END: Text[max 32] = "\n                "
+
+type Plan {
+  path:  Text[max 4096]
+  size:  Int in 0..=9223372036854775807
+  query: query.Query
+}
+
+/// The lines that start in this part of the file are one task's.
+type Part {
+  from: Int in 0..=9223372036854775807
+  to:   Int in 0..=9223372036854775807
+}
+
+/// What a task sends: its groups, and at the end how many lines it has seen.
+enum Reply {
+  Found(groups.Group)
+  Done(query.Seen)
+  Broken(TallyError)
+}
+
+error TallyError { Usage, File(os.OsError), Start(TaskError), Lost(ChanError), TooManyGroups, LineTooLong, TooDeep }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    if e == Usage {
+      sys.stderr.write_line("tally FILE by .PATH [of .PATH] [where .PATH OP VALUE]...")
+      sys.stderr.write_line("    OP is = != < <= > or >=")
+      sys.stderr.write_line("tally make FILE LINES")
+    } else {
+      sys.stderr.write_line(describe(e))
+    }
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or TallyError {
+  var words: List[Bytes[max 256], max 20] = []
+  for i in 1..os.arg_count(sys.args) {
+    var raw: Bytes[max 4096] = []
+    let _ = os.arg(sys.args, at: i, into: raw) else fail Usage
+    var w: Bytes[max 256] = []
+    w.append(raw) else fail Usage
+    words.push(w) else fail Usage
+  }
+  var first: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at: 0, into: first) else fail Usage
+  let path = utf8(first) else fail Usage
+  if path == "make" && words.len == 2 { return make(sys.fs, path: words[0], lines: strconv.atoi(words[1]) else fail Usage) }
+  let q = query.parse(words) else fail Usage
+  var info = os.Info { size: 0, modified: 0, mode: 0, folder: false, link: false }
+  os.stat(sys.fs, path, out: info) else |e| fail File(e)
+  if info.size < 1 { fail Usage }
+  let replies: Chan[Reply, max 64] = chan() else |e| fail Start(e)
+  var all = groups.none_yet()
+  var seen = query.Seen { lines: 0, wrong: 0 }
+  crew(sys.fs, plan: Plan { path, size: info.size, query: copy(q) }, at: 0, replies, all, seen)?
+  print(all, measured: q.measured, out: sys.stdout)
+  if seen.wrong > 0 {
+    sys.stderr.write(describe(seen.wrong))
+    sys.stderr.write_line(" lines left out: they are not JSON objects")
+  }
+}
+
+/// Starts task `at` and those after it, puts together what they find, and waits
+/// for each.
+fn crew(fs: Fs, plan: Plan, at: Int in 0..=16, replies: Chan[Reply, max 64], all: inout groups.Groups, seen: inout query.Seen) -> or TallyError
+  recurses max 17 else TooDeep
+{
+  if at >= TASKS {
+    collect(replies, all, seen) else |e| {
+      replies.close()
+      fail e
+    }
+    return
+  }
+  let share = plan.size / TASKS
+  let from: Int in 0..=9223372036854775807 = narrow(share * at) else fail TooDeep
+  var to = plan.size
+  if at + 1 < TASKS { to = narrow(share * (at + 1)) else fail TooDeep }
+  let file = os.open(fs, path: plan.path) else |e| fail File(e)
+  let task = go heavy measure(file, part: Part { from, to }, q: plan.query, replies) else |e| fail Start(e)
+  var failed: TallyError? = none
+  crew(fs, plan, at: at + 1, replies, all, seen) else |e| { failed = some(e) }
+  task.join(within: 60000) else |e| fail Start(e)
+  if failed is some(e) { fail e }
+}
+
+fn collect(replies: Chan[Reply, max 64], all: inout groups.Groups, seen: inout query.Seen) -> or TallyError {
+  var done: Int in 0..=16 = 0
+  while done < TASKS {
+    let r = replies.recv(within: 3600000) else |e| fail Lost(e)
+    match r {
+      Found(g)  -> groups.merge(all, one: g) else fail TooManyGroups
+      Broken(e) -> fail e
+      Done(s)   -> {
+        done = done + 1
+        if s.lines < 4294967296 { seen.lines = seen.lines + s.lines }
+        if s.wrong < 4294967296 { seen.wrong = seen.wrong + s.wrong }
+      }
+    }
+  }
+}
+
+/// A task: goes through the lines of its part, and sends what it found.
+fn measure(file: sink os.File, part: Part, q: query.Query, replies: Chan[Reply, max 64]) {
+  var f = file
+  var all = groups.none_yet()
+  var seen = query.Seen { lines: 0, wrong: 0 }
+  var failed: TallyError? = none
+  read_part(f, part, q, all, seen) else |e| { failed = some(e) }
+  let last: Reply = if failed is some(e) { Broken(e) } else { Done(seen) }
+  for g in all.found {
+    replies.send(Found(g), within: 60000) else |_e| {
+      replies.close()
+      return
+    }
+  }
+  replies.send(last, within: 60000) else |_e| replies.close()
+}
+
+fn read_part(file: inout os.File, part: Part, q: query.Query, all: inout groups.Groups, seen: inout query.Seen) -> or TallyError {
+  // From one byte sooner, to see whether a line starts right at `from`.
+  var base = part.from
+  if base > 0 { base = base - 1 }
+  os.seek(file, at: base) else |e| fail File(e)
+  var buf: Bytes[max 262144] = []
+  var piece: Bytes[max 65536] = []
+  var skipping = part.from > 0
+  var ended = false
+  while !ended && base < part.to {
+    let _ = os.read(file, into: piece) else |e| {
+      if e != End { fail File(e) }
+      ended = true
+      0
+    }
+    if ended { buf.append(END) else fail LineTooLong } else { buf.append(piece) else fail LineTooLong }
+    var at: Int in 0..=2147483647 = 0
+    if skipping {
+      let end = bytes.index_byte(buf, b: 10) else continue
+      at = narrow(end + 1) else fail LineTooLong
+      skipping = false
+    }
+    lines(buf, at, left: part.to - base, q, all, seen)?
+    base = narrow(base + at) else fail LineTooLong
+    slices.delete(buf, from: 0, to: min(at, buf.len))
+  }
+}
+
+/// Takes the lines from `at` on that are whole and start in the first `left`
+/// bytes, and moves `at` past them.
+fn lines(buf: Bytes[max 262144], at: inout Int in 0..=2147483647, left: Int in 1..=9223372036854775807, q: query.Query, all: inout groups.Groups, seen: inout query.Seen) -> or TallyError {
+  while at < left && at < buf.len {
+    let n = bytes.index_byte(buf[at..], b: 10) else return
+    let end = at + n
+    if end + 16 > buf.len { return }
+    if n > 0 { query.take(q, xs: buf, from: at, to: end, all, seen) else fail TooManyGroups }
+    at = narrow(end + 1) else fail LineTooLong
+  }
+}
+
+fn print(all: groups.Groups, measured: Bool, out: Out) {
+  if measured {
+    out.write_line("     count         mean       median          99%         most  group")
+  } else {
+    out.write_line("     count  group")
+  }
+  for i in groups.by_size(all) {
+    let g = all.found.get(i) else return
+    if g.count == 0 { continue }
+    out.write(fmt.column(min(g.count, 9223372036854775807), width: 10))
+    if measured {
+      cell(g.sum / to_f64(g.count), out)
+      cell(groups.below(g, part: 0.5), out)
+      cell(groups.below(g, part: 0.99), out)
+      cell(g.most, out)
+    }
+    out.write("  ")
+    out.write_line(utf8(g.name) else "?")
+  }
+}
+
+/// A number in 13 columns.
+fn cell(x: F64, out: Out) {
+  let t = fmt.fixed(x, digits: 2)
+  for _i in t.len..13 { out.write(" ") }
+  out.write(t)
+}
+
+/// Writes a log of requests to eight services, the same each time.
+fn make(fs: Fs, path: Bytes[max 256], lines: I64) -> or TallyError {
+  let services: List[Text[max 12], max 8] = ["checkout", "search", "cart", "login", "catalog", "payment", "mail", "images"]
+  let countries: List[Text[max 4], max 8] = ["FR", "DE", "US", "JP", "BR", "IN", "GB", "ES"]
+  var r = rand.new(8)
+  var file = os.create(fs, path: utf8(path) else fail Usage) else |e| fail File(e)
+  for i in 0..lines {
+    let s = rand.int_n(r, n: 4294967295) % 8
+    let slow = rand.exp_float64(r) * to_f64(5 + 11 * s)
+    let kind = rand.int_n(r, n: 100)
+    var line: Bytes[max 512] = []
+    let status: Text[max 3] = if kind < 2 { "503" } else if kind < 7 { "404" } else { "200" }
+    let parts: List[Text[max 128], max 20] = [
+      "{\"id\":", describe(i), ",\"service\":\"", services.get(s) else "", "\",\"level\":\"info\",\"tags\":[\"web\",{\"zone\":\"b\"}],\"status\":", status,
+      ",\"request\":{\"method\":\"GET\",\"path\":\"/v1/items/", describe(rand.int_n(r, n: 100000)), "?q=\\\"a\\\"\",\"ms\":", short(slow),
+      "},\"user\":{\"id\":", describe(rand.int_n(r, n: 1000000)), ",\"country\":\"", countries.get(rand.int_n(r, n: 8)) else "", "\"},\"message\":\"request handled\"}\n",
+    ]
+    for p in parts { line.append(p) else fail LineTooLong }
+    os.write(file, bytes: line) else |e| fail File(e)
+  }
+  os.close(file) else |e| fail File(e)
+}
+
+fn short(x: F64) -> Text[max 32] {
+  var t: Text[max 32] = ""
+  let long = fmt.fixed(clamp(x, lo: 0.0, hi: 1000000.0), digits: 3)
+  if long.len <= 32 { t.append(long) else return "0" }
+  return t
+}

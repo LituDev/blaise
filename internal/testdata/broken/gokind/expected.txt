@@ -1,0 +1,5 @@
+src/m.blz:4:11: P007 go says what the task runs on: heavy, a thread of its own, for a long calculation or C code that blocks; light, the scheduler, for one that mostly waits (expected go heavy f(...) or go light f(...))
+src/m.blz:6:11: P007 go says what the task runs on: heavy, a thread of its own, for a long calculation or C code that blocks; light, the scheduler, for one that mostly waits (expected go heavy f(...) or go light f(...))
+src/m.blz:8:11: P007 go says what the task runs on: heavy, a thread of its own, for a long calculation or C code that blocks; light, the scheduler, for one that mostly waits (expected go heavy f(...) or go light f(...))
+src/m.blz:10:20: P001 go starts a call of a function (expected go heavy f(...))
+src/m.blz:12:20: P001 go starts a call of a function (expected go light f(...))

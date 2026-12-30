@@ -1,0 +1,71 @@
+// The rules: a ship flies low through a field of towers, faster and faster, and
+// gathers gems. x is to the right, y up, and the ship flies towards -z. What it has
+// passed is forgotten, so there is no end.
+
+use std.math.rand
+
+/// How far the ship may go to a side, and up.
+const SIDE: F32 = 14.0
+const TOP: F32 = 11.0
+
+/// Between one row of towers and the next.
+const GAP: F32 = 26.0
+
+/// A tower, by its middle on the ground and half its width.
+type Tower {
+  x:      F32
+  z:      F32
+  half:   F32
+  height: F32
+  shade:  F32
+  /// The middle of the way through its row, which always is open.
+  way: F32
+}
+
+type Gem {
+  x: F32
+  y: F32
+  z: F32
+}
+
+type Ship {
+  x:     F32
+  y:     F32
+  z:     F32
+  dx:    F32
+  dy:    F32
+  speed: F32
+}
+
+/// What the player wants, each from -1 to 1.
+type Input {
+  right: F32
+  up:    F32
+}
+
+enum Event { Nothing, Gathered, Crashed }
+
+type World {
+  ship:   Ship
+  towers: List[Tower, max 256]
+  gems:   List[Gem, max 64]
+  score:  Int in 0..=999999
+  over:   Bool
+  /// The next row that is to be made, by its z, and where its way through is.
+  next: F32
+  way:  F32
+  r:    rand.Random
+}
+
+fn new(seed: U64) -> World
+
+/// Lets time pass, in seconds; after a crash nothing moves.
+fn step(w: inout World, input: Input, dt: F32) -> Event
+  requires dt >= 0.0 && dt <= 0.1
+
+/// What a careful player would do now: seeks the way through the next row, where
+/// its gem is.
+fn pilot(w: World) -> Input
+
+/// Whether the ship at that place touches a tower.
+fn hits(t: Tower, x: F32, y: F32, z: F32) -> Bool

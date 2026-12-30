@@ -1,0 +1,412 @@
+use ctime
+
+const DAYS: Text[max 21] = "SunMonTueWedThuFriSat"
+const MONTHS: Text[max 36] = "JanFebMarAprMayJunJulAugSepOctNovDec"
+
+/// Digits and what they say.
+type Digits {
+  value:  Int in 0..=9223372036854775808
+  digits: Int in 0..=2147483647
+}
+
+type Share {
+  value:  F64
+  scale:  F64
+  digits: Int in 0..=1
+}
+
+type Part {
+  value:  Int in 0..=999999999
+  digits: Int in 0..=1000000000
+}
+
+type Word {
+  at: Int in 0..=2147483647
+  to: Int in 0..=2147483647
+}
+
+fn now(clock: Clock) -> Int in 0..=253402300799999 {
+  return ctime.unix_millis(clock)
+}
+
+/// Years are counted from March, so that a leap day is a year's last.
+fn date(ms: Int in 0..=253402300799999) -> Date {
+  let days = ms / 86400000 + 719468
+  let of_day = ms % 86400000
+  let era = days / 146097
+  let in_era = days % 146097
+  let year = (in_era - in_era / 1460 + in_era / 36524 - in_era / 146096) / 365
+  let in_year = clamp(in_era - (365 * year + year / 4 - year / 100), lo: 0, hi: 365)
+  let march = (5 * in_year + 2) / 153
+  let day = in_year - (153 * march + 2) / 5 + 1
+  let month = if march < 10 { march + 3 } else { march - 9 }
+  let years = year + era * 400 + if month <= 2 { 1 } else { 0 }
+  return Date {
+    year: clamp(years, lo: 1970, hi: 9999),
+    month: clamp(month, lo: 1, hi: 12),
+    day: clamp(day, lo: 1, hi: 31),
+    hour: of_day / 3600000,
+    minute: of_day / 60000 % 60,
+    second: of_day / 1000 % 60,
+    milli: of_day % 1000
+  }
+}
+
+fn iso(d: Date) -> Text[max 24] {
+  var out: Bytes[max 24] = []
+  digits(d.year, of: 1000, out)
+  mark(0x2D, out)
+  digits(d.month, of: 10, out)
+  mark(0x2D, out)
+  digits(d.day, of: 10, out)
+  mark(0x54, out)
+  digits(d.hour, of: 10, out)
+  mark(0x3A, out)
+  digits(d.minute, of: 10, out)
+  mark(0x3A, out)
+  digits(d.second, of: 10, out)
+  mark(0x2E, out)
+  digits(d.milli, of: 100, out)
+  mark(0x5A, out)
+  return utf8(out) else ""
+}
+
+fn unix(d: Date) -> Int in 0..=253402300799999 {
+  let day = clamp(day_number(d), lo: 0, hi: 2932896)
+  return day * 86400000 + d.hour * 3600000 + d.minute * 60000 + d.second * 1000 + d.milli
+}
+
+fn weekday(d: Date) -> Int in 0..=6 {
+  return (clamp(day_number(d), lo: 0, hi: 2932896) + 4) % 7
+}
+
+fn year_day(d: Date) -> Int in 1..=366 {
+  let first = Date { year: d.year, month: 1, day: 1, hour: 0, minute: 0, second: 0, milli: 0 }
+  return clamp(day_number(d) - day_number(first) + 1, lo: 1, hi: 366)
+}
+
+fn days_in(year: Int in 1970..=9999, month: Int in 1..=12) -> Int in 28..=31 {
+  if month == 2 { return if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { 29 } else { 28 } }
+  return if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 }
+}
+
+fn http(d: Date) -> Text[max 29] {
+  var out: Bytes[max 29] = []
+  let day = weekday(d) * 3
+  for i in 0..3 { mark(DAYS[day + i], out) }
+  mark(0x2C, out)
+  mark(32, out)
+  digits(d.day, of: 10, out)
+  mark(32, out)
+  for i in 0..3 { mark(MONTHS[(d.month - 1) * 3 + i], out) }
+  mark(32, out)
+  digits(d.year, of: 1000, out)
+  mark(32, out)
+  digits(d.hour, of: 10, out)
+  mark(0x3A, out)
+  digits(d.minute, of: 10, out)
+  mark(0x3A, out)
+  digits(d.second, of: 10, out)
+  marks(" GMT", out)
+  return utf8(out) else ""
+}
+
+fn parse_http(xs: View[U8]) -> Int in 0..=253402300799999 or TimeError {
+  var at: Int in 0..=2147483647 = 0
+  let first = word_of(xs, at)
+  let day_name = first.to > 0 && first.to <= xs.len && xs[first.to - 1] == 0x2C
+  if day_name {
+    if first.to - first.at != 4 || name_in(xs[first.at..first.to - 1], names: DAYS) == 0 { fail Malformed }
+  } else {
+    at = 0
+  }
+  // Old cookies have 26-Dec-2026.
+  let day = number_of(xs, at, most: 2)?
+  let month_at = word_of(xs, at)
+  if month_at.at + 3 > xs.len || month_at.to < month_at.at + 3 { fail Malformed }
+  let month = name_in(xs[month_at.at..month_at.at + 3], names: MONTHS)
+  at = month_at.at + 3
+  let short = number_of(xs, at, most: 4)?
+  let year = if at >= 5 && at <= xs.len && xs[at - 3] != 32 && xs[at - 3] != 0x2D { short } else { short + (if short < 69 { 2000 } else { 1900 }) }
+  if month < 1 || month > 12 || year > 9999 { fail Malformed }
+  if year < 1970 { fail OutOfRange }
+  if day < 1 || day > days_in(year, month) { fail Malformed }
+  let hour = number_of(xs, at, most: 2)?
+  let minute = number_of(xs, at, most: 2)?
+  let second = if at < xs.len && xs[at] == 0x3A { number_of(xs, at, most: 2)? } else { 0 }
+  if hour > 23 || minute > 59 || second > 59 { fail Malformed }
+  while at < xs.len && xs[at] == 32 { at = at + 1 }
+  let from = at
+  if from > xs.len { fail Malformed }
+  let zone = zone_of(xs[from..])?
+  let there = unix(Date { year, month, day, hour, minute, second, milli: 0 }) - zone * 60000
+  if there < 0 || there > 253402300799999 { fail OutOfRange }
+  return there
+}
+
+fn parse(xs: View[U8]) -> Int in 0..=253402300799999 or TimeError {
+  if xs.len < 20 { fail Malformed }
+  let t = xs[10] | 32
+  if xs[4] != 0x2D || xs[7] != 0x2D || t != 0x74 || xs[13] != 0x3A || xs[16] != 0x3A { fail Malformed }
+  let year = number(xs[0..4])?
+  let month = number(xs[5..7])?
+  let day = number(xs[8..10])?
+  let hour = number(xs[11..13])?
+  let minute = number(xs[14..16])?
+  let second = number(xs[17..19])?
+  if month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59 { fail Malformed }
+  if year < 1970 { fail OutOfRange }
+  if day < 1 || day > days_in(year, month) { fail Malformed }
+  var at: Int in 0..=2147483647 = 19
+  let milli = fraction(xs, at)?
+  let zone = offset(xs, at)?
+  let here = unix(Date { year, month, day, hour, minute, second, milli })
+  let there = here - zone * 60000
+  if there < 0 || there > 253402300799999 { fail OutOfRange }
+  return there
+}
+
+fn format_duration(ns: I64) -> Text[max 32] {
+  if ns == 0 { return "0s" }
+  let n = abs(ns)
+  var out: Bytes[max 32] = []
+  if ns < 0 { mark(0x2D, out) }
+  if n < 1000 {
+    plain(n, out)
+    marks("ns", out)
+  } else if n < 1000000 {
+    pointed(n, one: 1000, out)
+    marks("\u{B5}s", out)
+  } else if n < 1000000000 {
+    pointed(n, one: 1000000, out)
+    marks("ms", out)
+  } else {
+    let minutes = n / 60000000000
+    if minutes >= 60 {
+      plain(minutes / 60, out)
+      mark(0x68, out)
+    }
+    if minutes > 0 {
+      plain(minutes % 60, out)
+      mark(0x6D, out)
+    }
+    pointed(n % 60000000000, one: 1000000000, out)
+    mark(0x73, out)
+  }
+  return utf8(out) else ""
+}
+
+fn parse_duration(xs: View[U8]) -> I64 or TimeError {
+  let signed = xs.len > 0 && (xs[0] == 0x2D || xs[0] == 0x2B)
+  var at: Int in 0..=2147483647 = if signed { 1 } else { 0 }
+  if at >= xs.len { fail Malformed }
+  if xs[at..] == "0" { return 0 }
+  var sum: Int in 0..=9223372036854775808 = 0
+  while at < xs.len {
+    let whole = run_of(xs, at)?
+    var part = Share { value: 0.0, scale: 1.0, digits: 0 }
+    var digits_seen = whole.digits
+    if at < xs.len && xs[at] == 0x2E {
+      at = at + 1
+      let f = part_of_one(xs, at)
+      if f.digits > 0 { digits_seen = 1 }
+      part = f
+    }
+    if digits_seen == 0 { fail Malformed }
+    let one = unit(xs, at)?
+    let term: Int in 0..=9223372036854775808 = narrow(whole.value * one + cut_off(part.value * (to_f64(one) / part.scale))) else fail OutOfRange
+    sum = narrow(sum + term) else fail OutOfRange
+  }
+  let minus = xs[0] == 0x2D
+  let out: I64 = narrow(if minus { -sum } else { sum }) else fail OutOfRange
+  return out
+}
+
+fn sleep(clock: Clock, ms: Int in 0..=3600000) {
+  ctime.sleep(clock, ms)
+}
+
+/// The digits of `n`, the first of them worth `of`.
+fn digits[max N](n: Int in 0..=9999, of: Int in 1..=1000, out: inout Bytes[max N]) {
+  var worth: Int in 0..=1000 = of
+  while worth > 0 {
+    mark(0x30 + n / worth % 10, out)
+    worth = worth / 10
+  }
+}
+
+fn mark[max N](c: U8, out: inout Bytes[max N]) {
+  if out.len < N { out.push(c) else return }
+}
+
+/// Days since the first of January 1970. Years are counted from March.
+fn day_number(d: Date) -> Int in -400..=3000000 {
+  let y = if d.month <= 2 { d.year - 1 } else { d.year }
+  let m = if d.month > 2 { d.month - 3 } else { d.month + 9 }
+  let era = y / 400
+  let in_era = y % 400
+  let in_year = (153 * m + 2) / 5 + d.day - 1
+  return clamp(era * 146097 + in_era * 365 + in_era / 4 - in_era / 100 + in_year - 719468, lo: -400, hi: 3000000)
+}
+
+/// A number of up to four digits and nothing else.
+fn number(xs: View[U8]) -> Int in 0..=9999 or TimeError
+  requires xs.len <= 4
+{
+  var n: Int in 0..=9999 = 0
+  for x in xs {
+    if x < 0x30 || x > 0x39 || n > 999 { fail Malformed }
+    n = n * 10 + (x - 0x30)
+  }
+  return n
+}
+
+/// The milliseconds after a point, if there is one.
+fn fraction(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=999 or TimeError {
+  if at >= xs.len || (xs[at] != 0x2E && xs[at] != 0x2C) { return 0 }
+  at = at + 1
+  let f = billionths(xs, at)
+  if f.digits == 0 { fail Malformed }
+  return f.value / 1000000
+}
+
+/// The minutes that a zone is ahead: Z, +01:00 or -08:00, and nothing after.
+fn offset(xs: View[U8], at: Int in 0..=2147483647) -> Int in -1439..=1439 or TimeError {
+  if at + 1 == xs.len && (xs[at] | 32) == 0x7A { return 0 }
+  if at + 6 != xs.len || xs[at + 3] != 0x3A { fail Malformed }
+  let hour = number(xs[at + 1..at + 3])?
+  let minute = number(xs[at + 4..at + 6])?
+  if hour > 23 || minute > 59 { fail Malformed }
+  if xs[at] == 0x2B { return hour * 60 + minute }
+  if xs[at] == 0x2D { return -(hour * 60 + minute) }
+  fail Malformed
+}
+
+fn run_of(xs: View[U8], at: inout Int in 0..=2147483647) -> Digits or TimeError {
+  let from = at
+  var n: Int in 0..=9223372036854775808 = 0
+  while at < xs.len && xs[at] >= 0x30 && xs[at] <= 0x39 {
+    n = narrow(n * 10 + (xs[at] - 0x30)) else fail OutOfRange
+    at = at + 1
+  }
+  return Digits { value: n, digits: max(at - from, 0) }
+}
+
+/// The digits after a point, in billionths; those past the ninth are left out.
+fn billionths(xs: View[U8], at: inout Int in 0..=2147483647) -> Part {
+  var n: Int in 0..=999999999 = 0
+  var worth: Int in 0..=100000000 = 100000000
+  var digits: Int in 0..=1000000000 = 0
+  while at < xs.len && xs[at] >= 0x30 && xs[at] <= 0x39 {
+    n = min(n + (xs[at] - 0x30) * worth, 999999999)
+    worth = worth / 10
+    digits = min(digits + 1, 1000000000)
+    at = at + 1
+  }
+  return Part { value: n, digits }
+}
+
+/// The digits after a point, all that count, as part of one.
+fn part_of_one(xs: View[U8], at: inout Int in 0..=2147483647) -> Share {
+  var n: Int in 0..=9223372036854775807 = 0
+  var scale = 1.0
+  var digits: Int in 0..=1 = 0
+  while at < xs.len && xs[at] >= 0x30 && xs[at] <= 0x39 {
+    if n <= 922337203685477579 {
+      n = n * 10 + (xs[at] - 0x30)
+      scale = scale * 10.0
+    }
+    digits = 1
+    at = at + 1
+  }
+  return Share { value: to_f64(n), scale, digits }
+}
+
+fn cut_off(x: F64) -> Int in 0..=3600000000000 {
+  return to_int(clamp(x, lo: 0.0, hi: 3600000000000.0)) else 0
+}
+
+/// How many nanoseconds the unit at `at` is.
+fn unit(xs: View[U8], at: inout Int in 0..=2147483647) -> Int in 1..=3600000000000 or TimeError {
+  let from = at
+  while at < xs.len && xs[at] != 0x2E && (xs[at] < 0x30 || xs[at] > 0x39) { at = at + 1 }
+  if from > at || at > xs.len { fail Malformed }
+  let name = unit_of(xs[from..at])
+  if name is some(n) { return n }
+  fail Malformed
+}
+
+fn unit_of(name: View[U8]) -> Int in 1..=3600000000000? {
+  if name == "h" { return some(3600000000000) }
+  if name == "m" { return some(60000000000) }
+  if name == "s" { return some(1000000000) }
+  if name == "ms" { return some(1000000) }
+  if name == "us" || name == "\u{B5}s" || name == "\u{3BC}s" { return some(1000) }
+  if name == "ns" { return some(1) }
+  return none
+}
+
+fn plain(n: Int in 0..=9223372036854775808, out: inout Bytes[max 32]) {
+  marks(describe(n), out)
+}
+
+/// n in units of `one`, with the digits after the point that are not 0.
+fn pointed(n: Int in 0..=9223372036854775808, one: Int in 1..=1000000000, out: inout Bytes[max 32]) {
+  plain(n / one, out)
+  var left: Int in 0..=999999999 = n % one
+  if left == 0 { return }
+  mark(0x2E, out)
+  var worth: Int in 0..=100000000 = one / 10
+  while worth > 0 && left > 0 {
+    mark(0x30 + left / worth % 10, out)
+    left = left % worth
+    worth = worth / 10
+  }
+}
+
+fn marks[max N](xs: View[U8], out: inout Bytes[max N]) {
+  for x in xs { mark(x, out) }
+}
+
+/// The next word between spaces, which `at` goes past.
+fn word_of(xs: View[U8], at: inout Int in 0..=2147483647) -> Word {
+  while at < xs.len && (xs[at] == 32 || xs[at] == 0x2D) { at = at + 1 }
+  let from = at
+  while at < xs.len && xs[at] != 32 { at = at + 1 }
+  return Word { at: from, to: at }
+}
+
+/// Which of the names of three letters it is, from 1 on; 0 for none.
+fn name_in(xs: View[U8], names: View[U8]) -> Int in 0..=12 {
+  if xs.len != 3 { return 0 }
+  for i in 0..min(names.len / 3, 12) {
+    let k = i * 3
+    if (xs[0] | 32) == (names[k] | 32) && (xs[1] | 32) == (names[k + 1] | 32) && (xs[2] | 32) == (names[k + 2] | 32) { return i + 1 }
+  }
+  return 0
+}
+
+/// A number of `most` digits or fewer, after a space, a - or a colon.
+fn number_of(xs: View[U8], at: inout Int in 0..=2147483647, most: Int in 2..=4) -> Int in 0..=9999 or TimeError {
+  if at < xs.len && (xs[at] == 32 || xs[at] == 0x2D || xs[at] == 0x3A) { at = at + 1 }
+  var n: Int in 0..=9999 = 0
+  var digits: Int in 0..=5 = 0
+  while at < xs.len && digits < 5 && xs[at] >= 0x30 && xs[at] <= 0x39 {
+    n = min(n * 10 + xs[at] - 0x30, 9999)
+    digits = digits + 1
+    at = at + 1
+  }
+  if digits == 0 || digits > most || (most == 4 && digits != 2 && digits != 4) { fail Malformed }
+  return n
+}
+
+/// Minutes before the time of Greenwich, of GMT or +0130.
+fn zone_of(xs: View[U8]) -> Int in -5999..=5999 or TimeError {
+  if xs == "GMT" || xs == "UT" || xs == "UTC" || xs == "Z" { return 0 }
+  if xs.len != 5 || (xs[0] != 0x2B && xs[0] != 0x2D) { fail Malformed }
+  let hours = number(xs[1..3])?
+  let minutes = number(xs[3..5])?
+  if hours > 24 || minutes > 59 { fail Malformed }
+  let all = hours * 60 + minutes
+  return if xs[0] == 0x2D { 0 - all } else { all }
+}

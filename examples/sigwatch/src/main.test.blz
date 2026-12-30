@@ -1,0 +1,14 @@
+test "the workers' digests are fixed by the tick" {
+  expect work_a(0).digest == 749216031
+  expect work_a(1).digest == 1926525196
+  expect work_b(0).digest == 81404809
+  expect work_b(1).digest == 472966742
+}
+
+test "each worker labels its work" {
+  let a = work_a(7)
+  let b = work_b(7)
+  expect a.worker == 1 && a.tick == 7
+  expect b.worker == 2 && b.tick == 7
+  expect a.digest != b.digest
+}

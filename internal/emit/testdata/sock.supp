@@ -1,0 +1,6 @@
+# For ThreadSanitizer, with the sockets that speak TLS. OpenSSL reads a table of its own
+# without a lock, with atomics that ThreadSanitizer does not see, as the library is not
+# built with it: it takes them for a race of memcmp and memcpy. Threads that only make
+# contexts and handshakes, with nothing of Blaise, show the same (OpenSSL 3.5.10).
+called_from_lib:libcrypto.so
+called_from_lib:libssl.so

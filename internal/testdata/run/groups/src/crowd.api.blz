@@ -1,0 +1,25 @@
+// Groups of tasks. The tests run with heavy tasks and with light ones, and must
+// give the same (TestLightAndHeavy).
+
+error Bad { Late, Shut }
+
+/// Takes one number and gives it on.
+fn passes(from: Chan[U32, max 4], to: Chan[U32, max 4])
+
+/// Gives on n, times times.
+fn gives(to: Chan[U32, max 4], n: U32, times: U32)
+
+/// Starts two of them in the group of its caller.
+fn starts(g: inout Tasks[max 6], from: Chan[U32, max 4], to: Chan[U32, max 4]) -> or TaskError
+
+/// Joins the group it is given.
+fn ends(g: sink Tasks[max 6]) -> or Bad
+
+/// Makes a group, which another function joins.
+fn made() -> Tasks[max 6]
+
+/// Has a group of its own while it is a task itself, and gives on the sum.
+fn parent(to: Chan[U32, max 4])
+
+/// How many of six tasks a group of three takes.
+fn taken(gate: Chan[U32, max 4]) -> U32 or Bad

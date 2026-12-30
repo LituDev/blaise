@@ -1,0 +1,122 @@
+use json.chars
+use json.tree
+
+const COMMA: U8 = 0x2C
+const COLON: U8 = 0x3A
+const TAB: U8 = 0x09
+const LF: U8 = 0x0A
+
+/// An array or object the printer is inside.
+type Level {
+  node:   tree.NodeId
+  object: Bool
+}
+
+fn print(root: tree.NodeId, formatted: Bool, out: set Bytes[max 16777216]) -> or tree.JsonError {
+  out = []
+  var open: List[Level, max 1000] = []
+  var item = root
+  while true {
+    let inside = emit(item, formatted, open, out)?
+    if inside { continue }
+    let more = leave(item, formatted, open, out)?
+    if !more { return }
+  }
+}
+
+/// print_value: writes a value that holds nothing, or the start of an
+/// array or object; true when `item` is now its first value.
+fn emit(item: inout tree.NodeId, formatted: Bool, open: inout List[Level, max 1000], out: inout Bytes[max 16777216]) -> Bool or tree.JsonError
+  reads tree.nodes, tree.store
+{
+  let n = tree.info(item)?
+  let kind = n.kind
+  let inside = n.child
+  if kind == Array || kind == Object {
+    if open.len >= 1000 { fail TooDeep }
+    return enter(item, object: kind == Object, inside, formatted, open, out)
+  }
+  if kind == Number {
+    chars.number(n.number, whole: n.whole, out) else fail NoRoom
+    return false
+  }
+  if kind == String {
+    tree.quote(item, name: false, out)?
+    return false
+  }
+  let null_word: Bytes[max 5] = [0x6E, 0x75, 0x6C, 0x6C]
+  let true_word: Bytes[max 5] = [0x74, 0x72, 0x75, 0x65]
+  let false_word: Bytes[max 5] = [0x66, 0x61, 0x6C, 0x73, 0x65]
+  if kind == Null {
+    out.append(null_word) else fail NoRoom
+  } else if kind == True {
+    out.append(true_word) else fail NoRoom
+  } else if kind == False {
+    out.append(false_word) else fail NoRoom
+  } else {
+    fail Invalid
+  }
+  return false
+}
+
+/// The opening of print_array and print_object.
+fn enter(item: inout tree.NodeId, object: Bool, inside: tree.NodeId?, formatted: Bool, open: inout List[Level, max 1000], out: inout Bytes[max 16777216]) -> Bool or tree.JsonError
+  reads tree.nodes, tree.store
+{
+  out.push(if object { 0x7B } else { 0x5B }) else fail NoRoom
+  if object && formatted { out.push(LF) else fail NoRoom }
+  if inside is some(first) {
+    open.push(Level { node: item, object }) else fail TooDeep
+    item = first
+    if object { key(first, formatted, depth: open.len, out)? }
+    return true
+  }
+  if object && formatted { tabs(open.len, out)? }
+  out.push(if object { 0x7D } else { 0x5D }) else fail NoRoom
+  return false
+}
+
+/// What print_array and print_object write after a value: a separator
+/// and the next value, or the end, which makes the array or object the
+/// finished value. False when the root is finished.
+fn leave(item: inout tree.NodeId, formatted: Bool, open: inout List[Level, max 1000], out: inout Bytes[max 16777216]) -> Bool or tree.JsonError
+  reads tree.nodes, tree.store
+{
+  while open.pop() is some(level) {
+    let object = level.object
+    let after = tree.next(item)
+    separate(object, last: after == none, formatted, out)?
+    if after is some(x) {
+      open.push(level) else fail TooDeep
+      item = x
+      if object { key(x, formatted, depth: open.len, out)? }
+      return true
+    }
+    if object && formatted { tabs(open.len, out)? }
+    out.push(if object { 0x7D } else { 0x5D }) else fail NoRoom
+    item = level.node
+  }
+  return false
+}
+
+fn separate(object: Bool, last: Bool, formatted: Bool, out: inout Bytes[max 16777216]) -> or tree.JsonError {
+  if !last { out.push(COMMA) else fail NoRoom }
+  if object && formatted { out.push(LF) else fail NoRoom }
+  if !object && formatted && !last { out.push(0x20) else fail NoRoom }
+}
+
+/// The name of a member, with the tabs before it and the colon after.
+fn key(id: tree.NodeId, formatted: Bool, depth: Int in 0..=1000, out: inout Bytes[max 16777216]) -> or tree.JsonError
+  reads tree.nodes, tree.store
+{
+  if formatted { tabs(depth, out)? }
+  tree.quote(id, name: true, out)?
+  out.push(COLON) else fail NoRoom
+  if formatted { out.push(TAB) else fail NoRoom }
+}
+
+fn tabs(count: Int in 0..=1000, out: inout Bytes[max 16777216]) -> or tree.JsonError {
+  for _i in 0..count {
+    out.push(TAB) else fail NoRoom
+  }
+}

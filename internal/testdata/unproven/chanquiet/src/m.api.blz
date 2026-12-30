@@ -1,0 +1,21 @@
+// An else branch that calls a function given a channel acts only when that
+// function sends, receives, closes or joins (spec 7.3): one that only looks
+// whether the channel is closed hides the failure. Whether the function is
+// checked before the branch (ch) or after it (shut_later) does not matter.
+
+error Bad {
+  Broke
+}
+
+fn early(c: Chan[U8, max 1]) -> U8
+fn late(c: Chan[U8, max 1]) -> U8
+fn looks(c: Chan[U8, max 1]) -> U8
+fn looks_late(c: Chan[U8, max 1]) -> U8
+fn each(cs: Array[Chan[U8, max 1], 2]) -> U8
+fn looks_each(cs: Array[Chan[U8, max 1], 2]) -> U8
+
+fn state_shut() -> U8
+  reads news
+
+fn looks_state() -> U8
+  reads news

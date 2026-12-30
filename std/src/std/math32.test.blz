@@ -1,0 +1,17 @@
+test "ceil and whole" {
+  expect ceil(2.5) == 3.0
+  expect ceil(-2.5) == -2.0
+  expect whole(2.5) == 2
+  expect whole(-2.5) == -3
+  expect whole(-7.0) == -7
+}
+
+test "whole is held to the integer's range" {
+  expect whole(3000000000.0) == 2147483647
+  expect whole(2147483648.0) == 2147483647
+  expect whole(-2147483648.0) == -2147483648
+  expect whole(-3000000000.0) == -2147483648
+  let zero: F32 = 0.0
+  expect whole(1.0 / zero) == 2147483647
+  expect whole(zero / zero) == 0
+}

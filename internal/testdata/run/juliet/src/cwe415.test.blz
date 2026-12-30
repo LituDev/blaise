@@ -1,0 +1,56 @@
+test "cwe415_malloc_free_char_01 bad: accepted; the second drop does nothing" {
+  expect cwe415_malloc_free_char_01_bad() == 0
+}
+
+test "a stale ID cannot free the row that took its slot" {
+  let first = m415_char.insert(M415Char { v: 65 }) else fail
+  m415_char.drop(first)
+  let second = m415_char.insert(M415Char { v: 65 }) else fail
+  m415_char.drop(first)
+  expect m415_char.len == 1
+  let _ = m415_char.get(second) else fail
+}
+
+test "cwe415_malloc_free_char_01 good" {
+  expect cwe415_malloc_free_char_01_good() == 0
+}
+
+test "cwe415_malloc_free_int_01 bad: accepted; the second drop does nothing" {
+  expect cwe415_malloc_free_int_01_bad() == 0
+}
+
+test "cwe415_malloc_free_int_01 good" {
+  expect cwe415_malloc_free_int_01_good() == 0
+}
+
+test "cwe415_malloc_free_int64_t_01 bad: accepted; the second drop does nothing" {
+  expect cwe415_malloc_free_int64_t_01_bad() == 0
+}
+
+test "cwe415_malloc_free_int64_t_01 good" {
+  expect cwe415_malloc_free_int64_t_01_good() == 0
+}
+
+test "cwe415_malloc_free_struct_01 bad: accepted; the second drop does nothing" {
+  expect cwe415_malloc_free_struct_01_bad() == 0
+}
+
+test "cwe415_malloc_free_struct_01 good" {
+  expect cwe415_malloc_free_struct_01_good() == 0
+}
+
+test "cwe415_new_delete_array_char_01 bad: accepted; the second drop does nothing" {
+  expect cwe415_new_delete_array_char_01_bad() == 0
+}
+
+test "cwe415_new_delete_array_char_01 good" {
+  expect cwe415_new_delete_array_char_01_good() == 0
+}
+
+test "cwe415_new_delete_array_int_01 bad: accepted; the second drop does nothing" {
+  expect cwe415_new_delete_array_int_01_bad() == 0
+}
+
+test "cwe415_new_delete_array_int_01 good" {
+  expect cwe415_new_delete_array_int_01_good() == 0
+}

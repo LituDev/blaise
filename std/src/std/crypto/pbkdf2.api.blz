@@ -1,0 +1,6 @@
+// PBKDF2 (RFC 8018) with HMAC-SHA-256: a key from a password, made slow on
+// purpose.
+
+/// Fills `key` with what `password` and `salt` give after so many turns; 600,000
+/// are advised in 2026.
+fn sha256(password: View[U8], salt: View[U8], turns: Int in 1..=4294967295, key: inout View[U8]) -> or NoMemory

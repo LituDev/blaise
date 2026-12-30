@@ -1,0 +1,131 @@
+use std.math.bits
+
+// The first length and distance of each code, and the bits that follow it.
+const LENGTHS: Array[U16, 29] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
+const LENGTH_BITS: Array[Int in 0..=5, 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
+const DISTANCES: Array[U16, 30] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
+const DISTANCE_BITS: Array[Int in 0..=13, 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
+
+fn none_yet() -> Codes {
+  return Codes { mask: 0, fast: filled(0), count: filled(0), symbol: filled(0), turned: filled(0) }
+}
+
+fn build(c: inout Codes, kind: Kind, lens: View[Int in 0..=15]) -> or CodeError {
+  order(c, lens)?
+  quicken(c, kind)
+}
+
+fn order(c: inout Codes, lens: View[Int in 0..=15]) -> or CodeError {
+  c.mask = 0
+  c.fast[0] = 0
+  c.count = filled(0)
+  for n in lens {
+    if n > 0 { c.count[n] = min(c.count[n] + 1, 320) }
+  }
+  let s = starts(c)
+  for n in 1..16 {
+    if s.codes[n] + c.count[n] > 1 << n { fail Malformed }
+  }
+  let end = s.codes[15] + c.count[15]
+  let k = s.first[15] + c.count[15]
+  // Every code has to be taken, but one of one bit may stand alone, and a
+  // block without copies has none for distances.
+  let alone = k == 0 || (k == 1 && c.count[1] == 1)
+  if end != 32768 && !alone { fail Malformed }
+  var place = copy(s.first)
+  for s in 0..lens.len {
+    // Most have no code, one after another: a branch that is guessed right.
+    if lens[s] > 0 {
+      let at = place[lens[s]]
+      if at >= 320 { fail Malformed }
+      c.symbol[at] = s
+      place[lens[s]] = at + 1
+    }
+  }
+}
+
+fn quicken(c: inout Codes, kind: Kind) {
+  let s = starts(c)
+  set_fast(c, kind, first: s.first, codes: s.codes)
+}
+
+fn fixed(lit: inout Codes, far: inout Codes) -> or CodeError {
+  var lens: Array[Int in 0..=15, 288] = filled(8)
+  for i in 144..256 { lens[i] = 9 }
+  for i in 256..280 { lens[i] = 7 }
+  order(lit, lens)?
+  let fives: Array[Int in 0..=15, 32] = filled(5)
+  order(far, lens: fives)?
+}
+
+fn starts(c: Codes) -> Starts {
+  var s = Starts { codes: filled(0), first: filled(0) }
+  for n in 1..16 {
+    // Past 65535 the lengths fit no code, which `order` finds first.
+    s.codes[n] = min((s.codes[n - 1] + c.count[n - 1]) * 2, 65535)
+    s.first[n] = min(s.first[n - 1] + c.count[n - 1], 65535)
+  }
+  return s
+}
+
+fn entry_of(kind: Kind, s: Int in 0..=319, n: Int in 0..=15) -> U32 {
+  let own = (n << 10) | n
+  match kind {
+    Lengths  -> return (s << 16) | own
+    Literals -> {
+      if s < 256 { return (s << 16) | 0x8000 | n }
+      if s == 256 { return 0x200 | own }
+      if s > 285 { return 0x10200 | own }
+      return (LENGTHS[s - 257] << 16) | 0x100 | (n << 10) | (n + LENGTH_BITS[s - 257])
+    }
+    Distances -> {
+      if s > 29 { return 0x10200 | own }
+      return (DISTANCES[s] << 16) | 0x100 | (n << 10) | (n + DISTANCE_BITS[s])
+    }
+  }
+}
+
+/// Fills `fast`, doubling it for each length of code: what was there stands
+/// for either value of the new bit, until a code of that length takes it.
+fn set_fast(c: inout Codes, kind: Kind, first: Array[Int in 0..=65535, 16], codes: Array[Int in 0..=65535, 16]) {
+  c.fast[0] = 0
+  // The lengths themselves have codes of seven bits at most.
+  let top = if kind == Lengths { 7 } else { 11 }
+  c.mask = (1 << top) - 1
+  // How many of each length are literals, which come first.
+  var letters: Array[Int in 0..=320, 12] = filled(0)
+  for n in 1..top + 1 {
+    double(c, size: 1 << (n - 1))
+    var few: Int in 0..=320 = 0
+    for i in 0..c.count[n] {
+      let at = first[n] + i
+      if at >= 320 { break }
+      let turned = (bits.reverse(codes[n] + i) >> (32 - n)) & 2047
+      c.turned[at] = turned
+      c.fast[turned] = entry_of(kind, s: c.symbol[at], n)
+      if c.symbol[at] < 256 { few = min(few + 1, 320) }
+    }
+    letters[n] = few
+    if kind == Literals {
+      for a in 1..n { pairs(c, first, letters, a, z: n - a) }
+    }
+  }
+}
+
+fn double(c: inout Codes, size: Int in 1..=1024) {
+  for i in 0..size { c.fast[size + i] = c.fast[i] }
+}
+
+/// Sets the entries of a literal of a bits with one of z bits after it.
+fn pairs(c: inout Codes, first: Array[Int in 0..=65535, 16], letters: Array[Int in 0..=320, 12], a: Int in 1..=10, z: Int in 1..=10)
+  requires a + z <= 11
+{
+  for i in first[a]..first[a] + letters[a] {
+    if i >= 320 { return }
+    let one = (c.symbol[i] << 16) | 0xC000 | (a + z)
+    for k in first[z]..first[z] + letters[z] {
+      if k >= 320 { break }
+      c.fast[(c.turned[i] | (c.turned[k] << a)) & 2047] = ((c.symbol[k] & 255) << 24) | one
+    }
+  }
+}

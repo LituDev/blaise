@@ -1,0 +1,23 @@
+test "cwe476_char_01 good" {
+  expect cwe476_char_01_good() == 0
+}
+
+test "cwe476_int_01 good" {
+  expect cwe476_int_01_good() == 0
+}
+
+test "cwe476_int64_t_01 good" {
+  expect cwe476_int64_t_01_good() == 0
+}
+
+test "cwe476_struct_01 good" {
+  expect cwe476_struct_01_good() == 0
+}
+
+test "cwe476_binary_if_01 good" {
+  expect cwe476_binary_if_01_good() == 0
+}
+
+test "cwe476_deref_after_check_01 good" {
+  expect cwe476_deref_after_check_01_good() == 0
+}

@@ -1,0 +1,15 @@
+/// A tree of any type: a node names its children by where they are.
+type Tree[T] {
+  nodes: List[Node[T], max 64]
+}
+
+type Node[T] {
+  value: T
+  left:  U8?
+  right: U8?
+}
+
+/// Adds x, smaller ones to the left.
+fn insert[T](t: inout Tree[T], x: T, before: fn(T, T) -> Bool) -> or Full
+
+fn holds[T](t: Tree[T], x: T, before: fn(T, T) -> Bool) -> Bool

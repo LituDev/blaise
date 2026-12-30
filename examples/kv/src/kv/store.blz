@@ -1,0 +1,195 @@
+use std.hash.maphash
+use std.strconv
+
+const PLACES: U32 = 524_288
+
+/// A key and its value: what fits in 128 bytes is here, the rest in blocks.
+/// `next` is the next entry whose hash falls in the same place.
+table entries: Entry[max 262144] {
+  hash:    U64
+  key:     Bytes[max 128]
+  value:   Bytes[max 128]
+  more:    BlockId?
+  size:    U32
+  expires: U64
+  next:    EntryId?
+}
+
+table blocks: Block[max 65536] {
+  bytes: Bytes[max 4096]
+  next:  BlockId?
+}
+
+fn start(a: U64, b: U64) {
+  index.seed = maphash.Seed { a, b }
+  clear()
+}
+
+fn clear() {
+  for i in 0..PLACES { index.places[i] = none }
+  let _ = entries.remove_where(true)
+  let _ = blocks.remove_where(true)
+}
+
+fn find(key: View[U8], now: U64) -> EntryId? {
+  let id = lookup(key, hash: maphash.sum64(index.seed, xs: key)) else return none
+  let e = entries.get(id) else return none
+  if e.expires != 0 && e.expires <= now {
+    delete(id)
+    return none
+  }
+  return some(id)
+}
+
+fn size(id: EntryId) -> U32 {
+  let e = entries.get(id) else return 0
+  return e.size
+}
+
+fn read(id: EntryId, out: inout Bytes[max 262144]) -> Bool {
+  let e = entries.get(id) else return false
+  if out.len + e.size > 262144 || out.len + e.value.len > 262144 { return false }
+  out.append(e.value) else return false
+  var next = e.more
+  while next is some(b) {
+    let block = blocks.get(b) else return false
+    if out.len + block.bytes.len > 262144 { return false }
+    out.append(block.bytes) else return false
+    next = block.next
+  }
+  return true
+}
+
+fn expires(id: EntryId) -> U64 {
+  let e = entries.get(id) else return 0
+  return e.expires
+}
+
+fn set_expires(id: EntryId, at: U64) {
+  let e = entries.edit(id) else return
+  e.expires = at
+}
+
+fn put(key: View[U8], value: View[U8], expires: U64) -> or StoreError {
+  if key.len > KEY_MAX || value.len > VALUE_MAX { fail TooLong }
+  let hash = maphash.sum64(index.seed, xs: key)
+  let near = value[0..min(value.len, 128)]
+  // The blocks first: when there is no room, the old value stays.
+  var more: BlockId? = none
+  store_rest(value[min(value.len, 128)..], first: more)?
+  if lookup(key, hash) is some(id) {
+    let e = entries.edit(id) else fail Full
+    let was = e.more
+    e.value = []
+    e.value.append(near) else fail TooLong
+    e.more = more
+    e.size = value.len
+    e.expires = expires
+    drop_blocks(was)
+    return
+  }
+  let place = hash % PLACES
+  var row = Entry { hash, key: [], value: [], more, size: value.len, expires, next: index.places[place] }
+  row.key.append(key) else fail TooLong
+  row.value.append(near) else fail TooLong
+  let id = entries.insert(row) else {
+    drop_blocks(more)
+    fail Full
+  }
+  index.places[place] = some(id)
+}
+
+fn add(key: View[U8], n: I64, now: U64) -> I64 or StoreError {
+  var before: I64 = 0
+  var until: U64 = 0
+  if find(key, now) is some(id) {
+    let e = entries.get(id) else fail Full
+    if e.size > 32 { fail NotNumber }
+    before = strconv.atoi(e.value) else fail NotNumber
+    until = e.expires
+  }
+  let sum: I64 = narrow(before + n) else fail NotNumber
+  put(key, value: describe(sum), expires: until)?
+  return sum
+}
+
+fn delete(id: EntryId) {
+  let e = entries.get(id) else return
+  let place = e.hash % PLACES
+  let next = e.next
+  let more = e.more
+  var at = index.places[place]
+  if at == some(id) {
+    index.places[place] = next
+  } else {
+    while at is some(p) {
+      let before = entries.edit(p) else break
+      at = before.next
+      if at == some(id) {
+        before.next = next
+        break
+      }
+    }
+  }
+  entries.drop(id)
+  drop_blocks(more)
+}
+
+fn count() -> U32 {
+  return entries.len
+}
+
+fn sweep(now: U64, most: Int in 1..=65536) {
+  for _i in 0..most {
+    let at = index.places[index.swept]
+    index.swept = (index.swept + 1) % PLACES
+    if at is some(id) {
+      let e = entries.get(id) else continue
+      if e.expires != 0 && e.expires <= now { delete(id) }
+    }
+  }
+}
+
+fn lookup(key: View[U8], hash: U64) -> EntryId?
+  reads entries, index
+{
+  var at = index.places[hash % PLACES]
+  while at is some(id) {
+    let e = entries.get(id) else return none
+    if e.hash == hash && e.key == key { return some(id) }
+    at = e.next
+  }
+  return none
+}
+
+/// Puts bytes in blocks, the last ones first so that each knows the next.
+/// `first` is then the first one.
+fn store_rest(xs: View[U8], first: inout BlockId?) -> or StoreError
+  writes blocks
+{
+  var next: BlockId? = none
+  var left = xs.len
+  while left > 0 {
+    let from = (left - 1) / 4096 * 4096
+    var b = Block { bytes: [], next }
+    b.bytes.append(xs[from..left]) else fail TooLong
+    let id = blocks.insert(b) else {
+      drop_blocks(next)
+      fail Full
+    }
+    next = some(id)
+    left = from
+  }
+  first = next
+}
+
+fn drop_blocks(first: BlockId?)
+  writes blocks
+{
+  var next = first
+  while next is some(id) {
+    let b = blocks.get(id) else return
+    next = b.next
+    blocks.drop(id)
+  }
+}

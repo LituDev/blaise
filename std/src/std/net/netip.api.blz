@@ -1,0 +1,46 @@
+// Addresses of the internet, of version 4 and 6, and ranges of them.
+
+/// Sixteen bytes; one of version 4 is in the last four, after ten zeros and two
+/// bytes of 255.
+type Addr {
+  bytes: Array[U8, 16]
+  v4:    Bool
+}
+
+/// The addresses that have the first `bits` bits of `addr`.
+type Prefix {
+  addr: Addr
+  bits: Int in 0..=128
+}
+
+error IpError { Malformed }
+
+fn v4(a: U8, b: U8, c: U8, d: U8) -> Addr
+
+/// Reads "192.0.2.1" or "2001:db8::1". Zones such as %eth0 are refused.
+fn parse(xs: View[U8]) -> Addr or IpError
+
+/// As RFC 5952 writes it: the longest run of zeros is ::.
+fn format(a: Addr) -> Text[max 39]
+
+/// As std.net.udp and net.connect take one of version 4.
+fn to_u32(a: Addr) -> U32?
+
+/// Reads "10.0.0.0/8".
+fn parse_prefix(xs: View[U8]) -> Prefix or IpError
+
+fn contains(p: Prefix, a: Addr) -> Bool
+
+/// 127.0.0.0/8 and ::1.
+fn is_loopback(a: Addr) -> Bool
+
+/// The ranges that no one has on the internet: 10/8, 172.16/12, 192.168/16
+/// and fc00::/7.
+fn is_private(a: Addr) -> Bool
+
+fn is_multicast(a: Addr) -> Bool
+
+example "a range" {
+  let p = parse_prefix("10.1.0.0/16") else fail
+  expect contains(p, a: v4(10, b: 1, c: 2, d: 3)) && !contains(p, a: v4(10, b: 2, c: 0, d: 0))
+}

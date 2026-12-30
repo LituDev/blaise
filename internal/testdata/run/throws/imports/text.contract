@@ -1,0 +1,30 @@
+// C++ that throws (spec 14): the exception ends at the call, as a variant.
+
+import cpp "string" {
+  error TextError {
+    Threw
+    Below
+  }
+
+  /// The number of one digit: std::stoi throws when it is given none.
+  fn digit(c: U8) -> I32 or TextError
+    = "std::stoi(std::string(1, static_cast<char>($c)))"
+    throws Threw
+
+  /// digit less five: below 0 is an answer, and not an exception.
+  fn above(c: U8) -> I32 or TextError
+    = "std::stoi(std::string(1, static_cast<char>($c))) - 5"
+    result negative -> TextError.Below
+    throws Threw
+
+  /// digit for whether it throws alone.
+  fn looks(c: U8) -> or TextError
+    = "static_cast<void>(std::stoi(std::string(1, static_cast<char>($c))))"
+    throws Threw
+
+  /// Writes the digit, unless it throws before that.
+  fn put(c: U8, out: set Bytes[max 4]) -> Int in 0..=4 or TextError
+    = "($out.ptr[0] = static_cast<unsigned char>(std::stoi(std::string(1, static_cast<char>($c)))), 1)"
+    sets out.len = result
+    throws Threw
+}

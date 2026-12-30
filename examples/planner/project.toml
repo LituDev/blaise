@@ -1,0 +1,4 @@
+name       = "planner"
+kind       = "bin"
+stack_max  = 65536
+[dependencies]

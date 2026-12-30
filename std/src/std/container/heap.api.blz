@@ -1,0 +1,14 @@
+// A priority queue of at most N values (spec 17): the first, by an order it
+// is given each time, comes out first.
+
+type Heap[T, max N] {
+  /// items[0] is the first; the others are in no order of use.
+  items: List[T, max N]
+}
+
+fn new[T, max N]() -> Heap[T, max N]
+
+fn push[T, max N](h: inout Heap[T, max N], x: T, before: fn(T, T) -> Bool) -> or Full
+
+/// Takes the first out.
+fn pop[T, max N](h: inout Heap[T, max N], before: fn(T, T) -> Bool) -> T?

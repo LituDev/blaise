@@ -1,0 +1,17 @@
+fn one() -> U8 {
+  return start()
+}
+
+fn start() -> U8 {
+  return at.n
+}
+
+fn two() -> U8 {
+  return 2
+}
+
+state at: Place = Place { n: 1 }
+
+type Place {
+  n: U8
+}

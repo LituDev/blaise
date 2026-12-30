@@ -1,0 +1,5 @@
+name      = "taskstack"
+kind      = "lib"
+stack_max = 200000
+task_max  = 1
+chan_max  = 1

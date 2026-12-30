@@ -1,0 +1,15 @@
+/// The next number, which n is then.
+fn bump(n: inout U32) -> U32
+  requires n < 1000
+  ensures n == old(n) + 1 && result == n
+
+/// The next number, twice.
+fn two(n: inout U32) -> List[U32, max 4]
+  requires n < 1000
+
+/// Puts what comes from c in the second place, and gives the sum back in out.
+fn placed(c: Chan[U32, max 2], out: Chan[U32, max 2])
+
+/// Makes to n.
+fn put(to: set U32, n: U32)
+  ensures to == n

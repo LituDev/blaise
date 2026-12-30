@@ -1,0 +1,74 @@
+// Port of picohttpparser (h2o/picohttpparser, picohttpparser.c): the
+// request, response and header-block parsers, without the SSE4.2 path and
+// without the chunked decoder. Where the original hands back pointers into
+// the buffer, this hands back spans: a start and a length.
+
+/// A run of bytes of the parsed buffer.
+type Span {
+  at:  Int in 0..=65535
+  len: Int in 0..=65535
+}
+
+/// One header line. A name of length 0 marks a continuation line of the
+/// header before it (the original's NULL name).
+type Header {
+  name:  Span
+  value: Span
+}
+
+/// A request line. `size` is the number of bytes parsed, headers and the
+/// blank line included.
+type Request {
+  method: Span
+  path:   Span
+  minor:  Int in 0..=9
+  size:   Int in 0..=65535
+}
+
+/// A status line. `size` is the number of bytes parsed.
+type Response {
+  minor:   Int in 0..=9
+  status:  Int in 100..=599
+  message: Span
+  size:    Int in 0..=65535
+}
+
+/// Partial: the input ends before the blank line (the original's -2).
+/// Invalid: the input is not HTTP, or has more than 64 headers (its -1).
+error HttpError { Partial, Invalid }
+
+/// Parses a request. `last_len` is how many bytes of `buf` an earlier call
+/// already saw: when it is not 0, the parser first looks for the blank
+/// line from there, so that input fed a few bytes at a time is not parsed
+/// from the start each time.
+fn parse_request(buf: Bytes[max 65535], last_len: Int in 0..=65535, headers: set List[Header, max 64]) -> Request or HttpError
+  ensures result.size <= buf.len
+  ensures result.method.at + result.method.len <= buf.len
+  ensures result.path.at + result.path.len <= buf.len
+
+/// Parses a response.
+fn parse_response(buf: Bytes[max 65535], last_len: Int in 0..=65535, headers: set List[Header, max 64]) -> Response or HttpError
+  ensures result.size <= buf.len
+  ensures result.message.at + result.message.len <= buf.len
+
+/// Parses a block of headers up to the blank line, and returns the number
+/// of bytes parsed.
+fn parse_headers(buf: Bytes[max 65535], last_len: Int in 0..=65535, headers: set List[Header, max 64]) -> Int in 0..=65535 or HttpError
+  ensures result <= buf.len
+
+example "a request with one header" {
+  // GET /a HTTP/1.1, Host: x
+  let buf: Bytes[max 65535] = [
+    0x47, 0x45, 0x54, 0x20, 0x2F, 0x61, 0x20, 0x48, 0x54, 0x54, 0x50, 0x2F, 0x31, 0x2E, 0x31, 0x0D,
+    0x0A, 0x48, 0x6F, 0x73, 0x74, 0x3A, 0x20, 0x78, 0x0D, 0x0A, 0x0D, 0x0A,
+  ]
+  var headers: List[Header, max 64]
+  let r = parse_request(buf, last_len: 0, headers) else fail
+  expect r.size == 28
+  expect r.method == (Span { at: 0, len: 3 })
+  expect r.path == (Span { at: 4, len: 2 })
+  expect r.minor == 1
+  expect headers.len == 1
+  expect headers[0].name == (Span { at: 17, len: 4 })
+  expect headers[0].value == (Span { at: 23, len: 1 })
+}

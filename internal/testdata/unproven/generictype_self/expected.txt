@@ -1,0 +1,3 @@
+src/node.api.blz:11:6: C016 type Node contains itself
+src/node.api.blz:17:6: C016 type Held contains itself
+src/node.api.blz:23:11: C034 there is no node.Larger[node.Pair[T, T]]: each holds one of a larger type, without end

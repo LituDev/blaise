@@ -1,0 +1,42 @@
+/// The deadline runs after the arguments: ups makes 3 of the 1 or 2 that goes leaves.
+fn heavily(ar: Array[U32, 3], d: U32) -> U32 or TaskError {
+  var n = d
+  let last = heavy half(goes(n)) within: ups(n) * 500?
+  if n == 3 { return ar[9] }
+  return last
+}
+
+fn sends(net: Net, c: Conn, bs: Bytes[max 8]) -> Int in 0..=8 or NetError {
+  var at: Int in 0..=8 = 0
+  return net.write(c, bytes: bs[0..at], within: moves(at) * 500)?
+}
+
+fn reads_into(net: Net, c: Conn, bs: inout Bytes[max 8]) -> U8 or NetError {
+  if bs.len < 4 { return 0 }
+  let _n = net.read(c, into: bs, within: cut(bs) * 500)?
+  return bs[3]
+}
+
+fn half(n: U32) -> U32 { return n / 2 }
+
+fn moves(at: inout Int in 0..=8) -> Int in 1..=1 {
+  at = 8
+  return 1
+}
+
+fn cut(bs: inout Bytes[max 8]) -> Int in 1..=1 {
+  bs = []
+  return 1
+}
+
+fn ups(n: inout U32) -> Int in 1..=1 {
+  n = if n < 9 { n + 1 } else { 0 }
+  return 1
+}
+
+fn goes(n: inout U32) -> Int in 1..=2
+  ensures n == old(n) % 2 + 1 && result == n
+{
+  n = n % 2 + 1
+  return n
+}

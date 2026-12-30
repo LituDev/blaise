@@ -1,0 +1,8 @@
+// Reading what bzip2 packed. Like Go's library it does not write it: zlib and
+// gzip are quicker, and zstd and xz smaller.
+
+/// TooLong: it stands for more bytes than were asked for.
+error Bzip2Error { Malformed, TooLong, NoMemory }
+
+/// Adds what `xs` stands for to `out`, `most` bytes at the most.
+fn decompress(xs: View[U8], most: Int in 0..=2147483647, out: inout Bytes) -> or Bzip2Error

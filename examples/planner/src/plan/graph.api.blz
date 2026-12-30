@@ -1,0 +1,47 @@
+/// Broken: a count of waiting dependencies went below zero, which a
+/// correct order never does.
+error GraphError { UnknownTask, Cycle, TooMany, Full, Broken }
+
+table tasks: Task[max 128]
+
+/// `to` cannot start before `from` is done.
+table edges: Edge[max 512] {
+  from: TaskId
+  to:   TaskId
+}
+
+/// Registers a task.
+fn add_task(name: Text[max 32]) -> TaskId or GraphError
+  writes tasks
+
+/// Records that `task` must run after `dep`.
+fn depend(task: TaskId, on dep: TaskId) -> or GraphError
+  reads tasks
+  writes edges
+
+/// Fills `out` with every task, each after all of its dependencies.
+/// Among ready tasks, the one registered first comes first.
+fn order(out: set List[TaskId, max 128]) -> or GraphError
+  reads edges
+  writes tasks
+
+/// Writes the task names, one per line, in the order `order` gives.
+fn print_order(out: Out) -> or GraphError
+  reads edges
+  writes tasks
+
+example "dependencies come first" {
+  let compile = add_task("compile") else fail
+  let link = add_task("link") else fail
+  let check = add_task("check") else fail
+  depend(check, on: link) else fail
+  depend(link, on: compile) else fail
+
+  var steps: List[TaskId, max 128]
+  order(steps) else fail
+  expect steps.len == 3
+  let first = steps.get(0) else fail
+  let last = steps.get(2) else fail
+  expect first == compile
+  expect last == check
+}

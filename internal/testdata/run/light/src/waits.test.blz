@@ -1,0 +1,128 @@
+/// Asks until the task closes its answers, and gives what it answered.
+fn feed(d: Desk) -> U32 or ChanError {
+  var i: U32 = 1
+  var n: U32 = 0
+  while !d.gives.closed() {
+    if d.gives.take() is some(x) { n = x }
+    d.asks.send(i * 13 % 101, within: 5) else |e| {
+      if e == Closed { fail e }
+      continue
+    }
+    i = i % 100000 + 1
+  }
+  while d.asks.take() is some(_) {}
+  d.asks.close()
+  return n
+}
+
+fn desk() -> Desk or TaskError {
+  return Desk { asks: chan()?, gives: chan()? }
+}
+
+test "waits in loops, matches and branches" {
+  let d = desk() else fail
+  let t = go light nested(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 1123166
+}
+
+test "a function named as what runs another" {
+  let d = desk() else fail
+  let t = go light nested_run(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 1123166
+}
+
+test "waits in the places of an expression" {
+  let d = desk() else fail
+  let t = go light places(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 60417
+}
+
+test "leaving with owned lists in hand" {
+  let d = desk() else fail
+  let t = go light owner(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 1780235
+}
+
+test "owned lists that move" {
+  let d = desk() else fail
+  let lists: Chan[Bytes, max 1] = chan() else fail
+  let t = go light mover(copy(d), lists) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 413459
+}
+
+test "waits in loops over tables and states" {
+  let d = desk() else fail
+  let t = go light tables(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 537387
+}
+
+test "loops over lists in the frame" {
+  let d = desk() else fail
+  let t = go light inline_lists(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 772279
+}
+
+test "values too large for a stack" {
+  let d = desk() else fail
+  let t = go light big(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 23843
+}
+
+test "a select that waits in its arms" {
+  let d = desk() else fail
+  let other: Chan[Pair, max 1] = chan() else fail
+  let back: Chan[Pair, max 1] = chan() else fail
+  let t = go light chooser(copy(d), other, back) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 12
+}
+
+test "a light task with tasks of its own" {
+  let d = desk() else fail
+  let c: Chan[U32, max 1] = chan() else fail
+  let t = go light parent(copy(d), c) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 13371
+}
+
+test "lists that only a loop still holds" {
+  let d = desk() else fail
+  let t = go light walks(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 1927842
+}
+
+test "lists held on every way out" {
+  let d = desk() else fail
+  let t = go light holder(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 1417099
+}
+
+test "views of what has no name" {
+  let d = desk() else fail
+  let t = go light lender(copy(d)) else fail
+  let n = feed(d) else fail
+  t.join(within: 5000) else fail
+  expect n == 418457
+}

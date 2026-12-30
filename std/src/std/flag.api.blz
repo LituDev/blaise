@@ -1,0 +1,29 @@
+// Options on the command line: -v, --verbose, -o out.txt, --out=out.txt. A
+// program says what it knows by asking for each argument in turn.
+
+use std.os
+
+/// What an argument is: an option by its name, without - or --, whose value
+/// may stand after =; or anything else. Done after the last.
+enum Kind { Option, Plain, Done }
+
+type Flags {
+  /// The argument to look at next.
+  at: Int in 0..=2147483647
+  /// The name, or the plain argument.
+  name: Bytes[max 4096]
+  /// What stood after =.
+  value:     Bytes[max 4096]
+  has_value: Bool
+  /// After -- nothing is an option.
+  only_plain: Bool
+}
+
+fn new() -> Flags
+
+/// Reads the next argument into `f`.
+fn next(f: inout Flags, args: Args) -> Kind or os.OsError
+
+/// The value of the option just read: what stood after =, or else the next
+/// argument. It is then in `f.value`. End when there is none.
+fn value(f: inout Flags, args: Args) -> or os.OsError

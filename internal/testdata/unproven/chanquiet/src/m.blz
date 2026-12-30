@@ -1,0 +1,101 @@
+use ch
+
+state news: Chan[U8, max 1] = chan()
+
+fn early(c: Chan[U8, max 1]) -> U8 {
+  let v = may() else |_e| {
+    ch.shut(c)
+    return 0
+  }
+  return v
+}
+
+fn late(c: Chan[U8, max 1]) -> U8 {
+  let v = may() else |_e| {
+    shut_later(c)
+    return 0
+  }
+  return v
+}
+
+fn looks(c: Chan[U8, max 1]) -> U8 {
+  let v = may() else |_e| {
+    let _shut = ch.peek(c)
+    return 0
+  }
+  return v
+}
+
+fn looks_late(c: Chan[U8, max 1]) -> U8 {
+  let v = may() else |_e| {
+    let _shut = peek_later(c)
+    return 0
+  }
+  return v
+}
+
+/// Channels in a list are shared as one alone is.
+fn each(cs: Array[Chan[U8, max 1], 2]) -> U8 {
+  let v = may() else |_e| {
+    shut_all(cs)
+    return 0
+  }
+  return v
+}
+
+fn looks_each(cs: Array[Chan[U8, max 1], 2]) -> U8 {
+  let v = may() else |_e| {
+    let _shut = peek_all(cs)
+    return 0
+  }
+  return v
+}
+
+/// So is one in a state, which a function that closes it reads.
+fn state_shut() -> U8 {
+  let v = may() else |_e| {
+    shut_news()
+    return 0
+  }
+  return v
+}
+
+fn looks_state() -> U8 {
+  let v = may() else |_e| {
+    let _shut = peek_news()
+    return 0
+  }
+  return v
+}
+
+fn may() -> U8 or Bad {
+  fail Broke
+}
+
+fn shut_later(c: Chan[U8, max 1]) {
+  c.close()
+}
+
+fn peek_later(c: Chan[U8, max 1]) -> Bool {
+  return c.closed()
+}
+
+fn shut_all(cs: Array[Chan[U8, max 1], 2]) {
+  for c in cs { c.close() }
+}
+
+fn peek_all(cs: Array[Chan[U8, max 1], 2]) -> Bool {
+  return cs[0].closed() && cs[1].closed()
+}
+
+fn shut_news()
+  reads news
+{
+  news.close()
+}
+
+fn peek_news() -> Bool
+  reads news
+{
+  return news.closed()
+}

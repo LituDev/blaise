@@ -1,0 +1,27 @@
+test "cwe416_malloc_free_char_01 good" {
+  expect cwe416_malloc_free_char_01_good() == 65
+}
+
+test "cwe416_malloc_free_int_01 good" {
+  expect cwe416_malloc_free_int_01_good() == 5
+}
+
+test "cwe416_malloc_free_int64_t_01 good" {
+  expect cwe416_malloc_free_int64_t_01_good() == 5
+}
+
+test "cwe416_malloc_free_struct_01 good" {
+  expect cwe416_malloc_free_struct_01_good() == 1
+}
+
+test "cwe416_new_delete_array_char_01 good" {
+  expect cwe416_new_delete_array_char_01_good() == 2
+}
+
+test "cwe416_new_delete_array_struct_01 good" {
+  expect cwe416_new_delete_array_struct_01_good() == 1
+}
+
+test "cwe416_return_freed_ptr_01 good" {
+  expect cwe416_return_freed_ptr_01_good() == 8
+}

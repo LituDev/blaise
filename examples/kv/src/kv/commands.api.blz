@@ -1,0 +1,10 @@
+// What each command does to the store, and what it answers.
+
+use kv.resp
+use kv.store
+
+/// Runs the command whose arguments are at `args` in `xs`, and adds its answer
+/// to `out`, which needs room for 101000 bytes more. False when the client says
+/// that it is done.
+fn run(xs: View[U8], args: List[resp.Span, max 1024], now: U64, out: inout Bytes[max 262144]) -> Bool
+  writes store.entries, store.blocks, store.index

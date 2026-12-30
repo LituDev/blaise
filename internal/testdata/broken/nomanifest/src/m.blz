@@ -1,0 +1,3 @@
+fn one() -> U8 {
+  return 1
+}

@@ -1,0 +1,10 @@
+error Bad {
+  Room
+  Odd
+}
+
+/// 7 when 32,000 bytes more are not to be had, else a.
+fn tried(a: U32) -> U32
+
+/// The next number of a counter that C keeps.
+fn counted(_a: U32) -> U32

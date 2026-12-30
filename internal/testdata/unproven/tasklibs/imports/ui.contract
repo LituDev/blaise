@@ -1,0 +1,7 @@
+import cpp "lib.h" {
+  type Buf = owned "void*" release "lib_free"
+
+  fn alloc() -> Buf
+    = "lib_alloc()"
+    nothrow
+}

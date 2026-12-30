@@ -1,0 +1,225 @@
+use std.math.bits
+
+fn grow(xs: inout Bytes[max 8], ys: Bytes[max 8]) -> or Full {
+  return xs.append(ys)
+}
+
+/// Whether each element from `from` on equals the one `distance` before it.
+fn repeats(xs: Bytes[max 128], from: Int in 0..=128, distance: Int in 1..=128) -> Bool
+  requires distance <= from && from <= xs.len
+{
+  for i in from..xs.len {
+    if xs[i] != xs[i - distance] { return false }
+  }
+  return true
+}
+
+/// 20 distinct bytes, then `count` copied from `distance` back.
+fn pattern(distance: Int in 1..=20, count: Int in 0..=100, out: set Bytes[max 128]) -> Bool {
+  out = []
+  for i in 0..20 {
+    out.push(i + 1) else return false
+  }
+  out.append_back(distance, count) else return false
+  return out.len == 20 + count && repeats(out, from: 20, distance)
+}
+
+test "eight bytes are written and read in either order" {
+  var buf: Bytes[max 16] = [0, 0, 0, 0, 0, 0, 0, 0, 9]
+  let v: U64 = 72623859790382856
+  write_be(buf, at: 0, value: v)
+  expect buf == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  let le: U64 = read_le(buf, at: 0)
+  expect le == 578437695752307201
+  let all: U64 = 18446744073709551615
+  write_le(buf, at: 1, value: all)
+  expect buf == [1, 255, 255, 255, 255, 255, 255, 255, 255]
+  let be: U64 = read_be(buf, at: 0)
+  expect be == 144115188075855871
+}
+
+test "bits are counted from either end, and 0 has 64" {
+  let one: U32 = 1
+  let eight: U32 = 8
+  let zero: U64 = 0
+  let high: U64 = 9223372036854775808
+  expect bits.leading_zeros(one) == 63
+  expect bits.trailing_zeros(eight) == 3
+  expect bits.trailing_zeros(zero) == 64
+  expect bits.leading_zeros(zero) == 64
+  expect bits.leading_zeros(high) == 0
+  expect bits.trailing_zeros(high) == 63
+  expect bits.ones_count(255) == 8
+  expect bits.rotate_right(1, n: 0) == 1
+  expect bits.rotate_right(3, n: 1) == 9223372036854775809
+  expect bits.pick(one == 1, a: 5, b: 6) == 5 && bits.pick(one == 2, a: 5, b: 6) == 6
+  expect bits.reverse(1) == 0x80000000
+  expect bits.reverse(0x12345678) == 0x1E6A2C48
+}
+
+test "wrapping types compute modulo their width" {
+  let a: Wrap[U16] = 65535
+  let b: Wrap[U8] = 0
+  let c: Wrap[U32] = 4294967295
+  expect a * 65535 == 1
+  expect b - 1 == 255
+  expect c + 2 == 1
+  expect c << 4 == 4294967280
+  // FNV-1a of "a".
+  let h: Wrap[U32] = 2166136261
+  expect (h ^ 97) * 16777619 == 3826002220
+  // A mask or a shift right gives an ordinary range: an index.
+  let low: U8 = c & 0xFF
+  expect low == 255
+}
+
+test "a count takes additions without a proof" {
+  var n: Count = 0
+  n += 4294967295
+  n = n + 1
+  expect n == 4294967296
+}
+
+test "filled sets every element" {
+  let t: Array[U16, 300] = filled(513)
+  expect t[0] == 513
+  expect t[299] == 513
+}
+
+test "append is all or nothing" {
+  var xs: Bytes[max 8] = [1, 2, 3]
+  grow(xs, ys: [4, 5]) else fail
+  expect xs == [1, 2, 3, 4, 5]
+  grow(xs, ys: [6, 7, 8, 9]) else |e| {
+    expect e == Full
+  }
+  expect xs == [1, 2, 3, 4, 5]
+}
+
+test "append may copy from the list itself" {
+  var ys: Bytes[max 8] = [1, 2, 3, 4, 5]
+  ys.append(ys[1..4]) else fail
+  expect ys == [1, 2, 3, 4, 5, 2, 3, 4]
+  ys.append(ys[0..1]) else |e| {
+    expect e == Full
+  }
+}
+
+test "append_back repeats the last elements at every distance" {
+  var xs: Bytes[max 128]
+  let distances: List[Int in 1..=20, max 9] = [1, 2, 3, 7, 8, 9, 15, 16, 20]
+  let counts: List[Int in 0..=100, max 7] = [0, 1, 4, 18, 24, 33, 100]
+  for d in distances {
+    for n in counts {
+      expect pattern(d, count: n, out: xs)
+    }
+  }
+}
+
+test "append_back near the capacity is exact, and all or nothing" {
+  var xs: Bytes[max 8] = [1, 2, 3]
+  xs.append_back(2, count: 4) else fail
+  expect xs == [1, 2, 3, 2, 3, 2, 3]
+  xs.append_back(7, count: 2) else |e| {
+    expect e == Full
+  }
+  expect xs == [1, 2, 3, 2, 3, 2, 3]
+}
+
+test "append_back copies whole elements" {
+  var ws: List[U16, max 64] = [258, 772, 1286]
+  ws.append_back(3, count: 7) else fail
+  expect ws == [258, 772, 1286, 258, 772, 1286, 258, 772, 1286, 258]
+  ws.append_back(1, count: 3) else fail
+  expect ws.len == 13
+  expect ws[12] == 258
+}
+
+test "truncate keeps the first elements" {
+  var xs: Bytes[max 8] = [1, 2, 3, 4, 5]
+  xs.truncate(3)
+  expect xs == [1, 2, 3]
+  expect xs.len == 3
+  let last = xs[2]
+  expect last == 3
+  xs.truncate(xs.len)
+  expect xs.len == 3
+  xs.push(9) else fail
+  expect xs == [1, 2, 3, 9]
+  xs.truncate(0)
+  expect xs.len == 0
+}
+
+test "truncate needs a proven length" {
+  var xs: List[U16, max 4] = [7, 8]
+  let n: Int in 0..=4 = 3
+  if n <= xs.len {
+    xs.truncate(n)
+  }
+  expect xs.len == 2
+}
+
+test "integers become floats and back" {
+  let n: I32 = -7
+  expect to_f64(n) == -7.0
+  expect to_f64(9007199254740992) == 9007199254740992.0
+  let half: F32 = to_f32(3)
+  expect half == to_f32(3)
+  let a: I32 = to_int(2.9) else fail
+  expect a == 2
+  let b: I32 = to_int(-2.9) else fail
+  expect b == -2
+  let c: U8 = to_int(255.9) else fail
+  expect c == 255
+  let big: U64 = to_int(18446744073709549568.0) else fail
+  expect big == 18446744073709549568
+}
+
+test "to_int refuses what does not fit" {
+  let d: U8 = to_int(256.0) else |e| {
+    expect e == OutOfRange
+    0
+  }
+  expect d == 0
+  let neg: U8 = to_int(-1.0) else |e| {
+    expect e == OutOfRange
+    7
+  }
+  expect neg == 7
+  let zero = 0.0
+  let nan = zero / zero
+  let f: I64 = to_int(nan) else |e| {
+    expect e == OutOfRange
+    42
+  }
+  expect f == 42
+  let g: I64 = to_int(10000000000000000000000000000000000000000.0) else |e| {
+    expect e == OutOfRange
+    43
+  }
+  expect g == 43
+  let h: U64 = to_int(18446744073709551616.0) else |e| {
+    expect e == OutOfRange
+    44
+  }
+  expect h == 44
+}
+
+test "two views, while both have room" {
+  var xs: Array[U8, 5] = filled(0)
+  var ys: Array[U8, 3] = filled(0)
+  both(xs, ys, at: 1)
+  expect xs == [0, 1, 1, 0, 0] && ys == [0, 1, 1]
+}
+
+test "numbers past an I64 are compared and divided as they are" {
+  let high: U64 = 9223372036854775808
+  let top: U64 = 18446744073709551615
+  expect high < top && top > high && high != top
+  expect max(high, top) == top && min(high, top) == high && clamp(top, 0, high) == high
+  expect top % 10 == 5 && top / 10 == 1844674407370955161
+  expect (top & high) == high && (high | 1) == 9223372036854775809
+  expect to_f64(top) == 18446744073709551616.0
+  let low: I64 = -9223372036854775808
+  expect abs(low) == 9223372036854775808 && to_f64(low) == -9223372036854775808.0
+}

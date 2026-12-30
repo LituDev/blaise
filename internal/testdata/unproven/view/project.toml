@@ -1,0 +1,4 @@
+name       = "view"
+kind       = "lib"
+stack_max  = 262144
+[dependencies]

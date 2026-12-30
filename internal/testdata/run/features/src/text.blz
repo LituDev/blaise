@@ -1,0 +1,1 @@
+// Building text: append is all or nothing, so a text stays valid UTF-8.

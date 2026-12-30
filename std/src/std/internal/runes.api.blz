@@ -1,0 +1,7 @@
+// The tables of std.unicode, made from Go's.
+
+/// The place of a character's category in unicode.Category.
+fn kind(c: Int in 0..=1114111) -> Int in 0..=31
+
+/// The character in upper case, or in lower case.
+fn changed(c: Int in 0..=1114111, upper: Bool) -> Int in 0..=1114111

@@ -1,0 +1,10 @@
+/// One.
+fn one() -> U8
+
+/// Two, whose body is here and not in the .blz.
+fn two() -> U8 {
+  return 2
+}
+
+/// The most.
+const MOST: U8 = 3

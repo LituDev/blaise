@@ -1,0 +1,109 @@
+// A TCP server that sends back what it receives, to up to 32 clients at
+// once. Each is served by a light task of its own, which waits for it and
+// holds up nobody else.
+//
+// PORT is the port (7000 when it is not set; 0 lets the system choose).
+// The port is printed once the server listens. A client that sends the
+// byte 0x04 (end of transmission) stops the server.
+
+const STOP: U8 = 0x04
+
+error EchoError { BadPort, Socket(NetError), Tasks(TaskError) }
+
+fn main(sys: System) -> Exit {
+  run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or EchoError {
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    // Not set is the documented default; a value that is not a port is not.
+    if e == Invalid { fail BadPort }
+    7000
+  }
+  let listener = sys.net.listen(port) else |e| fail Socket(e)
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write("listening on ")
+  sys.stdout.write_line(describe(bound))
+  // Closed by the client who stops the server.
+  let running: Chan[Bool, max 1] = chan() else |e| fail Tasks(e)
+  var clients: Tasks[max 32] = tasks()
+  var served: Count = 0
+  var why: NetError? = none
+  welcome(sys.net, listener, running, clients, served) else |e| { why = some(e) }
+  sys.net.drop(listener)
+  running.close()
+  clients.join(within: 1000) else |e| fail Tasks(e)
+  if why is some(e) { fail Socket(e) }
+  sys.stdout.write("clients served: ")
+  sys.stdout.write_line(describe(served))
+}
+
+/// Takes clients until one of them stops the server. With 32 already the others
+/// wait their turn in the system's queue.
+fn welcome(net: Net, listener: Listener, running: Chan[Bool, max 1], clients: inout Tasks[max 32], served: inout Count) -> or NetError {
+  while true {
+    select within: 3600000 {
+      listener ready -> {
+        if take(net, listener, running, clients)? { served = min(served, 2147483646) + 1 }
+      }
+      running        -> |_on| {}
+      running closed -> return
+      timeout        -> {}
+    }
+  }
+}
+
+/// False when there is nobody after all, or no room.
+fn take(net: Net, listener: Listener, running: Chan[Bool, max 1], clients: inout Tasks[max 32]) -> Bool or NetError {
+  let conn = net.accept(listener, within: 0) else |e| {
+    if e == Wait || e == Full { return false }
+    fail e
+  }
+  go light serve(net, conn, running) in clients else {
+    net.drop(conn)
+    return false
+  }
+  return true
+}
+
+fn serve(net: Net, conn: Conn, running: Chan[Bool, max 1]) {
+  // The client left, or was lost: there is nobody to tell.
+  echo(net, conn, running) else { net.drop(conn) }
+  net.drop(conn)
+}
+
+/// Sends back what comes, until the client or the server ends. Nothing more is
+/// read before it has gone back, so a client that does not read costs 4 KiB and
+/// nothing more.
+fn echo(net: Net, conn: Conn, running: Chan[Bool, max 1]) -> or NetError {
+  var got: Bytes[max 4096] = []
+  while true {
+    select within: 3600000 {
+      conn ready     -> {}
+      running        -> |_on| {}
+      running closed -> return
+      timeout        -> continue
+    }
+    let _ = net.read(conn, into: got, within: 1000)?
+    send(net, conn, xs: got)?
+    for x in got {
+      if x == STOP {
+        running.close()
+        return
+      }
+    }
+    got = []
+  }
+}
+
+fn send(net: Net, conn: Conn, xs: View[U8]) -> or NetError {
+  var at: Count = 0
+  while at < xs.len {
+    let n = net.write(conn, bytes: xs[at..], within: 60000)?
+    at = min(at + n, xs.len)
+  }
+}

@@ -1,0 +1,33 @@
+use cmmio
+
+fn read8(r: Region, at: Int in 0..=4294967295) -> U8 {
+  return cmmio.load8(r.base + at)
+}
+
+fn read16(r: Region, at: Int in 0..=4294967295) -> U16 {
+  return cmmio.load16(r.base + at)
+}
+
+fn read32(r: Region, at: Int in 0..=4294967295) -> U32 {
+  return cmmio.load32(r.base + at)
+}
+
+fn read64(r: Region, at: Int in 0..=4294967295) -> U64 {
+  return cmmio.load64(r.base + at)
+}
+
+fn write8(r: Region, at: Int in 0..=4294967295, value: U8) {
+  cmmio.store8(r.base + at, value)
+}
+
+fn write16(r: Region, at: Int in 0..=4294967295, value: U16) {
+  cmmio.store16(r.base + at, value)
+}
+
+fn write32(r: Region, at: Int in 0..=4294967295, value: U32) {
+  cmmio.store32(r.base + at, value)
+}
+
+fn write64(r: Region, at: Int in 0..=4294967295, value: U64) {
+  cmmio.store64(r.base + at, value)
+}

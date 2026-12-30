@@ -1,0 +1,305 @@
+use std.bytes
+use std.encoding.base64
+use std.internal.media_types
+use std.unicode.utf8
+
+/// An encoded word: =?charset?coding?text?=. `end` is 0 when there is none.
+type Word {
+  charset: bytes.Span
+  coding:  U8
+  text:    bytes.Span
+  end:     Int in 0..=2147483647
+}
+
+fn parse(xs: View[U8]) -> Media or MimeError {
+  let end = bytes.index_byte(xs, b: 0x3B) else xs.len
+  if end > xs.len { fail Malformed }
+  let kind = bytes.trim_space(xs[0..end])
+  if kind.at + kind.len > xs.len || !is_kind(xs[kind.at..kind.at + kind.len]) { fail Malformed }
+  var m = Media { kind, params: [] }
+  var at = end
+  while true {
+    at = skip(xs, at)
+    if at >= xs.len { return m }
+    if xs[at] != 0x3B { fail Malformed }
+    at = skip(xs, at: at + 1)
+    if at >= xs.len { return m }
+    let name = token_at(xs, at)?
+    at = skip(xs, at: name.at + name.len)
+    if at >= xs.len || xs[at] != 0x3D { fail Malformed }
+    at = skip(xs, at: at + 1)
+    let value = value_at(xs, at)?
+    at = value.at + value.len
+    twice(xs, m, name, value)?
+    m.params.push(Param { name, value }) else fail TooMany
+  }
+}
+
+fn param(xs: View[U8], m: Media, name: View[U8], out: inout Bytes) -> Bool or MimeError {
+  for p in m.params {
+    if p.name.at + p.name.len > xs.len || p.value.at + p.value.len > xs.len { fail Malformed }
+    if bytes.equal_ascii_fold(xs[p.name.at..p.name.at + p.name.len], b: name) {
+      unquote(xs[p.value.at..p.value.at + p.value.len], out)?
+      return true
+    }
+  }
+  return false
+}
+
+fn unquote(xs: View[U8], out: inout Bytes) -> or MimeError {
+  if xs.len < 2 || xs[0] != 0x22 {
+    out.append(xs) else fail NoMemory
+    return
+  }
+  var at: Int in 0..=2147483647 = 1
+  while at + 1 < xs.len {
+    // Some programs do not double the \ in the name of a Windows file.
+    if xs[at] == 0x5C && at + 2 < xs.len && special(xs[at + 1]) { at = at + 1 }
+    out.push(xs[at]) else fail NoMemory
+    at = at + 1
+  }
+}
+
+fn write_param(out: inout Bytes, name: View[U8], value: View[U8]) -> or MimeError {
+  if !is_token(name) { fail Malformed }
+  for c in value {
+    if (c < 32 && c != 9) || c >= 127 { fail Malformed }
+  }
+  out.append("; ") else fail NoMemory
+  out.append(name) else fail NoMemory
+  out.push(0x3D) else fail NoMemory
+  if is_token(value) {
+    out.append(value) else fail NoMemory
+    return
+  }
+  out.push(0x22) else fail NoMemory
+  for c in value {
+    if c == 0x22 || c == 0x5C { out.push(0x5C) else fail NoMemory }
+    out.push(c) else fail NoMemory
+  }
+  out.push(0x22) else fail NoMemory
+}
+
+fn type_by_extension(extension: View[U8]) -> Text[max 80] {
+  return media_types.by_name(extension)
+}
+
+fn detect(xs: View[U8]) -> Text[max 80] {
+  return media_types.by_bytes(xs)
+}
+
+fn decode_words(xs: View[U8], out: inout Bytes) -> or MimeError {
+  var at: Int in 0..=2147483647 = 0
+  // Spaces between two words are not in the text.
+  var after_word = false
+  while at < xs.len {
+    let start = bytes.index_from(xs, part: "=?", from: at) else break
+    let w = word_at(xs, at: start)
+    var plain: Bytes = []
+    let read = content(xs, w, out: plain)?
+    if start < at || start > xs.len { break }
+    if !read {
+      let end = if w.end > start && w.end <= xs.len { w.end } else { start + 2 }
+      out.append(xs[at..end]) else fail NoMemory
+      at = end
+      after_word = false
+      continue
+    }
+    if !after_word || !blank(xs[at..start]) { out.append(xs[at..start]) else fail NoMemory }
+    out.append(plain) else fail NoMemory
+    at = max(w.end, start + 2)
+    after_word = true
+  }
+  if at < xs.len { out.append(xs[at..]) else fail NoMemory }
+}
+
+fn encode_words(xs: View[U8], out: inout Bytes) -> or MimeError {
+  var plain = true
+  for c in xs {
+    if (c < 32 && c != 9) || c > 126 { plain = false }
+  }
+  if plain {
+    out.append(xs) else fail NoMemory
+    return
+  }
+  out.append("=?utf-8?q?") else fail NoMemory
+  var at: Int in 0..=2147483647 = 0
+  var have: Int in 0..=100 = 0
+  while at < xs.len {
+    let size = utf8.look(xs, at).size
+    let as_is = xs[at] == 32 || safe_in_name(xs[at])
+    let long: Int in 1..=12 = if as_is { 1 } else { size * 3 }
+    if have + long > 63 {
+      out.append("?= =?utf-8?q?") else fail NoMemory
+      have = 0
+    }
+    for i in 0..size {
+      if at + i < xs.len { quoted(xs[at + i], as_is, out)? }
+    }
+    have = min(have + long, 100)
+    at = at + size
+  }
+  out.append("?=") else fail NoMemory
+}
+
+/// What an encoded word can have as it is, wherever it stands: RFC 2047 allows
+/// no more in the name of an address.
+fn safe_in_name(c: U8) -> Bool {
+  if (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) { return true }
+  return bytes.index_byte("!*+-/", b: c) != none
+}
+
+fn special(c: U8) -> Bool {
+  return bytes.index_byte("()<>@,;:\\\"/[]?=", b: c) != none
+}
+
+fn in_token(c: U8) -> Bool {
+  return c > 32 && c < 127 && !special(c)
+}
+
+fn is_token(xs: View[U8]) -> Bool {
+  for c in xs {
+    if !in_token(c) { return false }
+  }
+  return xs.len > 0
+}
+
+/// "text/html", or one word as a Content-Disposition has it.
+fn is_kind(xs: View[U8]) -> Bool {
+  let slash = bytes.index_byte(xs, b: 0x2F) else return is_token(xs)
+  return is_token(xs[0..slash]) && is_token(xs[slash + 1..])
+}
+
+fn skip(xs: View[U8], at: Int in 0..=4294967295) -> Int in 0..=2147483647 {
+  var p: Int in 0..=2147483647 = min(at, xs.len)
+  while p < xs.len && (xs[p] == 32 || (xs[p] >= 9 && xs[p] <= 13)) { p = p + 1 }
+  return p
+}
+
+fn token_at(xs: View[U8], at: Int in 0..=2147483647) -> bytes.Span or MimeError
+  ensures result.at + result.len <= xs.len
+{
+  var end = at
+  while end < xs.len && in_token(xs[end]) { end = end + 1 }
+  if end == at || end > xs.len { fail Malformed }
+  return bytes.Span { at, len: end - at }
+}
+
+/// A token, or text in quotes.
+fn value_at(xs: View[U8], at: Int in 0..=2147483647) -> bytes.Span or MimeError
+  ensures result.at + result.len <= xs.len
+{
+  if at >= xs.len { fail Malformed }
+  if xs[at] != 0x22 { return token_at(xs, at)? }
+  var end: Int in 1..=2147483648 = at + 1
+  while end < xs.len && xs[end] != 0x22 {
+    if xs[end] == 10 || xs[end] == 13 { fail Malformed }
+    if xs[end] == 0x5C && end + 1 < xs.len && special(xs[end + 1]) { end = end + 1 }
+    end = end + 1
+  }
+  if end >= xs.len { fail Malformed }
+  return bytes.Span { at, len: end + 1 - at }
+}
+
+/// A name may come again only with the same value.
+fn twice(xs: View[U8], m: Media, name: bytes.Span, value: bytes.Span) -> or MimeError
+  requires name.at + name.len <= xs.len && value.at + value.len <= xs.len
+{
+  for p in m.params {
+    if p.name.at + p.name.len > xs.len || p.value.at + p.value.len > xs.len { fail Malformed }
+    if !bytes.equal_ascii_fold(xs[p.name.at..p.name.at + p.name.len], b: xs[name.at..name.at + name.len]) { continue }
+    var a: Bytes = []
+    var b: Bytes = []
+    unquote(xs[p.value.at..p.value.at + p.value.len], out: a)?
+    unquote(xs[value.at..value.at + value.len], out: b)?
+    if a != b { fail Malformed }
+  }
+}
+
+fn blank(xs: View[U8]) -> Bool {
+  for c in xs {
+    if c != 32 && c != 9 && c != 10 && c != 13 { return false }
+  }
+  return true
+}
+
+fn word_at(xs: View[U8], at: Int in 0..=2147483647) -> Word {
+  let nothing = bytes.Span { at: 0, len: 0 }
+  let no_word = Word { charset: copy(nothing), coding: 0, text: nothing, end: 0 }
+  let set_end = bytes.index_from(xs, part: "?", from: min(at + 2, 2147483647)) else return no_word
+  if set_end + 4 > xs.len || set_end < at + 2 || xs[set_end + 2] != 0x3F { return no_word }
+  let from = set_end + 3
+  let end = bytes.index_from(xs, part: "?=", from) else return no_word
+  if end < from { return no_word }
+  return Word { charset: bytes.Span { at: at + 2, len: set_end - at - 2 }, coding: xs[set_end + 1], text: bytes.Span { at: from, len: end - from }, end: end + 2 }
+}
+
+/// What a word stands for; false when it cannot be read.
+fn content(xs: View[U8], w: Word, out: inout Bytes) -> Bool or MimeError {
+  if w.end == 0 || w.charset.at + w.charset.len > xs.len || w.text.at + w.text.len > xs.len { return false }
+  let latin = bytes.equal_ascii_fold(xs[w.charset.at..w.charset.at + w.charset.len], b: "iso-8859-1")
+  let ascii = bytes.equal_ascii_fold(xs[w.charset.at..w.charset.at + w.charset.len], b: "us-ascii")
+  if !latin && !ascii && !bytes.equal_ascii_fold(xs[w.charset.at..w.charset.at + w.charset.len], b: "utf-8") { return false }
+  var raw: Bytes = []
+  if w.coding == 0x42 || w.coding == 0x62 {
+    base64.decode(xs[w.text.at..w.text.at + w.text.len], out: raw) else |e| {
+      if e == NoMemory { fail NoMemory }
+      return false
+    }
+  } else if w.coding == 0x51 || w.coding == 0x71 {
+    let fine = unquoted(xs[w.text.at..w.text.at + w.text.len], out: raw)?
+    if !fine { return false }
+  } else {
+    return false
+  }
+  for c in raw {
+    if c < 128 || (!latin && !ascii) {
+      out.push(c) else fail NoMemory
+    } else {
+      utf8.append_rune(if latin { c } else { 0xFFFD }, out) else fail NoMemory
+    }
+  }
+  return true
+}
+
+fn hex(c: U8) -> Int in 0..=16 {
+  if c >= 0x30 && c <= 0x39 { return c - 0x30 }
+  if c >= 0x41 && c <= 0x46 { return c - 0x41 + 10 }
+  if c >= 0x61 && c <= 0x66 { return c - 0x61 + 10 }
+  return 16
+}
+
+/// Reads text with =XX for a byte and _ for a space.
+fn unquoted(xs: View[U8], out: inout Bytes) -> Bool or MimeError {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    var c = xs[at]
+    if c == 0x3D {
+      if at + 2 >= xs.len { return false }
+      let high = hex(xs[at + 1])
+      let low = hex(xs[at + 2])
+      if high > 15 || low > 15 { return false }
+      c = high * 16 + low
+      at = at + 2
+    } else if c == 0x5F {
+      c = 32
+    } else if c > 126 || (c < 32 && c != 9 && c != 10 && c != 13) {
+      return false
+    }
+    out.push(c) else fail NoMemory
+    at = at + 1
+  }
+  return true
+}
+
+fn quoted(c: U8, as_is: Bool, out: inout Bytes) -> or MimeError {
+  if as_is {
+    out.push(if c == 32 { 0x5F } else { c }) else fail NoMemory
+    return
+  }
+  out.push(0x3D) else fail NoMemory
+  let high: Int in 0..=15 = c >> 4
+  let low: Int in 0..=15 = c & 15
+  out.push(if high < 10 { 0x30 + high } else { 0x37 + high }) else fail NoMemory
+  out.push(if low < 10 { 0x30 + low } else { 0x37 + low }) else fail NoMemory
+}

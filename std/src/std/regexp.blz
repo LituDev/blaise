@@ -1,0 +1,223 @@
+use std.bytes
+use std.internal.reprog
+use std.internal.retree
+use std.unicode.utf8
+
+fn compile(pattern: View[U8]) -> Regexp or retree.RegexpError {
+  var p = reprog.Program { code: [], ranges: [], start: 0, groups: 1, prefix: [] }
+  var nodes: List[retree.Node] = []
+  var spans: List[retree.Name, max 9] = []
+  let root = retree.parse(pattern, p, nodes, names: spans)?
+  let done = inst(p, i: made(Match, x: 0, next: 0, y: 0))?
+  let end = inst(p, i: made(Save, x: 1, next: done, y: 0))?
+  let body = emit(nodes, i: root, then: end, p)?
+  p.start = inst(p, i: made(Save, x: 0, next: body, y: 0))?
+  start_of(p)?
+  var chars: Bytes[max 256] = []
+  var names: List[Name, max 9] = []
+  for s in spans {
+    let at = chars.len
+    if s.at + s.len > pattern.len || at > 255 { fail TooBig }
+    chars.append(pattern[s.at..s.at + s.len]) else fail TooBig
+    names.push(Name { at, len: s.len, group: s.group }) else fail TooBig
+  }
+  return Regexp { program: p, names, chars }
+}
+
+fn find(re: Regexp, xs: View[U8]) -> reprog.Match? {
+  return reprog.run(re.program, xs, from: 0)
+}
+
+fn matches(re: Regexp, xs: View[U8]) -> Bool {
+  return reprog.run(re.program, xs, from: 0) != none
+}
+
+fn search() -> Search {
+  return Search { at: 0, last: none }
+}
+
+fn next(re: Regexp, xs: View[U8], s: inout Search) -> reprog.Match? {
+  while s.at <= xs.len {
+    let m = reprog.run(re.program, xs, from: s.at) else {
+      s.at = min(xs.len + 1, 2147483647)
+      return none
+    }
+    let all = m.groups[0] else return none
+    let end = min(all.at + all.len, 2147483647)
+    // One of nothing, right after another match, does not count.
+    let counts = !(end == s.at && s.last == some(all.at))
+    if end == s.at {
+      s.at = if s.at < xs.len { s.at + utf8.look(xs, at: s.at).size } else { min(s.at + 1, 2147483647) }
+    } else {
+      s.at = end
+    }
+    s.last = some(end)
+    if counts { return some(m) }
+    if s.at == 2147483647 { return none }
+  }
+  return none
+}
+
+fn group(re: Regexp, name: View[U8]) -> Int in 1..=9? {
+  for n in re.names {
+    if n.at + n.len <= re.chars.len && bytes.equal(re.chars[n.at..n.at + n.len], b: name) { return some(n.group) }
+  }
+  return none
+}
+
+fn replace_all(re: Regexp, xs: View[U8], with: View[U8], out: inout Bytes) -> or NoMemory {
+  var s = search()
+  var copied: Int in 0..=2147483647 = 0
+  while next(re, xs, s) is some(m) {
+    let all = m.groups[0] else return
+    if copied <= all.at && all.at <= xs.len { out.append(xs[copied..all.at])? }
+    expand(re, xs, m, with, out)?
+    copied = min(all.at + all.len, 2147483647)
+  }
+  if copied <= xs.len { out.append(xs[copied..])? }
+}
+
+fn quote_meta(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  for x in xs {
+    if bytes.index_byte("\\.+*?()|[]{}^$", b: x) != none { out.push(0x5C)? }
+    out.push(x)?
+  }
+}
+
+/// Adds `with`, its $ replaced by what they stand for.
+fn expand(re: Regexp, xs: View[U8], m: reprog.Match, with: View[U8], out: inout Bytes) -> or NoMemory {
+  var at: Int in 0..=2147483647 = 0
+  while at < with.len {
+    if with[at] != 0x24 {
+      out.push(with[at])?
+      at = at + 1
+      continue
+    }
+    if at + 1 < with.len && with[at + 1] == 0x24 {
+      out.push(0x24)?
+      at = at + 2
+      continue
+    }
+    let braces = at + 1 < with.len && with[at + 1] == 0x7B
+    let from: Int in 0..=2147483647 = if braces { at + 2 } else { at + 1 }
+    let end = word_end(with, from)
+    if end <= from || end > with.len || (braces && (end >= with.len || with[end] != 0x7D)) {
+      out.push(0x24)?
+      at = at + 1
+      continue
+    }
+    let which = number_or_name(re, name: with[from..end])
+    let place = if which is some(g) { m.groups[g] } else { none }
+    if place is some(s) {
+      if s.at + s.len <= xs.len { out.append(xs[s.at..s.at + s.len])? }
+    }
+    at = if braces { end + 1 } else { end }
+  }
+}
+
+fn word_end(xs: View[U8], from: Int in 0..=2147483647) -> Int in 0..=2147483647 {
+  var end = from
+  while end < xs.len {
+    let c = xs[end]
+    let low = c | 32
+    if c != 0x5F && !(c >= 0x30 && c <= 0x39) && !(low >= 0x61 && low <= 0x7A) { break }
+    end = end + 1
+  }
+  return end
+}
+
+fn number_or_name(re: Regexp, name: View[U8]) -> Int in 0..=9? {
+  var digits = true
+  for c in name {
+    if c < 0x30 || c > 0x39 { digits = false }
+  }
+  if !digits { return group(re, name) }
+  if name.len == 1 { return some(clamp(name[0] - 0x30, lo: 0, hi: 9)) }
+  return none
+}
+
+fn made(op: reprog.Op, x: Int in 0..=1114111, next: Int in 0..=511, y: Int in 0..=511) -> reprog.Inst {
+  return reprog.Inst { op, x, next, y }
+}
+
+fn inst(p: inout reprog.Program, i: reprog.Inst) -> Int in 0..=511 or retree.RegexpError {
+  let at = p.code.len
+  if at > 511 { fail TooBig }
+  p.code.push(copy(i)) else fail TooBig
+  return at
+}
+
+/// Adds the instructions of node `i`, which go on at `then`, and gives the
+/// first. Written from the end, no jump has to be filled in later but those of
+/// a loop.
+fn emit(nodes: List[retree.Node], i: Int in 0..=2147483647, then: Int in 0..=511, p: inout reprog.Program) -> Int in 0..=511 or retree.RegexpError
+  recurses max 200 else TooBig
+{
+  var at = i
+  var to = then
+  while at < nodes.len && nodes[at].kind == Cat {
+    to = emit(nodes, i: nodes[at].b, then: to, p)?
+    at = nodes[at].a
+  }
+  if at >= nodes.len { fail TooBig }
+  let n = nodes[at]
+  if n.kind == Empty || (n.kind == Repeat && n.most == 0) { return to }
+  if n.kind == One { return inst(p, i: made(n.op, x: n.x, next: to, y: n.y)) }
+  if n.kind == Group {
+    if n.x == 0 { return emit(nodes, i: n.a, then: to, p) }
+    let end = inst(p, i: made(Save, x: min(n.x * 2 + 1, 19), next: to, y: 0))?
+    let body = emit(nodes, i: n.a, then: end, p)?
+    return inst(p, i: made(Save, x: min(n.x * 2, 19), next: body, y: 0))
+  }
+  if n.kind == Alt {
+    var ways = emit(nodes, i: n.b, then: to, p)?
+    var left = n.a
+    while left < nodes.len && nodes[left].kind == Alt {
+      ways = split(p, a: emit(nodes, i: nodes[left].b, then: to, p)?, b: ways, lazy: false)?
+      left = nodes[left].a
+    }
+    return split(p, a: emit(nodes, i: left, then: to, p)?, b: ways, lazy: false)
+  }
+  var copies = n.least
+  var first = to
+  if n.most == 1001 {
+    let again = inst(p, i: made(Split, x: 0, next: 0, y: 0))?
+    let body = emit(nodes, i: n.a, then: again, p)?
+    if again < p.code.len { p.code[again] = made(Split, x: 0, next: if n.lazy { to } else { body }, y: if n.lazy { body } else { to }) }
+    // What can match nothing is tried once before it is gone round again: the
+    // groups in it are then as Perl has them.
+    let once = n.least > 0 || (n.a < nodes.len && nodes[n.a].empty)
+    first = if once { body } else { again }
+    if n.least == 0 && once { first = split(p, a: body, b: to, lazy: n.lazy)? }
+    copies = max(n.least - 1, 0)
+  } else {
+    for _k in n.least..n.most { first = split(p, a: emit(nodes, i: n.a, then: first, p)?, b: to, lazy: n.lazy)? }
+  }
+  for _k in 0..copies { first = emit(nodes, i: n.a, then: first, p)? }
+  return first
+}
+
+/// Goes on at `a`, and second at `b`, or the other way round.
+fn split(p: inout reprog.Program, a: Int in 0..=511, b: Int in 0..=511, lazy: Bool) -> Int in 0..=511 or retree.RegexpError {
+  return inst(p, i: made(Split, x: 0, next: if lazy { b } else { a }, y: if lazy { a } else { b }))
+}
+
+/// Finds the characters that every match starts with, or the first of them.
+fn start_of(p: inout reprog.Program) -> or retree.RegexpError {
+  var pc = p.start
+  var c: Bytes = []
+  for _i in 0..70 {
+    if pc >= p.code.len { return }
+    let i = p.code[pc]
+    if i.op != Char && i.op != Save { return }
+    if i.op == Char {
+      c = []
+      // Half of a surrogate pair cannot be written, nor be in a text.
+      if utf8.rune_len(i.x) == 0 { return }
+      utf8.append_rune(i.x, out: c) else fail TooBig
+      if p.prefix.len + c.len > 64 { return }
+      p.prefix.append(c) else fail TooBig
+    }
+    pc = i.next
+  }
+}

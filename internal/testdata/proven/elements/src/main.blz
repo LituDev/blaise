@@ -1,0 +1,54 @@
+// Facts the checker keeps about collections in loops: a remainder by a
+// length stays below it, and writing a field of an element keeps the
+// length, the other fields and the other elements.
+
+type Sub {
+  from:   Int in 0..=1024
+  to:     Int in 0..=1024
+  closed: Bool
+}
+
+fn around(ring: List[Int in 0..=100, max 1024]) -> Int in 0..=102400 {
+  var sum: Int in 0..=102400 = 0
+  for i in 0..ring.len {
+    sum = sum + ring[(i + 1) % ring.len]
+  }
+  return sum
+}
+
+fn trim(subs: inout List[Sub, max 16]) {
+  for i in 0..subs.len {
+    if subs[i].closed && subs[i].to > subs[i].from + 1 {
+      subs[i].to = subs[i].to - 1
+    }
+    if subs[i].closed && subs[i].to < subs[i].from + 3 {
+      subs[i].closed = false
+    }
+  }
+}
+
+fn first_big(xs: List[Int in 0..=100, max 8]) -> Int in -1..=7 {
+  var found: Int in -1..=7 = -1
+  for i in 0..xs.len {
+    if xs[i] > 50 {
+      found = i
+      break
+    }
+  }
+  return found
+}
+
+fn main(sys: System) -> Exit {
+  var subs: List[Sub, max 16] = []
+  subs.push(Sub { from: 0, to: 5, closed: true }) else {
+    sys.stderr.write_line("no room")
+    return Exit.Failure
+  }
+  trim(subs)
+  if around([1, 2, 3]) != 6 || first_big([1, 60, 2]) != 1 || subs[0].to != 4 {
+    sys.stderr.write_line("wrong result")
+    return Exit.Failure
+  }
+  sys.stdout.write_line("elements ok")
+  return Exit.Success
+}

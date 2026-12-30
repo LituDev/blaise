@@ -1,0 +1,152 @@
+use sdl
+use drift.game
+
+// SDL scancodes.
+const KEY_A: Int in 0..=511 = 4
+const KEY_D: Int in 0..=511 = 7
+const KEY_RETURN: Int in 0..=511 = 40
+const KEY_ESCAPE: Int in 0..=511 = 41
+const KEY_SPACE: Int in 0..=511 = 44
+const KEY_RIGHT: Int in 0..=511 = 79
+const KEY_LEFT: Int in 0..=511 = 80
+
+/// What the environment asks for.
+type Settings {
+  shot:       Text[max 256]
+  last_frame: Int in 0..=1000000
+  auto:       Bool
+  sync:       Bool
+  bench:      Int in 0..=100000000
+}
+
+error Trouble {
+  BadSetting(Text[max 32])
+  Setup(Text[max 32])
+  Clock // SDL_GetTicks went backwards
+}
+
+/// Plays until the window closes or escape is pressed. With DRIFT_SHOT set,
+/// saves frame DRIFT_FRAMES there as a BMP and stops; DRIFT_AUTO=true lets
+/// the game steer itself; DRIFT_VSYNC=false draws as fast as it can;
+/// DRIFT_BENCH=n runs n steps of the game with no drawing and prints the time.
+/// A setting that is present but malformed stops the program.
+fn main(sys: System) -> Exit
+  writes game.world, game.rocks, game.sparks, game.stars, game.bits
+{
+  let cfg = settings(sys.env) else |e| return report(sys.stderr, e)
+  run(sys.stdout, err: sys.stderr, cfg) else |e| return report(sys.stderr, e)
+  return Exit.Success
+}
+
+/// Reads the settings: one that is absent takes its default, one that is
+/// malformed is an error.
+fn settings(env: Env) -> Settings or Trouble {
+  let shot: Text[max 256] = env.parse("DRIFT_SHOT") else |e| match e {
+    Absent  -> ""
+    Invalid -> fail BadSetting("DRIFT_SHOT")
+  }
+  let last_frame: Int in 0..=1000000 = env.parse("DRIFT_FRAMES") else |e| match e {
+    Absent  -> 0
+    Invalid -> fail BadSetting("DRIFT_FRAMES")
+  }
+  let auto: Bool = env.parse("DRIFT_AUTO") else |e| match e {
+    Absent  -> false
+    Invalid -> fail BadSetting("DRIFT_AUTO")
+  }
+  let sync: Bool = env.parse("DRIFT_VSYNC") else |e| match e {
+    Absent  -> true
+    Invalid -> fail BadSetting("DRIFT_VSYNC")
+  }
+  let bench: Int in 0..=100000000 = env.parse("DRIFT_BENCH") else |e| match e {
+    Absent  -> 0
+    Invalid -> fail BadSetting("DRIFT_BENCH")
+  }
+  return Settings { shot, last_frame, auto, sync, bench }
+}
+
+/// Opens the window, then benchmarks or plays.
+fn run(out: Out, err: Out, cfg: Settings) -> or Trouble
+  writes game.world, game.rocks, game.sparks, game.stars, game.bits
+{
+  sdl.init() else fail Setup("SDL_Init")
+  var win = sdl.create_window("Drift", w: 960, h: 720) else fail Setup("a window")
+  var ren = sdl.create_renderer(win) else fail Setup("a renderer")
+  sdl.logical_size(ren, w: 640, h: 480) else fail Setup("the logical size")
+  // The game is playable without these two: say so and carry on.
+  sdl.blend(ren) else |e| warn(err, what: "blending", why: e)
+  if cfg.sync { sdl.vsync(ren, on: 1) else |e| warn(err, what: "vsync", why: e) }
+
+  let seed: U32 = narrow(sdl.ticks() % 4294967296) else 1
+  game.setup(seed)
+  if cfg.bench > 0 {
+    let start = sdl.ticks()
+    for _i in 0..cfg.bench { game.step(game.pilot(), dt: 0.016) }
+    out.write("steps took ms: ")
+    let end = sdl.ticks()
+    if end < start { fail Clock }
+    out.write_line(describe(end - start))
+  } else {
+    play(ren, cfg)?
+  }
+  sdl.quit()
+}
+
+/// The frames, until the window closes, escape is pressed or the screenshot
+/// is taken.
+fn play(ren: inout sdl.Renderer, cfg: Settings) -> or Trouble
+  writes game.world, game.rocks, game.sparks, game.stars, game.bits
+{
+  var last = sdl.ticks()
+  var frame: Int in 0..=1000000 = 0
+  while true {
+    sdl.pump()
+    if sdl.quit_requested() || sdl.key_down(KEY_ESCAPE) { break }
+    var input = game.Input {
+      left: sdl.key_down(KEY_LEFT) || sdl.key_down(KEY_A),
+      right: sdl.key_down(KEY_RIGHT) || sdl.key_down(KEY_D),
+      start: sdl.key_down(KEY_SPACE) || sdl.key_down(KEY_RETURN)
+    }
+    sdl.flush()
+    if cfg.auto { input = game.pilot() }
+
+    let now = sdl.ticks()
+    var dt: F32 = 0.016
+    if now < last { fail Clock }
+    if cfg.shot.len == 0 { dt = to_f32(min(now - last, 50)) / 1000.0 }
+    last = now
+    game.step(input, dt)
+    game.draw(ren) else fail Setup("a frame")
+
+    if cfg.shot.len > 0 && frame >= cfg.last_frame {
+      var pixels = sdl.read_pixels(ren) else fail Setup("the pixels")
+      sdl.save_bmp(pixels, path: cfg.shot) else fail Setup("the screenshot")
+      break
+    }
+    sdl.present(ren) else fail Setup("a frame")
+    if frame < 1000000 { frame = frame + 1 }
+  }
+}
+
+/// Says on `err` that SDL refused something the game can do without.
+fn warn(err: Out, what: Text[max 32], why: sdl.SdlError) {
+  err.write("drift: SDL could not set up ")
+  err.write(what)
+  err.write(": ")
+  err.write_line(describe(why))
+}
+
+/// Says on `err` what stopped the program.
+fn report(err: Out, e: Trouble) -> Exit {
+  match e {
+    BadSetting(name) -> {
+      err.write("drift: not a valid value in ")
+      err.write_line(name)
+    }
+    Setup(what) -> {
+      err.write("drift: SDL could not set up ")
+      err.write_line(what)
+    }
+    Clock -> err.write_line("drift: the SDL clock went backwards")
+  }
+  return Exit.Failure
+}

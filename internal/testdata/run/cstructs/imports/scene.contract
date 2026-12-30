@@ -1,0 +1,31 @@
+import cpp "scene.h" {
+  type V3 = struct "v3" {
+    x: F32
+    y: F32
+    z: F32
+  }
+
+  type Camera = struct "camera" {
+    position: V3
+    target:   V3
+    matrix:   Array[F32, 4] = "viewMatrix"
+    kind:     Int in 0..=1
+  }
+
+  type Vertex = struct "vertex" {
+    at:    V3
+    color: Array[U8, 4]
+  }
+
+  fn new() -> Camera
+    = "camera_new()"
+    nothrow
+
+  fn move_by(c: inout Camera, by: F32)
+    = "camera_move($c.ptr, $by)"
+    nothrow
+
+  fn sum(xs: View[Vertex]) -> F32
+    = "scene_sum($xs.ptr, static_cast<int>($xs.len))"
+    nothrow
+}

@@ -1,0 +1,2 @@
+/// Juliet: CWE478_Missing_Default_Case_in_Switch__basic_01.c
+fn cwe478_basic_01_good(seed: U32) -> U8

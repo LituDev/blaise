@@ -1,0 +1,5 @@
+fn twice(xs: inout List[U32]) -> or NoMemory
+
+fn whole(xs: inout Array[U32, 40]) -> U32
+
+fn viewed(xs: inout Array[U32, 40]) -> U32

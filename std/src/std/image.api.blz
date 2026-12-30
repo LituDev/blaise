@@ -1,0 +1,25 @@
+// Pictures in memory: four bytes for each pixel, red, green, blue and how solid
+// it is, 255 for wholly, a row after another from the top. std.image.png,
+// std.image.jpeg and std.image.gif read and write them.
+
+type Size {
+  width:  Int in 1..=65535
+  height: Int in 1..=65535
+}
+
+/// Does nothing, and says false, when the pixels are not as many as the sizes
+/// say, or the part is not wholly inside.
+fn crop(pixels: View[U8], size: Size, x: Int in 0..=65535, y: Int in 0..=65535, part: Size, out: inout Bytes) -> Bool or NoMemory
+
+/// Draws `top` over `pixels` with its upper left corner at x and y. What is
+/// outside is left out.
+fn draw(pixels: inout View[U8], size: Size, top: View[U8], of: Size, x: Int in -65535..=65535, y: Int in -65535..=65535)
+  requires pixels.len == size.width * size.height * 4 && top.len == of.width * of.height * 4
+
+example "half red over white" {
+  var white: Array[U8, 4] = filled(255)
+  let red: Array[U8, 4] = [255, 0, 0, 128]
+  let one = Size { width: 1, height: 1 }
+  draw(white, size: one, top: red, of: one, x: 0, y: 0)
+  expect white[0] == 255 && white[1] == 127 && white[3] == 255
+}

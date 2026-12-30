@@ -1,0 +1,30 @@
+// A group whose tasks have a connection each holds fewer of them than there are sockets.
+fn main(sys: System) -> Exit {
+  serve(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn serve(sys: System) -> or NetError {
+  let listener = sys.net.listen(0)?
+  var clients: Tasks[max 8] = tasks()
+  var few: Tasks[max 7] = tasks()
+  let conn = sys.net.accept(listener, within: 10) else |e| {
+    clients.join(within: 0) else { sys.stderr.write_line("clients") }
+    few.join(within: 0) else { sys.stderr.write_line("few") }
+    fail e
+  }
+  go light hears(sys.net, conn) in clients else { sys.net.drop(conn) }
+  let other = sys.net.accept(listener, within: 10) else |e| {
+    clients.join(within: 0) else { sys.stderr.write_line("clients") }
+    few.join(within: 0) else { sys.stderr.write_line("few") }
+    fail e
+  }
+  go light hears(sys.net, conn: other) in few else { sys.net.drop(other) }
+  clients.join(within: 0) else { sys.stderr.write_line("clients") }
+  few.join(within: 0) else { sys.stderr.write_line("few") }
+}
+
+fn hears(net: Net, conn: Conn) { net.drop(conn) }

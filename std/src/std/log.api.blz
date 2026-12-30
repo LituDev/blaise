@@ -1,0 +1,21 @@
+// Lines for a log: when, how bad, and what.
+//
+// 2026-12-28T10:00:00.000Z INFO started port=8080
+
+enum Level { Debug, Info, Warn, Error }
+
+fn debug(out: Out, clock: Clock, what: View[U8])
+
+fn info(out: Out, clock: Clock, what: View[U8])
+
+fn warn(out: Out, clock: Clock, what: View[U8])
+
+fn error_line(out: Out, clock: Clock, what: View[U8])
+
+/// Adds ` key=value` to a line that is being made, the value in quotes when it
+/// has blanks or quotes in it. What does not fit is left out.
+fn field(line: inout Text[max 4096], key: View[U8], value: View[U8])
+
+/// One line, whole, whatever other tasks write. Line ends in `what` are written
+/// as spaces, so that no one can forge another.
+fn write(out: Out, clock: Clock, level: Level, what: View[U8])

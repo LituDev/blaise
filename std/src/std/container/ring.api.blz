@@ -1,0 +1,17 @@
+// The last N values, and no more: a new one takes the place of the oldest.
+
+type Ring[T, max N] {
+  items: List[T, max N]
+  /// Where the oldest is, once the ring is full.
+  first: Int in 0..=2147483647
+}
+
+fn new[T, max N]() -> Ring[T, max N]
+
+/// Puts x in, and gives the one it took the place of.
+fn push[T, max N](r: inout Ring[T, max N], x: T) -> T?
+
+fn len[T, max N](r: Ring[T, max N]) -> U32
+
+/// The one `back` places from the oldest, which is 0.
+fn get[T, max N](r: Ring[T, max N], back: Int in 0..=2147483647) -> T?

@@ -1,0 +1,72 @@
+// A returned value owes the ensures whatever form the return takes; each
+// promise here is false. A result an ensures could not be checked against
+// was once skipped, so these were accepted (a returned optional from a
+// built-in call has no tracked presence of its own).
+
+type Mark {
+  at: U8
+}
+
+error Oops { Bad }
+
+fn maybe(x: U8) -> U8?
+  ensures result == none || x > 3
+{
+  if x > 3 { return some(x) }
+  return none
+}
+
+fn val_or(x: U8) -> U8 or Oops
+  ensures result > 3
+{
+  if x > 3 { return x }
+  fail Bad
+}
+
+/// get(0) is none when the list is empty.
+fn get_forwarded(xs: List[U8, max 4]) -> U8?
+  ensures result != none
+{
+  return xs.get(0)
+}
+
+/// Nor is anything known of its value.
+fn get_value(xs: List[U8, max 4]) -> U8?
+  ensures (result else 0) > 100
+{
+  return xs.get(0)
+}
+
+fn pop_forwarded(xs: inout List[U8, max 4]) -> U8?
+  ensures result != none
+{
+  return xs.pop()
+}
+
+fn user_forwarded(x: U8) -> U8?
+  ensures result != none
+{
+  return maybe(x)
+}
+
+fn result_forwarded(x: U8) -> U8 or Oops
+  ensures result > 9
+{
+  return val_or(x)
+}
+
+fn mark(x: U8) -> Mark or Oops
+  ensures result.at <= x
+{
+  if x == 0 { fail Bad }
+  return Mark { at: x }
+}
+
+// A record's field facts survive a join only from the branches that give
+// it: the second branch's value is not bounded by x.
+fn mark_joined(x: U8, y: U8) -> U8 or Oops
+  ensures result <= x
+{
+  let m = if y < 10 { mark(x)? } else { Mark { at: y } }
+  return m.at
+}

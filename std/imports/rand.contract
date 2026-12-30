@@ -1,0 +1,8 @@
+// std.crypto.rand: numbers that nobody can guess, from the operating system.
+import cpp "random" {
+  /// Fills `out`: for keys, nonces and names that must not be guessed.
+  fn fill(sys: System, out: inout Array[U8, 32])
+    = "[](std::uint8_t* p) { std::random_device d; for (int i = 0; i < 8; i++) { const std::uint32_t x = d(); std::memcpy(p + i * 4, &x, 4); } }($out.ptr)"
+    nothrow
+    never blocks from docs
+}

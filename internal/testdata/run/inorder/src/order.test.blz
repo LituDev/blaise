@@ -1,0 +1,164 @@
+// A statement runs from left to right (spec 6.1.1): the element that is written is
+// found before the value is made. Each list has two elements, so that the index is
+// proven, and would be 2 the other way round.
+
+type Row {
+  n: U32
+}
+
+type Num {
+  n: U32
+}
+
+state at: Num = Num { n: 0 }
+
+/// 1, 0, 1, 0 and so on.
+fn step() -> Int in 0..=1
+  writes at
+{
+  at.n = (at.n % 2 + 1) % 2
+  return at.n
+}
+
+fn add(to: inout U32, n: U32) { to = max(to, n) }
+
+fn nines(to: inout View[U32]) {
+  for k in 0..to.len { to[k] = 9 }
+}
+
+test "a number" {
+  var i: U32 = 0
+  var ns: Array[U32, 2] = [0, 0]
+  ns[bump(i)] = bump(i)
+  expect ns[1] == 2
+}
+
+test "what an if gives" {
+  var i: U32 = 0
+  var ns: Array[U32, 2] = [0, 0]
+  ns[bump(i)] = if i == 1 { bump(i) } else { 77 }
+  expect ns[1] == 2
+}
+
+test "a list and a queue" {
+  var i: U32 = 0
+  var xs: Array[List[U32, max 4], 2] = filled([])
+  xs[bump(i)] = [bump(i)]
+  expect xs[1] == [2]
+  i = 0
+  var qs: Array[Queue[U32, max 4], 2] = filled([])
+  qs[bump(i)] = [bump(i)]
+  expect qs[1].len == 1
+}
+
+test "push and append" {
+  var i: U32 = 0
+  var xs: Array[List[U32, max 4], 2] = filled([])
+  xs[bump(i)].push(bump(i)) else fail
+  expect xs[1] == [2]
+  i = 0
+  let from: List[U32, max 4] = [5, 6, 7]
+  xs = filled([])
+  xs[bump(i)].append(from[0..bump(i)]) else fail
+  expect xs[1] == [5, 6]
+  i = 0
+  xs = filled([])
+  xs[bump(i)].append(two(i)) else fail
+  expect xs[1] == [2, 2]
+}
+
+test "a text" {
+  var i: U32 = 0
+  var ts: Array[Text[max 200], 2] = filled("")
+  ts[bump(i)].append(describe(bump(i))) else fail
+  expect ts[1] == "2"
+}
+
+test "nested" {
+  var i: U32 = 0
+  var ns: Array[Array[U32, 3], 2] = filled([0, 0, 0])
+  ns[bump(i)][bump(i)] = bump(i)
+  expect ns[1][2] == 3
+}
+
+test "field" {
+  var i: U32 = 0
+  var rs: Array[Row, 2] = filled(Row { n: 0 })
+  rs[bump(i)].n = bump(i)
+  expect rs[1].n == 2
+}
+
+test "append_back" {
+  var i: U32 = 0
+  var xs: Array[Bytes[max 8], 2] = filled([1, 2, 3, 4])
+  if xs[1].len < 3 { fail }
+  xs[bump(i)].append_back(bump(i), count: bump(i)) else fail
+  expect xs[1] == [1, 2, 3, 4, 3, 4, 3]
+}
+
+test "truncate" {
+  var i: U32 = 0
+  var xs: Array[Bytes[max 8], 2] = filled([1, 2, 3, 4])
+  if xs[1].len < 2 { fail }
+  xs[bump(i)].truncate(bump(i) % 2)
+  expect xs[1].len == 0
+}
+
+test "set and inout" {
+  var i: U32 = 0
+  var ns: Array[U32, 2] = [0, 0]
+  put(ns[bump(i)], n: bump(i))
+  expect ns[1] == 2
+  i = 0
+  add(ns[bump(i)], n: bump(i) + 1)
+  expect ns[1] == 3
+}
+
+test "write_le" {
+  var i: U32 = 0
+  var xs: Array[Array[U8, 8], 2] = filled(filled(0))
+  let v: U16 = 513
+  write_le(xs[bump(i)], at: bump(i), value: v)
+  expect xs[1][2] == 1 && xs[1][3] == 2
+}
+
+// What is before the brackets is found once, and before the bounds.
+test "a part of an element" {
+  var i: U32 = 0
+  var xs: Array[Array[U32, 3], 2] = filled(filled(0))
+  nines(xs[bump(i)][0..2])
+  expect i == 1
+  expect xs[1][1] == 9 && xs[1][2] == 0
+  i = 0
+  nines(xs[bump(i)][bump(i)..])
+  expect i == 2
+  expect xs[1][2] == 9
+}
+
+test "a part that is read" {
+  var i: U32 = 0
+  let xs: Array[Array[U32, 3], 2] = [[1, 2, 3], [4, 5, 6]]
+  var ys: List[U32, max 3] = []
+  ys.append(xs[bump(i)][bump(i)..]) else fail
+  expect i == 2
+  expect ys == [6]
+}
+
+test "a state" {
+  at.n = 0
+  var ns: Array[U32, 2] = [0, 0]
+  ns[step()] = step() + 5
+  expect ns[1] == 5
+}
+
+test "a place found before a wait" {
+  let c: Chan[U32, max 2] = chan() else fail
+  let out: Chan[U32, max 2] = chan() else fail
+  let t = go light placed(c, out) else fail
+  c.send(7, within: 5000) else fail
+  c.send(8, within: 5000) else fail
+  c.send(9, within: 5000) else fail
+  let n = out.recv(within: 5000) else fail
+  t.join(within: 5000) else fail
+  expect n == 972
+}

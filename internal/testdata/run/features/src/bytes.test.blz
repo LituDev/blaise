@@ -1,0 +1,98 @@
+fn put_header(buf: inout Bytes[max 16], seq: U32)
+  requires buf.len >= 7
+  ensures buf.len == old(buf.len)
+{
+  buf[0] = 82
+  write_le(buf, at: 1, value: seq)
+  let kind: U16 = 513
+  write_be(buf, at: 5, value: kind)
+}
+
+test "writes are little or big endian, and keep the length" {
+  var buf: Bytes[max 16] = [0, 0, 0, 0, 0, 0, 0, 9]
+  put_header(buf, seq: 16909060)
+  expect buf.len == 8
+  expect buf == [82, 4, 3, 2, 1, 2, 1, 9]
+  let seq: U32 = read_le(buf, at: 1)
+  expect seq == 16909060
+  let kind: U16 = read_be(buf, at: 5)
+  expect kind == 513
+  let all: U32 = 4294967295
+  write_be(buf, at: 4, value: all)
+  let low: U16 = 65534
+  write_le(buf, at: 0, value: low)
+  expect buf == [254, 255, 3, 2, 255, 255, 255, 255]
+}
+
+test "an array is a byte buffer too" {
+  var a: Array[U8, 4] = [0, 0, 0, 0]
+  let v: U32 = 3405691582
+  write_be(a, at: 0, value: v)
+  expect a[0] == 202
+  expect a[3] == 190
+  let back: U32 = read_be(a, at: 0)
+  expect back == v
+}
+
+test "float bits round-trip" {
+  let x: F32 = -2.5
+  expect bits(x) == 3223322624
+  let half: F32 = from_bits(1069547520)
+  expect half == 1.5
+  let same: F32 = from_bits(bits(x))
+  expect same == x
+  let y: F64 = 1.0
+  expect bits(y) == 4607182418800017408
+  let neg: F64 = from_bits(bits(-y))
+  expect neg == -1.0
+}
+
+test "a loop variable keeps its value when the loop writes the buffer" {
+  var buf: Bytes[max 4] = [1, 2, 3, 4]
+  var seen: Bytes[max 4] = []
+  for x in buf {
+    let zero: U16 = 0
+    write_le(buf, at: 2, value: zero)
+    seen.push(x) else fail
+  }
+  expect seen == [1, 2, 3, 4]
+  expect buf == [1, 2, 0, 0]
+}
+
+test "a loop walks the collection as it was at entry" {
+  var xs: Bytes[max 8] = [1, 2, 3]
+  var n: Int in 0..=8 = 0
+  for x in xs {
+    xs.push(x) else fail
+    n = n + 1
+  }
+  expect n == 3
+  expect xs == [1, 2, 3, 1, 2, 3]
+}
+
+test "a literal assigned to its own list reads before it writes" {
+  var xs: Bytes[max 4] = [1, 2]
+  xs = [xs[1], xs[0], xs[1]]
+  expect xs == [2, 1, 2]
+  var a: Array[U8, 2] = [5, 6]
+  a = [a[1], a[0]]
+  expect a[0] == 6
+  expect a[1] == 5
+}
+
+test "signed integers reinterpret as two's complement" {
+  let m: I16 = -1
+  expect bits(m) == 65535
+  let lo: I16 = from_bits(32768)
+  expect lo == -32768
+  let hi: I16 = from_bits(32767)
+  expect hi == 32767
+  let b: I8 = -128
+  expect bits(b) == 128
+  let w: I32 = -2
+  expect bits(w) == 4294967294
+  let l: I64 = -9223372036854775808
+  expect bits(l) == 9223372036854775808
+  let minus: I64 = from_bits(18446744073709551615)
+  expect minus == -1
+}

@@ -1,0 +1,29 @@
+test "what C calls during a call writes state" {
+  expect ends([1, 2, 3]) == 14
+  expect sum.parts == 3
+  expect ends([1, 0, 3]) == 1
+}
+
+test "and during later calls" {
+  expect log.events == 0
+  expect poll(5) == 5
+  expect log.far == 2.0
+  expect log.name == "key"
+  expect poll(2) == 7
+}
+
+test "and on a thread, with a channel between" {
+  let p1 = play(0.5, times: 3) else fail
+  expect p1 == 0.5
+  let p2 = play(0.25, times: 1) else fail
+  expect p2 == 0.25
+}
+
+test "each test has a new channel" {
+  let p3 = play(0.5, times: 0) else fail
+  expect p3 == 0.0
+}
+
+test "and an empty one" {
+  expect levels.take() == none
+}

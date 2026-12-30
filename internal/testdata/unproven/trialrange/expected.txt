@@ -1,0 +1,1 @@
+src/t.blz:9:17: C013 at + 36893488147419103233 has range 36893488147419103233..=36893488147419107329, which does not fit I64 or U64, and nothing known here bounds it (expected a test that bounds it before this line, narrow(...) else ..., or a Wrap type)

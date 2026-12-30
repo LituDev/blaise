@@ -1,0 +1,33 @@
+// Stage 4 corpus: true contracts from realistic code. The checker must prove
+// every one of them (TestCheckClean); internal/testdata/unproven/contracts holds false ones.
+
+error ParseError { Short }
+
+fn need(buf: Bytes[max 1500], at: Int in 0..=1500, n: Int in 1..=16) -> Int in 0..=1500 or ParseError {
+  if buf.len - at < n { fail Short }
+  return at + n
+}
+
+fn two_fields(buf: Bytes[max 1500]) -> U16 or ParseError {
+  let a = need(buf, at: 0, n: 4)?
+  let b = need(buf, at: a, n: 2)?
+  return read_be(buf, at: b - 2)
+}
+
+fn halve(x: Int in 0..=1000) -> Int in 0..=500 {
+  return x / 2
+}
+
+fn quarter(x: Int in 0..=1000) -> Int in 0..=250 {
+  let h = halve(x)
+  return halve(h)
+}
+
+fn inc_twice(c: inout Int in 0..=100) {
+  bump2(c)
+  bump2(c)
+}
+
+fn bump2(c: inout Int in 0..=100) {
+  c = c + 1
+}

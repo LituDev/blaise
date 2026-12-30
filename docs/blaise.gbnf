@@ -1,0 +1,160 @@
+# Blaise source files in GBNF, for constrained generation (spec 18).
+#
+# `root` accepts a .blz, a .api.blz or a .contract file. The grammar is a
+# little looser than the compiler: it does not tell keywords from names,
+# does not check the section order, the naming rules or canonical
+# formatting, and lets comparisons chain. It is stricter in one corner: an
+# `if` expression takes no failure handler (bind it first, or parenthesise
+# it). Run `blaise fmt` on generated code.
+#
+# Whitespace follows the parser: a newline ends a statement, except inside
+# ( ) [ ] and record literals, before the `else` of a failure handler, and
+# before a clause of a function header.
+
+root ::= blank (contract | items)? blank
+
+# ---------------------------------------------------------------- layout
+
+sp      ::= [ \t]*
+sp1     ::= [ \t]+
+comment ::= "//" [^\n]*
+blank   ::= ([ \t\n] | comment)*
+# The end of one line and the indentation of the next, with blank lines and
+# comments between.
+nl      ::= sp comment? "\n" blank
+# Inside brackets, where newlines do not end anything.
+wn      ::= ([ \t\n] | comment)*
+
+# ---------------------------------------------------------------- tokens
+
+name    ::= [a-zA-Z_] [a-zA-Z0-9_]*
+path    ::= name ("." name)*
+int     ::= [0-9] [0-9_]* | "0x" [0-9a-fA-F_]+ | "0b" [01_]+
+float   ::= [0-9] [0-9_]* "." [0-9] [0-9_]*
+number  ::= int | float
+text    ::= "\"" ([^"\\\n] | "\\" [nrt\\"] | "\\u{" [0-9a-fA-F]+ "}")* "\""
+rangeop ::= "..=" | ".."
+size    ::= int | name
+
+# ---------------------------------------------------------------- items
+
+items ::= item (nl item)*
+item  ::= use | const | type-decl | enum-decl | table | state
+        | fn | test
+
+use       ::= "use" sp1 path
+const     ::= "const" sp1 name sp ":" sp type sp "=" sp expr
+type-decl ::= "type" sp1 name type-params? sp fields
+table     ::= "table" sp1 name sp ":" sp name "[" wn "max" sp1 size wn "]" (sp fields)?
+state     ::= "state" sp1 name sp ":" sp type sp "=" sp expr
+
+type-params ::= "[" wn type-param (wn "," wn type-param)* wn "]"
+type-param  ::= "max" sp1 name | name (sp ":" sp name (sp "+" sp name)*)?
+fields    ::= "{" blank (field (nl field)*)? blank "}"
+field     ::= name sp ":" sp type
+
+enum-decl ::= ("enum" | "error") sp1 name type-params? sp "{" blank
+              (variant (variant-sep variant)* (sp ",")?)? blank "}"
+variant   ::= name ("(" wn type (wn "," wn type)* (wn ",")? wn ")")? (sp "=" sp expr)?
+variant-sep ::= sp "," blank | nl
+
+fn        ::= fn-head (nl clause)* ((sp | nl) block)?
+fn-head   ::= "fn" sp1 name sp (type-params sp)? "(" wn params? wn ")" (sp "->" sp result-type)?
+params    ::= param (wn "," wn param)* (wn ",")?
+param     ::= (name sp1)? name sp ":" sp (("inout" | "sink" | "set") sp1)? type
+result-type ::= "or" sp1 type | type (sp1 "or" sp1 type)?
+clause    ::= ("requires" | "ensures") sp1 expr
+            | ("reads" | "writes") sp1 path (sp "," sp path)*
+            | "recurses" sp1 "max" sp1 size sp1 "else" sp1 name
+
+test      ::= ("test" | "example") sp1 text sp block
+
+# ---------------------------------------------------------------- contracts
+
+contract  ::= (use nl)* "import" sp1 ("cpp" | "process") sp1 text (sp1 "link" sp1 text)* sp "{" blank
+              (contract-item (nl contract-item)*)? blank "}"
+contract-item ::= const | enum-decl | owned | c-struct | type-decl | callback | foreign-fn
+owned     ::= "type" sp1 name sp "=" sp "owned" sp1 text sp1 "release" sp1 text (sp1 "never" sp1 "blocks" (sp1 origin)?)?
+c-struct  ::= "type" sp1 name sp "=" sp "struct" sp1 text sp c-fields
+c-fields  ::= "{" blank (c-field (nl c-field)*)? blank "}"
+c-field   ::= field (sp "=" sp text)?
+callback  ::= "callback" sp1 name sp "(" wn params? wn ")" (sp "->" sp type)? sp "=" sp text (nl callback-clause)*
+callback-clause ::= name (".ptr" | ".len")? sp "=" sp text
+            | ("during" sp1 ("call" | "library") | "on" sp1 "thread") (sp1 origin)?
+foreign-fn ::= fn-head nl "=" sp text (nl foreign-clause)*
+foreign-clause ::= (foreign-only | clause) (sp1 origin)?
+foreign-only ::= "result" sp1 result-test sp "->" sp name ("." name)?
+            | "sets" sp1 name ".len" sp "=" sp "result"
+            | ("nul" | "traps") sp "->" sp name "." name
+            | "timeout" sp1 [1-9] [0-9_]* sp1 "ms" sp "->" sp name "." name
+            | "throws" sp1 name
+            | "nothrow"
+            | "never" sp1 "blocks"
+            | "no" sp1 "library" sp1 "callbacks"
+result-test ::= "negative" | "zero" | "nonzero" | "null" | "false"
+origin    ::= "from" sp1 ("type" | "annotation" | "docs" | "inferred")
+
+# ---------------------------------------------------------------- types
+
+type      ::= "fn" sp "(" wn (type (wn "," wn type)* (wn ",")?)? wn ")" (sp "->" sp result-type)?
+            | "Int" sp1 "in" sp1 binary sp rangeop sp binary "?"?
+            | name ("." name)? ("[" wn type-arg (wn "," wn type-arg)* wn "]")? "?"?
+type-arg  ::= "max" sp1 size | int | type
+
+# ---------------------------------------------------------------- statements
+
+block     ::= "{" blank (stmt (nl stmt)*)? blank "}"
+stmt      ::= let | var | leave | expect | for | parallel | while | select | assign | expr
+let       ::= "let" sp1 name (sp ":" sp type)? sp "=" sp expr
+var       ::= "var" sp1 name (sp ":" sp type (sp "=" sp expr)? | sp "=" sp expr)
+leave     ::= "return" (sp1 expr)? | "fail" (sp1 expr)? | "break" | "continue"
+expect    ::= "expect" sp1 expr
+for       ::= "for" sp1 name (sp "," sp name)? sp1 "in" sp1 ("edit" sp1)?
+              binary (sp rangeop sp binary)? sp block
+# One argument of split is labelled size, or is a variable of that name (spec 9.1).
+parallel  ::= "parallel" sp1 "for" sp1 name sp1 "in" sp1 "split" "(" wn split-arg (wn "," wn split-arg)* (wn ",")? wn ")" sp block
+              (sp "in" sp1 "order" sp "|" name "|" sp block)?
+split-arg ::= (name sp ":" sp)? binary (sp rangeop sp binary)?
+while     ::= "while" sp1 cond sp block
+cond      ::= expr (sp1 "is" sp1 pattern)?
+# A select waits on channels and sockets (spec 13.5); its timeout arm is required.
+select    ::= "select" sp1 "within" sp ":" sp binary sp "{" blank sel-arm (nl sel-arm)* blank "}"
+sel-arm   ::= ("timeout" | postfix sp1 "closed" | postfix sp1 "ready" | postfix sp "<-" sp name) sp "->" sp (block | leave | expr)
+            | postfix sp "->" sp "|" name "|" sp (block | leave | expr)
+assign    ::= postfix sp ("=" | "+=" | "-=" | "*=") sp expr
+
+# ---------------------------------------------------------------- expressions
+
+# A failure handler; its `else` may start the next line, except after an
+# `if`, whose own `else` stays on the line of its `}`.
+expr      ::= binary handler? | if
+handler   ::= sp "?"
+            | (sp1 | nl) "else" sp1 (("|" name "|" sp)? (block | leave | expr))
+
+binary    ::= unary (sp binop sp unary)*
+binop     ::= "||" | "&&" | "==" | "!=" | "<=" | ">=" | "<" | ">"
+            | "|" | "^" | "&" | "<<" | ">>" | "+" | "-" | "*" | "/" | "%"
+unary     ::= ("-" | "!") unary | postfix
+postfix   ::= primary ("." name | call "?"? | index)*
+call      ::= "(" wn ((name sp ":" sp)? expr (wn "," wn (name sp ":" sp)? expr)* (wn ",")?)? wn ")"
+index     ::= "[" wn (binary | if) (sp rangeop (sp (binary | if))?)? wn "]"
+# A record literal follows a type name, which starts with a capital.
+record    ::= (name ".")? [A-Z] [a-zA-Z0-9_]* sp "{" wn (field-init (wn "," wn field-init)* (wn ",")?)? wn "}"
+field-init ::= name (sp ":" sp expr)?
+
+primary   ::= number | text | name | "." name | record
+            | ("some" | "old") "(" wn expr wn ")"
+            | "[" wn (expr (wn "," wn expr)* (wn ",")?)? wn "]"
+            | "(" wn expr (wn "," wn expr)* (wn ",")? wn ")"
+            | match
+            | "go" sp1 ("light" | "heavy") sp1 postfix (sp1 "in" sp1 postfix)?
+            | "heavy" sp1 postfix sp1 "within:" sp binary
+            | "fn" "(" wn (name (wn "," wn name)*)? wn ")" sp ("->" sp expr | block)
+if        ::= "if" sp1 cond sp block (sp "else" sp (if | block))?
+match     ::= "match" sp1 binary sp "{" blank (arm (nl arm)*)? blank "}"
+arm       ::= pattern sp "->" sp (block | leave | expr)
+
+pattern   ::= "_" | "none" | "some" "(" pattern ")"
+            | literal (sp rangeop sp literal)?
+            | path ("(" wn pattern (wn "," wn pattern)* wn ")")?
+literal   ::= "-"? number | text

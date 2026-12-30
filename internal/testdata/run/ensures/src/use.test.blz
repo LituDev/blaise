@@ -1,0 +1,19 @@
+test "half of a hundred is in the array" {
+  var xs: Array[U8, 51] = filled(0)
+  xs[50] = 9
+  expect pick(xs, n: 100) == 9
+  expect pick(xs, n: 0) == 0
+}
+
+test "a clamp below lo gives lo" {
+  var xs: Array[U8, 51] = filled(1)
+  xs[4] = 4
+  xs[30] = 30
+  expect floor_at(xs, n: -3, lo: 4) == 4
+  expect floor_at(xs, n: 30, lo: 4) == 30
+}
+
+test "the last byte comes back" {
+  expect last([1, 2, 3]) == some(3)
+  expect last([]) == none
+}

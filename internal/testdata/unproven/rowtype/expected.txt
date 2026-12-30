@@ -1,0 +1,3 @@
+src/m.blz:1:14: C016 table notes makes the type Note, and src/m.api.blz:4 declares Note too; give one of them another name
+src/m.blz:9:14: C016 table steps makes the type StepId, and src/m.api.blz:8 declares StepId too; give one of them another name
+src/m.blz:17:12: C016 table two makes the type Item, and table one at src/m.blz:13 makes Item too; give one of them another name

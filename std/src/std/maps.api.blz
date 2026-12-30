@@ -1,0 +1,42 @@
+// A hash map of at most N keys, with no memory asked for (spec 17).
+
+type Entry[K, V] {
+  key:   K
+  value: V
+  /// The entry after this one in its chain, counted from 1; 0 at its end.
+  next: U32
+}
+
+/// `for e in m.entries` gives every key, in the order they came until one is
+/// removed: the last then takes its place.
+type Map[K: Key, V, max N] {
+  entries: List[Entry[K, V], max N]
+  /// The first entry of each chain, counted from 1.
+  heads: Array[U32, N]
+}
+
+/// An empty map: `var ages: maps.Map[Text[max 20], U8, max 100] = maps.new()`.
+fn new[K: Key, V, max N]() -> Map[K, V, max N]
+
+/// Gives key the value v, in place of the one it had.
+fn put[K: Key, V, max N](m: inout Map[K, V, max N], key: K, v: V) -> or Full
+
+fn get[K: Key, V, max N](m: Map[K, V, max N], key: K) -> V?
+
+fn has[K: Key, V, max N](m: Map[K, V, max N], key: K) -> Bool
+
+/// Where key is in `m.entries`, to change its value where it is.
+fn find[K: Key, V, max N](m: Map[K, V, max N], key: K) -> U32?
+  ensures result == none || (result else 0) < m.entries.len
+
+/// The value of key, or `other` when it has none.
+fn get_or[K: Key, V, max N](m: Map[K, V, max N], key: K, other: V) -> V
+
+/// Takes out every entry that `is_it` says yes to.
+fn delete_func[K: Key, V, max N](m: inout Map[K, V, max N], is_it: fn(K, V) -> Bool)
+
+/// Whether both have the same keys, with the same values.
+fn equal[K: Key, V: Equal, max N](a: Map[K, V, max N], b: Map[K, V, max N]) -> Bool
+
+/// Takes key out and gives the value it had.
+fn remove[K: Key, V, max N](m: inout Map[K, V, max N], key: K) -> V?

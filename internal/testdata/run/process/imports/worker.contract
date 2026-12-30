@@ -1,0 +1,72 @@
+// A C++ library that runs in a child process (spec 14): a crash, a hang or
+// a broken answer ends the child, and the call fails instead of the program.
+
+import process "cstdlib" {
+  error WorkError {
+    Crashed
+    Slow
+    Negative
+    Unset
+    HasNul
+  }
+
+  /// The sum of a and b.
+  fn add(a: I32, b: I32) -> I64 or WorkError
+    = "static_cast<long long>($a) + $b"
+    traps -> WorkError.Crashed
+    nothrow
+
+  /// The sum of a list, computed in the child.
+  fn total(xs: List[I16, max 8]) -> I64 or WorkError
+    = "[](const short* p, std::size_t n) { long long s = 0; for (std::size_t i = 0; i < n; i++) s += p[i]; return s; }($xs.ptr, $xs.len)"
+    traps -> WorkError.Crashed
+    nothrow
+
+  /// Fills out with n multiples of 3.
+  fn fill(out: set Bytes[max 16], n: Int in 0..=16) -> Int in 0..=16 or WorkError
+    = "[](unsigned char* p, int k) { for (int i = 0; i < k; i++) p[i] = static_cast<unsigned char>(3 * i); return k; }($out.ptr, $n)"
+    sets out.len = result
+    traps -> WorkError.Crashed
+    nothrow
+
+  /// x, but a negative x is an error the library reports.
+  fn check(x: I32) -> I32 or WorkError
+    = "$x"
+    result negative -> WorkError.Negative
+    traps -> WorkError.Crashed
+    nothrow
+
+  /// The value of an environment variable, as the child sees it.
+  fn getenv(name: Text[max 64]) -> Text[max 256] or WorkError
+    = "std::getenv($name.cstr)"
+    result null -> WorkError.Unset
+    nul -> WorkError.HasNul
+    traps -> WorkError.Crashed
+    nothrow
+
+  /// Writes 7 through a pointer, after printing to its standard output.
+  fn seven(out: set I32) -> or WorkError
+    = "[](int* p) { std::printf(\"noise from the child\\n\"); *p = 7; }($out.ptr)"
+    traps -> WorkError.Crashed
+    nothrow
+
+  /// Ends the child abruptly.
+  fn crash() -> or WorkError
+    = "std::abort()"
+    traps -> WorkError.Crashed
+    nothrow
+
+  /// Never returns.
+  fn hang() -> or WorkError
+    = "[] { for (;;) std::this_thread::sleep_for(std::chrono::seconds(1)); }()"
+    traps -> WorkError.Crashed
+    timeout 300 ms -> WorkError.Slow
+    nothrow
+
+  /// Claims a small result but returns a large one: the child's own check
+  /// stops it.
+  fn liar() -> Int in 0..=9 or WorkError
+    = "1000"
+    traps -> WorkError.Crashed
+    nothrow
+}

@@ -1,0 +1,15 @@
+// The classes of characters of a regular expression: [a-z], \d, [[:alpha:]].
+
+use std.internal.reprog
+
+error ClassError { Malformed, TooBig }
+
+/// Adds the ranges of \d, \s or \w, or with a capital of all others, to `p`.
+fn letter(c: U8, p: inout reprog.Program) -> Bool or ClassError
+
+/// Reads a class whose [ is at `at`, adds its ranges, and gives whether it is
+/// one of those that are not in it.
+fn class(pattern: View[U8], at: inout Int in 0..=2147483647, p: inout reprog.Program) -> Bool or ClassError
+
+/// Reads what a \ before a character that is not a class stands for.
+fn escape(pattern: View[U8], at: inout Int in 0..=2147483647) -> Int in 0..=1114111 or ClassError

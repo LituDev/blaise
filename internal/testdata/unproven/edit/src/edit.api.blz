@@ -1,0 +1,9 @@
+fn wrong(xs: inout View[U8], ys: View[U8]) -> or NoMemory
+
+fn callers(xs: inout Bytes, ys: View[U8])
+
+fn stale(xs: inout Bytes) -> U8
+  requires xs.len > 4
+
+fn again(xs: inout View[U8]) -> U8
+  requires xs.len > 4

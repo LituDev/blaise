@@ -1,0 +1,54 @@
+fn greeting(name: Text[max 8]) -> Text[max 16] or Full {
+  var t: Text[max 16] = "hi, "
+  t.append(name)?
+  t.append("!")?
+  return t
+}
+
+test "append adds the whole text" {
+  let g = greeting("ana") else fail
+  expect g == "hi, ana!"
+  expect g.len == 8
+}
+
+test "append past the bound fails and keeps the text" {
+  var t: Text[max 4] = "abc"
+  t.append("é") else |e| {
+    expect e == Full
+    expect t == "abc"
+    expect t.len == 3
+    return
+  }
+  fail
+}
+
+test "a text can be appended to itself" {
+  var t: Text[max 8] = "ab"
+  t.append(t) else fail
+  expect t == "abab"
+  t.append("") else fail
+  expect t.len == 4
+}
+
+test "utf8 turns well-formed bytes into text of their length" {
+  let b: Bytes[max 8] = [104, 195, 169]
+  let t = utf8(b) else fail
+  expect t == "hé"
+  expect t.len == 3
+  let s: Text[max 3] = t
+  expect s.len == b.len
+}
+
+test "utf8 is none for bytes that are not UTF-8" {
+  let cut: Bytes[max 8] = [104, 195]
+  if utf8(cut) is some(_t) {
+    fail
+  }
+  let stray: Bytes[max 8] = [128]
+  if utf8(stray) is some(_t) {
+    fail
+  }
+  let empty: Bytes[max 8] = []
+  let e = utf8(empty) else fail
+  expect e.len == 0
+}

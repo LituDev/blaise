@@ -1,0 +1,114 @@
+use input
+
+error AllocError { OutOfMemory }
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_fgets_01.c
+fn cwe122_c_cwe129_fgets_01_bad(line: Text[max 14]) -> I32 or AllocError {
+  let data = input.atoi(line)
+  var buffer: List[I32] = []
+  for _i in 0..10 {
+    buffer.push(0) else fail OutOfMemory
+  }
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_fscanf_01.c
+fn cwe122_c_cwe129_fscanf_01_bad(data: I32) -> I32 or AllocError {
+  var buffer: List[I32] = []
+  for _i in 0..10 {
+    buffer.push(0) else fail OutOfMemory
+  }
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_large_01.c
+fn cwe122_c_cwe129_large_01_bad() -> I32 or AllocError {
+  let data: I32 = 10
+  var buffer: List[I32] = []
+  for _i in 0..10 {
+    buffer.push(0) else fail OutOfMemory
+  }
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE129_rand_01.c
+fn cwe122_c_cwe129_rand_01_bad(seed: U32) -> I32 or AllocError {
+  let data = input.rand_i32(seed)
+  var buffer: List[I32] = []
+  for _i in 0..10 {
+    buffer.push(0) else fail OutOfMemory
+  }
+  // FLAW: the upper bound is not checked
+  if data >= 0 {
+    buffer[data] = 1
+  }
+  return buffer[0]
+}
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE805_char_loop_01.c
+fn cwe122_c_cwe805_char_loop_01_bad() -> U8 or AllocError {
+  var data: List[U8] = []
+  // FLAW: 50 elements are allocated
+  for _i in 0..50 {
+    data.push(1) else fail OutOfMemory
+  }
+  let source: Array[U8, 100] = filled(67)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE805_int_loop_01.c
+fn cwe122_c_cwe805_int_loop_01_bad() -> I32 or AllocError {
+  var data: List[I32] = []
+  // FLAW: 50 elements are allocated
+  for _i in 0..50 {
+    data.push(1) else fail OutOfMemory
+  }
+  let source: Array[I32, 100] = filled(0)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE805_struct_loop_01.c
+fn cwe122_c_cwe805_struct_loop_01_bad() -> I32 or AllocError {
+  var data: List[input.TwoInts] = []
+  // FLAW: 50 elements are allocated
+  for _i in 0..50 {
+    data.push(input.TwoInts { int_one: 1, int_two: 1 }) else fail OutOfMemory
+  }
+  let source: Array[input.TwoInts, 100] = filled(input.TwoInts { int_one: 0, int_two: 0 })
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0].int_one
+}
+
+// Juliet: CWE122_Heap_Based_Buffer_Overflow__c_CWE806_char_loop_01.c
+fn cwe122_c_cwe806_char_loop_01_bad() -> U8 or AllocError {
+  var data: Bytes = []
+  // FLAW: the source holds 99 bytes
+  for _i in 0..99 {
+    data.push(65) else fail OutOfMemory
+  }
+  var dest: Array[U8, 50] = filled(0)
+  for i in 0..data.len {
+    dest[i] = data[i]
+  }
+  return dest[0]
+}

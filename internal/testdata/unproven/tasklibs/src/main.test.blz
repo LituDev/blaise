@@ -1,0 +1,14 @@
+use ui
+
+test "calls what its task calls" {
+  let t = go heavy work() else fail
+  work()
+  t.join(within: 5000) else fail
+}
+
+test "releases what its task made" {
+  let bufs: Chan[ui.Buf, max 4] = chan() else fail
+  let t = go heavy makes(bufs) else fail
+  let _b = bufs.recv(within: 1000) else fail
+  t.join(within: 5000) else fail
+}

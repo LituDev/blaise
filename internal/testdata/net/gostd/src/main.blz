@@ -1,0 +1,199 @@
+// Runs functions of the standard library on what in.bin holds and writes what
+// they give to out.bin. TestStdAgainstGo compares it with Go's library.
+//
+// A record of in.bin is an operation and its two arguments, each after its
+// length in four bytes; one of out.bin is a byte, 1 when it succeeded, and the
+// result after its length.
+
+use ops.coding
+use ops.extras
+use ops.hashes
+use ops.mails
+use ops.names
+use ops.numbers
+use ops.packs
+use ops.pictures
+use ops.seals
+use ops.search
+use ops.strs
+use ops.things
+use ops.tools
+use ops.vaults
+use ops.wire
+use std.os
+
+/// How it went.
+enum Did { Fine, Refused, Unknown }
+
+error Stop { File(os.OsError), Memory, Short, Unknown }
+
+fn slurp(fs: Fs, out: inout Bytes) -> or Stop {
+  var f = os.open(fs, path: "in.bin") else |e| fail File(e)
+  var piece: Bytes[max 65536] = []
+  while true {
+    let _ = os.read(f, into: piece) else |e| {
+      if e == End { return }
+      fail File(e)
+    }
+    out.append(piece) else fail Memory
+  }
+}
+
+/// The next part of a record.
+fn part(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> or Stop {
+  if at + 4 > xs.len { fail Short }
+  let n: U32 = read_le(xs, at)
+  if at + 4 + n > xs.len { fail Short }
+  out.truncate(0)
+  out.append(xs[at + 4..at + 4 + n]) else fail Memory
+  at = at + 4 + n
+}
+
+fn answer(ok: Bool, got: View[U8], out: inout Bytes) -> or Stop {
+  out.push(if ok { 1 } else { 0 }) else fail Memory
+  var size: Array[U8, 4] = filled(0)
+  let n: U32 = if ok { narrow(got.len) else fail Memory } else { 0 }
+  write_le(size, at: 0, value: n)
+  out.append(size) else fail Memory
+  if ok { out.append(got) else fail Memory }
+}
+
+/// What `op` gives for a and b; false when it fails.
+fn one(op: View[U8], a: View[U8], b: View[U8], got: inout Bytes) -> Bool or Stop {
+  var did = some_0(op, a, b, got)
+  if did == Unknown { did = some_1(op, a, b, got) }
+  if did == Unknown { did = some_2(op, a, b, got) }
+  if did == Unknown { fail Unknown }
+  return did == Fine
+}
+
+fn some_0(op: View[U8], a: View[U8], b: View[U8], got: inout Bytes) -> Did {
+  var strs_knows = true
+  strs.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    strs_knows = e != Unknown
+  }
+  if strs_knows { return Fine }
+  var coding_knows = true
+  coding.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    coding_knows = e != Unknown
+  }
+  if coding_knows { return Fine }
+  var hashes_knows = true
+  hashes.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    hashes_knows = e != Unknown
+  }
+  if hashes_knows { return Fine }
+  var names_knows = true
+  names.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    names_knows = e != Unknown
+  }
+  if names_knows { return Fine }
+  var things_knows = true
+  things.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    things_knows = e != Unknown
+  }
+  if things_knows { return Fine }
+  return Unknown
+}
+
+fn some_1(op: View[U8], a: View[U8], b: View[U8], got: inout Bytes) -> Did {
+  var wire_knows = true
+  wire.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    wire_knows = e != Unknown
+  }
+  if wire_knows { return Fine }
+  var search_knows = true
+  search.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    search_knows = e != Unknown
+  }
+  if search_knows { return Fine }
+  var numbers_knows = true
+  numbers.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    numbers_knows = e != Unknown
+  }
+  if numbers_knows { return Fine }
+  var packs_knows = true
+  packs.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    packs_knows = e != Unknown
+  }
+  if packs_knows { return Fine }
+  var pictures_knows = true
+  pictures.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    pictures_knows = e != Unknown
+  }
+  if pictures_knows { return Fine }
+  return Unknown
+}
+
+fn some_2(op: View[U8], a: View[U8], b: View[U8], got: inout Bytes) -> Did {
+  var mails_knows = true
+  mails.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    mails_knows = e != Unknown
+  }
+  if mails_knows { return Fine }
+  var tools_knows = true
+  tools.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    tools_knows = e != Unknown
+  }
+  if tools_knows { return Fine }
+  var seals_knows = true
+  seals.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    seals_knows = e != Unknown
+  }
+  if seals_knows { return Fine }
+  var vaults_knows = true
+  vaults.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    vaults_knows = e != Unknown
+  }
+  if vaults_knows { return Fine }
+  var extras_knows = true
+  extras.run(op, a, b, out: got) else |e| {
+    if e == Refused { return Refused }
+    extras_knows = e != Unknown
+  }
+  if extras_knows { return Fine }
+  return Unknown
+}
+
+fn all(fs: Fs) -> or Stop {
+  var xs: Bytes = []
+  slurp(fs, out: xs)?
+  var out: Bytes = []
+  var op: Bytes = []
+  var a: Bytes = []
+  var b: Bytes = []
+  var got: Bytes = []
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    part(xs, at, out: op)?
+    part(xs, at, out: a)?
+    part(xs, at, out: b)?
+    got.truncate(0)
+    let ok = one(op, a, b, got)?
+    answer(ok, got, out)?
+  }
+  var g = os.create(fs, path: "out.bin") else |e| fail File(e)
+  os.write(g, bytes: out) else |e| fail File(e)
+}
+
+fn main(sys: System) -> Exit {
+  all(sys.fs) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}

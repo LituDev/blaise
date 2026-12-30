@@ -1,0 +1,85 @@
+use worker
+
+test "values cross to the child and back" {
+  let s = worker.add(2_000_000_000, b: 2_000_000_000) else |_e| {
+    fail
+  }
+  expect s == 4_000_000_000
+  let xs: List[I16, max 8] = [1, -2, 300]
+  let t = worker.total(xs) else |_e| {
+    fail
+  }
+  expect t == 299
+}
+
+test "a set list comes back with its length" {
+  var out: Bytes[max 16] = []
+  let n = worker.fill(out, n: 4) else |_e| {
+    fail
+  }
+  expect n == 4
+  if out.len != 4 {
+    fail
+  }
+  expect out[3] == 9
+}
+
+test "an error the library reports crosses back" {
+  let _v = worker.check(-5) else |e| {
+    expect e == Negative
+    return
+  }
+  fail
+}
+
+test "text crosses both ways" {
+  let v = worker.getenv("BLAISE_CABI_SET") else |_e| {
+    fail
+  }
+  expect v == "a=b é"
+  let _w = worker.getenv("A\u{0}B") else |e| {
+    expect e == HasNul
+    return
+  }
+  fail
+}
+
+test "what the child prints does not break the answer" {
+  var x: I32 = 0
+  worker.seven(x) else |_e| {
+    fail
+  }
+  expect x == 7
+}
+
+test "a crash fails the call, and the next call starts a new child" {
+  worker.crash() else |e| {
+    expect crashed(e)
+    let s = worker.add(1, b: 2) else |_e2| {
+      fail
+    }
+    expect s == 3
+    return
+  }
+  fail
+}
+
+test "a hang is stopped by the time limit" {
+  worker.hang() else |e| {
+    expect e == Slow
+    let s = worker.add(3, b: 4) else |_e2| {
+      fail
+    }
+    expect s == 7
+    return
+  }
+  fail
+}
+
+test "a result outside its range ends the child" {
+  let _v = worker.liar() else |e| {
+    expect crashed(e)
+    return
+  }
+  fail
+}

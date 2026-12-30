@@ -1,0 +1,236 @@
+// std.simd: sixteen bytes at a time, by the processor's own instructions on
+// ARM and x86-64. A comparison gives 255 where it holds and 0 where not. Do
+// not fill an array a number at a time and then give it to one of these: the
+// processor waits for the four or sixteen writes. An instruction that is not
+// here takes a contract like this one: any C++ value of 16 bytes can be the
+// result.
+import cpp "cstdint" {
+  fn load(xs: View[U8], at: Int in 0..=2147483647) -> Array[U8, 16]
+    = "bz::simd::get($xs.ptr + $at)"
+    nothrow
+    never blocks from docs
+    requires at + 16 <= xs.len
+
+  /// Writes `x` over sixteen bytes of `xs`.
+  fn store(xs: inout Bytes, at: Int in 0..=2147483647, x: Array[U8, 16])
+    = "bz::simd::put($xs.ptr + $at, $x.ptr)"
+    nothrow
+    never blocks from docs
+    requires at + 16 <= xs.len
+
+  /// `x` in every place.
+  fn splat(x: U8) -> Array[U8, 16]
+    = "bz::simd::splat(static_cast<std::uint8_t>($x))"
+    nothrow
+    never blocks from docs
+
+  /// Where a == b.
+  fn equal(a: Array[U8, 16], b: Array[U8, 16]) -> Array[U8, 16]
+    = "bz::simd::each($a.ptr, $b.ptr, [](auto a, auto b) { return bz::simd::yes(a == b); })"
+    nothrow
+    never blocks from docs
+
+  /// Where a < b.
+  fn below(a: Array[U8, 16], b: Array[U8, 16]) -> Array[U8, 16]
+    = "bz::simd::each($a.ptr, $b.ptr, [](auto a, auto b) { return bz::simd::yes(a < b); })"
+    nothrow
+    never blocks from docs
+
+  /// a | b.
+  fn either(a: Array[U8, 16], b: Array[U8, 16]) -> Array[U8, 16]
+    = "bz::simd::each($a.ptr, $b.ptr, [](auto a, auto b) { return a | b; })"
+    nothrow
+    never blocks from docs
+
+  /// a & b.
+  fn both(a: Array[U8, 16], b: Array[U8, 16]) -> Array[U8, 16]
+    = "bz::simd::each($a.ptr, $b.ptr, [](auto a, auto b) { return a & b; })"
+    nothrow
+    never blocks from docs
+
+  /// The place of the first byte that is not 0; 16 when all are.
+  fn first(a: Array[U8, 16]) -> Int in 0..=16
+    = "bz::simd::first($a.ptr)"
+    nothrow
+    never blocks from docs
+
+  /// Bit 4 * i is 1 where byte i is not 0: to go through all of them by
+  /// `bits.trailing_zeros`.
+  fn marks(a: Array[U8, 16]) -> U64
+    = "bz::simd::marks($a.ptr)"
+    nothrow
+    never blocks from docs
+
+  /// Marks which of the sixteen bytes from `at` on are x: `first` has the lowest mark,
+  /// and so on round, for `most` of them. `mark_place` says how far from `first` the
+  /// lowest mark is, and `m & (m - 1)` is without it.
+  fn ring(xs: View[U8], at: Int in 0..=2147483647, x: U8, first: Int in 0..=15, most: Int in 1..=16) -> U64
+    = "bz::simd::ring($xs.ptr + $at, $x, $first, $most)"
+    nothrow
+    never blocks from docs
+    requires at + 16 <= xs.len
+
+  fn mark_place(marks: U64) -> Int in 0..=15
+    = "bz::simd::mark_place($marks)"
+    nothrow
+    never blocks from docs
+    requires marks != 0
+
+  /// values[at] for each byte of `at`, and 0 for one of 16 or more.
+  fn lookup(values: Array[U8, 16], at: Array[U8, 16]) -> Array[U8, 16]
+    = "bz::simd::lookup($values.ptr, $at.ptr)"
+    nothrow
+    never blocks from docs
+
+  /// The first n bytes of `x`, over and over, or for 17 the four of `other`,
+  /// lowest first: which of the two costs no guess. 0 is as 1.
+  fn repeat_or(x: Array[U8, 16], n: Int in 0..=17, other: U32) -> Array[U8, 16]
+    = "bz::simd::repeat_or($x.ptr, $n, $other)"
+    nothrow
+    never blocks from docs
+
+  /// The first n bytes of `x`, over and over.
+  fn repeat(x: Array[U8, 16], n: Int in 1..=16) -> Array[U8, 16]
+    = "bz::simd::repeat($x.ptr, $n)"
+    nothrow
+    never blocks from docs
+
+  /// Four numbers, highest byte first.
+  fn load_words(xs: View[U8], at: Int in 0..=2147483647) -> Array[U32, 4]
+    = "bz::simd::words($xs.ptr + $at)"
+    nothrow
+    never blocks from docs
+    requires at + 16 <= xs.len
+
+  /// a + b in each place, modulo 2^32.
+  fn add_words(a: Array[U32, 4], b: Array[U32, 4]) -> Array[U32, 4]
+    = "bz::simd::add($a.ptr, $b.ptr)"
+    nothrow
+    never blocks from docs
+
+  /// The CRC-32 of std.hash.crc32, before its last step, one byte further.
+  fn crc_byte(before: U32, x: U8) -> U32
+    = "bz::simd::crc_byte($before, static_cast<std::uint8_t>($x))"
+    nothrow
+    never blocks from docs
+
+  /// The same, eight bytes further, the first of them lowest in `x`.
+  fn crc_eight(before: U32, x: U64) -> U32
+    = "bz::simd::crc_eight($before, $x)"
+    nothrow
+    never blocks from docs
+
+  /// The same, over all of `xs`, by whatever the processor does it fastest with.
+  fn crc_many(before: U32, xs: View[U8]) -> U32
+    = "bz::simd::crc_many($before, $xs.ptr, $xs.len)"
+    nothrow
+    never blocks from docs
+    requires xs.len >= 64 && xs.len % 16 == 0
+
+  /// Whether the processor has the three steps of SHA-256 below. Without
+  /// them they are right, and slower than std.crypto.sha256 does the same.
+  fn sha_fast() -> Bool
+    = "bz::simd::sha_fast"
+    nothrow
+    never blocks from docs
+
+  /// Four rounds on the words a to d and e to h of the state, `w` being the
+  /// words of the message with the constants added: the new a to d.
+  fn sha_abcd(a: Array[U32, 4], e: Array[U32, 4], w: Array[U32, 4]) -> Array[U32, 4]
+    = "bz::simd::sha_rounds<true>($a.ptr, $e.ptr, $w.ptr)"
+    nothrow
+    never blocks from docs
+
+  /// The same: the new e to h.
+  fn sha_efgh(a: Array[U32, 4], e: Array[U32, 4], w: Array[U32, 4]) -> Array[U32, 4]
+    = "bz::simd::sha_rounds<false>($a.ptr, $e.ptr, $w.ptr)"
+    nothrow
+    never blocks from docs
+
+  /// The four words of the message that follow the sixteen given.
+  fn sha_words(a: Array[U32, 4], b: Array[U32, 4], c: Array[U32, 4], d: Array[U32, 4]) -> Array[U32, 4]
+    = "bz::simd::sha_spread($a.ptr, $b.ptr, $c.ptr, $d.ptr)"
+    nothrow
+    never blocks from docs
+
+  /// Puts the whole blocks of `xs` into a SHA-1, all of it by the processor. False,
+  /// and nothing done, when it has no instructions for it; so with the next two.
+  fn sha1_blocks(h: inout Array[U32, 5], xs: View[U8]) -> Bool
+    = "bz::simd::sha1_blocks($h.ptr, $xs.ptr, $xs.len)"
+    nothrow
+    never blocks from docs
+
+  /// The same for SHA-256, with its round constants.
+  fn sha256_blocks(h: inout Array[U32, 8], rounds: Array[Array[U32, 4], 16], xs: View[U8]) -> Bool
+    = "bz::simd::sha256_blocks($h.ptr, $rounds.ptr, $xs.ptr, $xs.len)"
+    nothrow
+    never blocks from docs
+
+  /// The same for SHA-512.
+  fn sha512_blocks(h: inout Array[U64, 8], rounds: Array[U64, 80], xs: View[U8]) -> Bool
+    = "bz::simd::sha512_blocks($h.ptr, $rounds.ptr, $xs.ptr, $xs.len)"
+    nothrow
+    never blocks from docs
+
+  /// The same for MD5, in the order that waits least on x86.
+  fn md5_blocks(h: inout Array[U32, 4], sines: Array[U32, 64], xs: View[U8]) -> Bool
+    = "bz::simd::md5_blocks($h.ptr, $sines.ptr, $xs.ptr, $xs.len)"
+    nothrow
+    never blocks from docs
+    requires xs.len % 64 == 0
+
+  /// Turns digits of hex into bytes, a multiple of 32 of them, and says how many: it
+  /// stops where fewer are left, at 8192, or before one that is wrong.
+  fn hex_digits(xs: View[U8], into: inout Array[U8, 4096]) -> Int in 0..=8192
+    = "bz::simd::hex_digits($xs.ptr, $xs.len, $into.ptr)"
+    nothrow
+    never blocks from docs
+    ensures result <= xs.len && result % 32 == 0
+
+  /// The same for base64, a multiple of 16, which leaves the last ones alone: they
+  /// may be padding.
+  fn base64_digits(xs: View[U8], into: inout Array[U8, 4096]) -> Int in 0..=5440
+    = "bz::simd::base64_digits($xs.ptr, $xs.len, $into.ptr)"
+    nothrow
+    never blocks from docs
+    ensures result <= xs.len && result % 16 == 0
+
+  /// -1, 0 or 1 as the first n bytes of `a` come before those of `b`, are the
+  /// same, or come after.
+  fn order(a: View[U8], b: View[U8], n: Int in 0..=2147483647) -> Int in -1..=1
+    = "bz::simd::order($a.ptr, $b.ptr, static_cast<std::size_t>($n))"
+    nothrow
+    never blocks from docs
+    requires n <= a.len && n <= b.len
+
+  /// Where the first `x` is, or `xs.len`.
+  fn place(xs: View[U8], x: U8) -> Int in 0..=2147483647
+    = "bz::simd::place($xs.ptr, $xs.len, static_cast<std::uint8_t>($x))"
+    nothrow
+    never blocks from docs
+    ensures result <= xs.len
+
+  /// Encrypts `buf`, of whole blocks, in place by AES in CBC mode, or with
+  /// `back` decrypts it, with the round keys of std.crypto.aes, and leaves the
+  /// last encrypted block in `iv`. False, and nothing done, without instructions.
+  fn aes_cbc(words: Array[U32, 60], rounds: Int in 10..=14, iv: inout Array[U8, 16], buf: inout View[U8], back: Bool) -> Bool
+    = "bz::simd::aes_cbc($words.ptr, $rounds, $iv.ptr, $buf.ptr, $buf.len, $back)"
+    nothrow
+    never blocks from docs
+
+  /// Encrypts or decrypts `buf` in place by AES in counter mode, with the round
+  /// keys of std.crypto.aes, and moves `counter` on. False, and nothing done,
+  /// when the processor has no instructions for it.
+  fn aes_ctr(words: Array[U32, 60], rounds: Int in 10..=14, counter: inout Array[U8, 16], buf: inout View[U8]) -> Bool
+    = "bz::simd::aes_ctr($words.ptr, $rounds, $counter.ptr, $buf.ptr, $buf.len)"
+    nothrow
+    never blocks from docs
+
+  /// Goes on with GCM's checksum `y` over `xs`, whose last block is filled up with
+  /// zeros; `h` is the encrypted block of zeros. False, and nothing done, when the
+  /// processor cannot multiply without carries.
+  fn ghash(h: Array[U8, 16], y: inout Array[U8, 16], xs: View[U8]) -> Bool
+    = "bz::simd::ghash($h.ptr, $y.ptr, $xs.ptr, $xs.len)"
+    nothrow
+    never blocks from docs
+}

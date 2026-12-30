@@ -1,0 +1,154 @@
+const ROUND: Array[U64, 24] = [
+  0x0000000000000001, 0x0000000000008082, 0x800000000000808A, 0x8000000080008000,
+  0x000000000000808B, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
+  0x000000000000008A, 0x0000000000000088, 0x0000000080008009, 0x000000008000000A,
+  0x000000008000808B, 0x800000000000008B, 0x8000000000008089, 0x8000000000008003,
+  0x8000000000008002, 0x8000000000000080, 0x000000000000800A, 0x800000008000000A,
+  0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008,
+]
+
+fn sum256(xs: View[U8]) -> Array[U8, 32] {
+  var out: Array[U8, 32] = filled(0)
+  all(xs, rate: 136, end: 6, out)
+  return out
+}
+
+fn sum512(xs: View[U8]) -> Array[U8, 64] {
+  var out: Array[U8, 64] = filled(0)
+  all(xs, rate: 72, end: 6, out)
+  return out
+}
+
+fn shake128(xs: View[U8], out: inout View[U8]) {
+  all(xs, rate: 168, end: 31, out)
+}
+
+fn shake256(xs: View[U8], out: inout View[U8]) {
+  all(xs, rate: 136, end: 31, out)
+}
+
+fn all(xs: View[U8], rate: Int in 1..=199, end: U8, out: inout View[U8]) {
+  var s = Sponge { lanes: filled(0), at: 0, rate }
+  var from: Int in 0..=2147483647 = 0
+  while rate % 8 == 0 && xs.len - from >= rate {
+    for i in 0..rate / 8 {
+      let lane: U64 = read_le(xs, at: from + i * 8)
+      s.lanes[i] = s.lanes[i] ^ lane
+    }
+    mix(s.lanes)
+    from = from + rate
+  }
+  for x in xs[from..xs.len] { put(s, x) }
+  let last = s.at
+  flip(s, at: last, x: end)
+  flip(s, at: rate - 1, x: 0x80)
+  mix(s.lanes)
+  s.at = 0
+  for i in 0..out.len {
+    out[i] = (s.lanes[s.at / 8] >> (s.at % 8 * 8)) & 255
+    step(s)
+  }
+}
+
+fn put(s: inout Sponge, x: U8) {
+  let at = s.at
+  flip(s, at, x)
+  step(s)
+}
+
+fn flip(s: inout Sponge, at: Int in 0..=199, x: U8) {
+  let wide: Wrap[U64] = x
+  s.lanes[at / 8] = s.lanes[at / 8] ^ bits(wide << (at % 8 * 8))
+}
+
+fn step(s: inout Sponge) {
+  if s.at + 1 >= s.rate {
+    mix(s.lanes)
+    s.at = 0
+  } else {
+    s.at = s.at + 1
+  }
+}
+
+fn rot(x: U64, by: Int in 1..=63) -> U64 {
+  let w: Wrap[U64] = x
+  return bits((w << by) | (w >> (64 - by)))
+}
+
+/// Keccak-f[1600].
+fn mix(a: inout Array[U64, 25]) {
+  var b: Array[U64, 25] = filled(0)
+  for i in 0..12 {
+    round(a, last: ROUND[i * 2], out: b)
+    round(b, last: ROUND[i * 2 + 1], out: a)
+  }
+}
+
+/// One round, from `a` to `out`: each lane is turned, moved and mixed with its
+/// row in one go.
+fn round(a: Array[U64, 25], last: U64, out: inout Array[U64, 25]) {
+  let c0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20]
+  let c1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21]
+  let c2 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22]
+  let c3 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23]
+  let c4 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24]
+  let d0 = c4 ^ rot(c1, by: 1)
+  let d1 = c0 ^ rot(c2, by: 1)
+  let d2 = c1 ^ rot(c3, by: 1)
+  let d3 = c2 ^ rot(c4, by: 1)
+  let d4 = c3 ^ rot(c0, by: 1)
+  let r00 = a[0] ^ d0
+  let r01 = rot(a[6] ^ d1, by: 44)
+  let r02 = rot(a[12] ^ d2, by: 43)
+  let r03 = rot(a[18] ^ d3, by: 21)
+  let r04 = rot(a[24] ^ d4, by: 14)
+  out[0] = r00 ^ (without(r01) & r02) ^ last
+  out[1] = r01 ^ (without(r02) & r03)
+  out[2] = r02 ^ (without(r03) & r04)
+  out[3] = r03 ^ (without(r04) & r00)
+  out[4] = r04 ^ (without(r00) & r01)
+  let r10 = rot(a[3] ^ d3, by: 28)
+  let r11 = rot(a[9] ^ d4, by: 20)
+  let r12 = rot(a[10] ^ d0, by: 3)
+  let r13 = rot(a[16] ^ d1, by: 45)
+  let r14 = rot(a[22] ^ d2, by: 61)
+  out[5] = r10 ^ (without(r11) & r12)
+  out[6] = r11 ^ (without(r12) & r13)
+  out[7] = r12 ^ (without(r13) & r14)
+  out[8] = r13 ^ (without(r14) & r10)
+  out[9] = r14 ^ (without(r10) & r11)
+  let r20 = rot(a[1] ^ d1, by: 1)
+  let r21 = rot(a[7] ^ d2, by: 6)
+  let r22 = rot(a[13] ^ d3, by: 25)
+  let r23 = rot(a[19] ^ d4, by: 8)
+  let r24 = rot(a[20] ^ d0, by: 18)
+  out[10] = r20 ^ (without(r21) & r22)
+  out[11] = r21 ^ (without(r22) & r23)
+  out[12] = r22 ^ (without(r23) & r24)
+  out[13] = r23 ^ (without(r24) & r20)
+  out[14] = r24 ^ (without(r20) & r21)
+  let r30 = rot(a[4] ^ d4, by: 27)
+  let r31 = rot(a[5] ^ d0, by: 36)
+  let r32 = rot(a[11] ^ d1, by: 10)
+  let r33 = rot(a[17] ^ d2, by: 15)
+  let r34 = rot(a[23] ^ d3, by: 56)
+  out[15] = r30 ^ (without(r31) & r32)
+  out[16] = r31 ^ (without(r32) & r33)
+  out[17] = r32 ^ (without(r33) & r34)
+  out[18] = r33 ^ (without(r34) & r30)
+  out[19] = r34 ^ (without(r30) & r31)
+  let r40 = rot(a[2] ^ d2, by: 62)
+  let r41 = rot(a[8] ^ d3, by: 55)
+  let r42 = rot(a[14] ^ d4, by: 39)
+  let r43 = rot(a[15] ^ d0, by: 41)
+  let r44 = rot(a[21] ^ d1, by: 2)
+  out[20] = r40 ^ (without(r41) & r42)
+  out[21] = r41 ^ (without(r42) & r43)
+  out[22] = r42 ^ (without(r43) & r44)
+  out[23] = r43 ^ (without(r44) & r40)
+  out[24] = r44 ^ (without(r40) & r41)
+}
+
+fn without(x: U64) -> U64 {
+  return x ^ 0xFFFFFFFFFFFFFFFF
+}

@@ -1,0 +1,10 @@
+/// Juliet: CWE674_Uncontrolled_Recursion__infinite_recursive_call_01.c
+fn cwe674_infinite_recursive_call_01_good() -> U32 or DepthError
+  recurses max 16 else TooDeep
+
+/// Juliet: CWE674_Uncontrolled_Recursion__unbounded_recursive_call_01.c
+fn cwe674_unbounded_recursive_call_01_good() -> U32 or DepthError
+
+/// cwe674_unbounded_recursive_call_01_helper_good.
+fn cwe674_unbounded_recursive_call_01_helper_good(level: U32) -> U32 or DepthError
+  recurses max 16 else TooDeep

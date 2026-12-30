@@ -1,0 +1,8 @@
+test "a malformed port is an error, not the default" {
+  let env = Env.of([("APP_API_URL", "https://example.test"), ("APP_PORT", "abc")])
+  let cfg = load(env) else |e| {
+    expect e == BadValue("APP_PORT")
+    return
+  }
+  fail
+}

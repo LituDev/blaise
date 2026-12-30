@@ -1,0 +1,25 @@
+use stdio
+
+/// Juliet: CWE252_Unchecked_Return_Value__char_fgets_01.c
+fn cwe252_char_fgets_01_good() -> Text[max 128]
+  writes stdio.console
+
+/// Juliet: CWE252_Unchecked_Return_Value__char_fputs_01.c
+fn cwe252_char_fputs_01_good() -> Text[max 128]
+  writes stdio.console
+
+/// Juliet: CWE252_Unchecked_Return_Value__char_fread_01.c
+fn cwe252_char_fread_01_good() -> Text[max 128]
+  writes stdio.files
+
+/// Juliet: CWE252_Unchecked_Return_Value__char_fwrite_01.c
+fn cwe252_char_fwrite_01_good() -> Text[max 128]
+  writes stdio.files
+
+/// Juliet: CWE252_Unchecked_Return_Value__char_remove_01.c
+fn cwe252_char_remove_01_good() -> Text[max 128]
+  writes stdio.files
+
+/// Juliet: CWE252_Unchecked_Return_Value__char_rename_01.c
+fn cwe252_char_rename_01_good() -> Text[max 128]
+  writes stdio.files

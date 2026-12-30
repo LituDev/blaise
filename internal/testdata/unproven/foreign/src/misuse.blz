@@ -1,0 +1,46 @@
+use bad
+
+fn uses() -> or bad.F {
+  var _h: bad.H
+  var _hs: List[bad.H, max 2] = []
+  let a = bad.make()?
+  let _b = a
+  let _c = a
+}
+
+fn copies() -> or bad.F {
+  let a = bad.make()?
+  let _b = copy(a)
+}
+
+fn passes(_e: bad.Each) -> I32 {
+  let local: I32 = 3
+  let _ = bad.each(1, f: local)
+  let _ = bad.each(1, f: wrong_shape)
+  let _ = bad.each(1, f: fails)
+  let _ = bad.each(1, f: needs)
+  let _ = bad.each(1, f: reenters)
+  return bad.each(1, f: fine)
+}
+
+fn wrong_shape(_i: I64) -> I32 {
+  return 0
+}
+
+fn fails(i: I32) -> I32 or bad.F {
+  return i
+}
+
+fn needs(i: I32) -> I32
+  requires i > 0
+{
+  return i
+}
+
+fn reenters(i: I32) -> I32 {
+  return bad.each(i, f: fine)
+}
+
+fn fine(i: I32) -> I32 {
+  return i
+}

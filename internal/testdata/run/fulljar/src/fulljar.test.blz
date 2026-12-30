@@ -1,0 +1,11 @@
+use std.bytes
+
+test "a full jar lets go of the cookie used longest ago" {
+  let some_went = sent(3) else fail
+  expect some_went == "c0=v; c1=v; c2=v"
+  let all_went = sent(258) else fail
+  expect !bytes.contains(all_went, part: "c0=v")
+  expect !bytes.contains(all_went, part: "c1=v")
+  expect bytes.contains(all_went, part: "c2=v")
+  expect bytes.contains(all_went, part: "c257=v")
+}

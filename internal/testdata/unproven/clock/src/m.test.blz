@@ -1,0 +1,9 @@
+test "a fixed clock takes milliseconds" {
+  let c = Clock.fixed("soon")
+  expect c.millis() == 0
+}
+
+test "a fixed clock takes one value" {
+  let c = Clock.fixed()
+  expect c.millis() == 0
+}

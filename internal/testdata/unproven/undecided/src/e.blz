@@ -1,0 +1,123 @@
+use dice
+
+const RATE: F64 = 0.1
+
+type Half {
+  part: F32
+}
+
+error Bad {
+  Room
+  Odd
+}
+
+/// Two calls of what the arguments do not decide need not agree. All but steady are
+/// refused.
+///
+/// What else the program holds decides whether there is memory.
+fn memory(ys: Array[U8, 1]) -> U8 or NoMemory {
+  var held: List[U8] = []
+  let first = tried(0)
+  held.reserve(60000)?
+  let second = tried(0)
+  if first == second {
+    return 0
+  }
+  return ys[3]
+}
+
+/// C keeps a state.
+fn library(ys: Array[U8, 1]) -> U8 {
+  if rolled(0) == rolled(0) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// 0.0 / 0.0 has one sign when C++ works it out and another when the processor does.
+fn nan(ys: Array[U8, 1], n: U8) -> U8 {
+  let a = ratio(0)
+  let b = ratio(n)
+  if n != 0 || a == b {
+    return 0
+  }
+  return ys[3]
+}
+
+/// A product and a sum are rounded once or twice.
+fn rounded(ys: Array[U8, 1], n: U8) -> U8 {
+  let a = square(3)
+  let b = square(n)
+  if n != 3 || a == b {
+    return 0
+  }
+  return ys[3]
+}
+
+/// The float is in a record.
+fn halved(ys: Array[U8, 1]) -> U8 {
+  if half(1) == half(1) {
+    return 0
+  }
+  return ys[3]
+}
+
+/// The arguments decide the rest.
+fn steady(ys: Array[U8, 1]) -> U8 {
+  if widened(5) == widened(5) {
+    return 0
+  }
+  return ys[3]
+}
+
+fn tried(a: U32) -> U32 {
+  return room(a) else |e| code(e)
+}
+
+fn room(a: U32) -> U32 or Bad {
+  if a == 9 {
+    fail Odd
+  }
+  var xs: List[U32] = []
+  xs.reserve(8000) else fail Room
+  return a
+}
+
+fn code(e: Bad) -> U32 {
+  return if e == Room {
+    7
+  } else {
+    8
+  }
+}
+
+fn rolled(a: U32) -> U32 {
+  return if a == 9 {
+    0
+  } else {
+    dice.roll()
+  }
+}
+
+fn ratio(a: U8) -> U32 {
+  let x = to_f32(a)
+  return bits(x / x)
+}
+
+fn square(a: U8) -> U64 {
+  let x = to_f64(a) * RATE
+  return bits(x * x - 0.09)
+}
+
+fn half(a: U8) -> U32 {
+  let h = split(a)
+  return bits(h.part * h.part)
+}
+
+fn split(a: U8) -> Half {
+  return Half { part: from_bits(widened(a)) }
+}
+
+fn widened(a: U8) -> U32 {
+  return a
+}

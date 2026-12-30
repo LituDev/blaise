@@ -1,0 +1,48 @@
+// Floats in requires and ensures: what is proven of them, and what is not.
+
+const MOST: F32 = 0.1
+
+fn main(_sys: System) -> Exit {
+  return Exit.Success
+}
+
+fn step(x: F32, dt: F32) -> F32
+  requires dt >= 0.0 && dt <= MOST
+{
+  return x + dt
+}
+
+fn held(x: F32) -> F32
+  ensures result >= -1.0 && result <= 1.0
+{
+  return clamp(x, -1.0, 1.0)
+}
+
+fn size(x: F64) -> F64
+  requires x == x && -x < 5.0
+  ensures result == abs(x) && max(result, 0.0) >= 0.0
+{
+  return abs(x)
+}
+
+fn wrong(x: F64) -> F64
+  ensures result >= 0.0
+{
+  return x
+}
+
+fn unclear(x: F32, n: Int in 0..=9, y: F64) -> F32
+  requires x + 1.0 > 2.0
+  requires x > n
+  requires x > y
+{
+  return x
+}
+
+fn calls(x: F32) -> F32 {
+  let a = step(x, dt: 0.05)
+  let b = step(a, dt: clamp(x, 0.0, 0.1))
+  if x >= 0.0 && x < 0.1 { return step(b, dt: x) }
+  let c = step(b, dt: 0.2)
+  return step(c, dt: x)
+}

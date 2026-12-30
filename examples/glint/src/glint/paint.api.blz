@@ -1,0 +1,34 @@
+// The light that comes along a ray, found by sending it on where it may have come
+// from, and the picture made of many such rays for each of its points.
+
+use glint.scene
+use glint.vec
+
+const WIDTH: U32 = 1_280
+const HEIGHT: U32 = 720
+
+/// Where the picture is seen from, and what one step in it is.
+type Camera {
+  at:     vec.Vec
+  corner: vec.Vec
+  right:  vec.Vec
+  down:   vec.Vec
+  /// The lens, as wide as these are long: what is not at its distance is not
+  /// sharp.
+  side: vec.Vec
+  up:   vec.Vec
+}
+
+/// A row of the picture, with its place from the top.
+type Row {
+  y:      Int in 0..=719
+  pixels: Bytes[max 5120]
+  /// How many rays it took.
+  rays: Count
+}
+
+fn camera() -> Camera
+
+/// Paints a row with `samples` rays for each point. It is the same whoever paints
+/// it and whenever.
+fn row(s: scene.Scene, c: Camera, y: Int in 0..=719, samples: Int in 1..=4096) -> Row

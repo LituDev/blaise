@@ -1,0 +1,3 @@
+fn low(n: U8) -> U8 {
+  return min(n, 9)
+}

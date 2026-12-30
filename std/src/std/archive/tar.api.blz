@@ -1,0 +1,56 @@
+// Tar archives: files one after another, each behind a header of 512 bytes. It
+// reads the forms in use, ustar, pax and GNU's long names, and writes ustar,
+// with pax for what does not fit in it. Files with holes are given as they
+// stand in the archive.
+
+use std.bytes
+
+/// File is a plain one; Other has its letter in `flag` and nothing here.
+enum Kind { File, Link, Symlink, Dir, Other }
+
+/// A file of an archive. Its names are places in the `names` that `next` fills.
+type Entry {
+  kind: Kind
+  flag: U8
+  name: bytes.Span
+  /// What a link leads to.
+  link: bytes.Span
+  mode: Int in 0..=9223372036854775807
+  /// Seconds since the start of 1970.
+  modified: Int in 0..=9223372036854775807
+  user:     Int in 0..=9223372036854775807
+  group:    Int in 0..=9223372036854775807
+  /// Where in the archive its bytes are.
+  body: bytes.Span
+}
+
+error TarError { Malformed, NoMemory }
+
+fn blank() -> Entry
+
+/// Reads the next file of `xs` into `e`, from `at` on, which moves past it.
+/// False at the end. A name may be anything, .. too: ask std.path.is_local
+/// before writing where it says.
+fn next(xs: View[U8], at: inout Int in 0..=2147483647, names: inout Bytes, e: inout Entry) -> Bool or TarError
+
+/// Adds a file. `modified` is in seconds since the start of 1970.
+fn write(out: inout Bytes, name: View[U8], body: View[U8], mode: Int in 0..=4095, modified: Int in 0..=8589934591) -> or TarError
+
+fn write_dir(out: inout Bytes, name: View[U8], mode: Int in 0..=4095, modified: Int in 0..=8589934591) -> or TarError
+
+/// Adds a symbolic link that leads to `link`.
+fn write_symlink(out: inout Bytes, name: View[U8], link: View[U8], modified: Int in 0..=8589934591) -> or TarError
+
+/// Ends the archive.
+fn finish(out: inout Bytes) -> or TarError
+
+example "there and back" {
+  var out: Bytes = []
+  write(out, name: "a.txt", body: "hello", mode: 420, modified: 0) else fail
+  finish(out) else fail
+  var names: Bytes = []
+  var e = blank()
+  var at: Int in 0..=2147483647 = 0
+  let more = next(out, at, names, e) else fail
+  expect more && bytes.equal(names, b: "a.txt") && e.body == (bytes.Span { at: 512, len: 5 })
+}

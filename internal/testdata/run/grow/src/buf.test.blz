@@ -1,0 +1,136 @@
+fn refused(xs: inout List[U32], n: U64) -> Bool {
+  xs.reserve(n) else |e| return e == NoMemory
+  return false
+}
+
+test "a list grows past any bound written in the program" {
+  let xs = count(100000) else fail
+  expect xs.len == 100000
+  expect xs[99999] == 99999
+  expect total(xs) == 4999950000
+  let more = extend(xs, with: 7) else fail
+  expect more.len == 100001
+  let last = more.get(100000) else fail
+  expect last == 7
+}
+
+test "bytes are appended, cut, compared and written in place" {
+  var out: Bytes = []
+  twice([0x61, 0x62], out) else fail
+  expect out.len == 4
+  expect out[2] == 0x61
+  let first: Bytes[max 2] = out[0..2]
+  expect first == [0x61, 0x62]
+  out[3] = 0x7A
+  expect out[3] == 0x7A
+  out.truncate(1)
+  expect out.len == 1
+  out.append(out[0..1]) else fail
+  expect out.len == 2
+  let top = out.pop() else fail
+  expect top == 0x61
+  out = []
+  expect out.len == 0
+  expect out.get(0) == none
+}
+
+test "a growable list is read into another, and compared with one" {
+  var from: Bytes = []
+  for i in 0..40 {
+    from.push(i) else fail
+  }
+  var part: Bytes
+  head(from, n: 8, out: part) else fail
+  expect part.len == 8
+  var same: Bytes = []
+  same.append(from[0..8]) else fail
+  expect same == part
+  same.push(1) else fail
+  expect same != part
+  let fixed: Bytes[max 8] = part[0..8]
+  expect part == fixed
+  var bounded: Bytes[max 16] = []
+  bounded.append(part) else fail
+  expect bounded.len == 8
+  head(from, n: 64, out: part) else |e| {
+    expect e == Short
+    expect part.len == 0
+    return
+  }
+  fail
+}
+
+test "elements that are records, and a run copied from further back" {
+  var points: List[Point] = []
+  for i in 0..100 {
+    points.push(Point { x: i, y: 0 - i }) else fail
+  }
+  expect points[99].y == -99
+  var sum: I64 = 0
+  for p in points {
+    sum = narrow(sum + p.x) else fail
+  }
+  expect sum == 4950
+  var run: Bytes = []
+  run.push(1) else fail
+  run.push(2) else fail
+  run.append_back(2, count: 5) else fail
+  expect run.len == 7
+  expect run[6] == 1
+}
+
+test "there is no memory past heap_max, and what a list held comes back" {
+  let most = fill()
+  expect most > 1000
+  expect most <= 131072
+  let again = fill()
+  expect again == most
+  var held: List[U64] = []
+  for _i in 0..1000 {
+    held.push(1) else fail
+  }
+  let less = fill()
+  expect less < most
+}
+
+test "a list is moved, and assigned over" {
+  var a: List[U32] = []
+  a.push(1) else fail
+  var b: List[U32] = []
+  b.push(2) else fail
+  b.push(3) else fail
+  a = b
+  expect a.len == 2
+  b = []
+  b.push(9) else fail
+  expect b[0] == 9
+  let c = if a.len == 2 { a } else { b }
+  expect c.len == 2
+}
+
+test "room asked for changes nothing, and may be refused" {
+  var xs: List[U32] = []
+  xs.reserve(1000) else fail
+  expect xs.len == 0
+  expect xs.get(0) == none
+  xs.push(7) else fail
+  xs.reserve(5000) else fail
+  expect xs.len == 1
+  expect xs[0] == 7
+  // Past heap_max, and past any memory: the list is as it was.
+  expect refused(xs, n: 1000000)
+  expect refused(xs, n: 18446744073709551615)
+  expect xs.len == 1
+  expect total(xs) == 7
+}
+
+test "a list counted over may move meanwhile" {
+  var xs: List[U32] = []
+  for i in 0..50 { xs.push(i) else fail }
+  var sum: Wrap[U32] = 0
+  for i in 0..xs.len {
+    xs.reserve(i * 200 + 1) else fail
+    sum = sum + xs[i]
+  }
+  expect bits(sum) == 1225
+}

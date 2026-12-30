@@ -1,0 +1,28 @@
+fn stops(xs: View[U8], most: Int in 0..=100, with: InflateError) -> Bool {
+  var out: Bytes = []
+  var at: Int in 0..=2147483647 = 0
+  raw(xs, at, most, out) else |e| return e == with
+  return false
+}
+
+test "a block of each kind" {
+  // "aaaaaaaaaa", by the fixed codes: an a, and a copy of it.
+  let same: Bytes[max 8] = [0x4B, 0x4C, 0x84, 0x01, 0x00]
+  var out: Bytes = []
+  var at: Int in 0..=2147483647 = 0
+  raw(same, at, most: 100, out) else fail
+  expect at == 5 && out.len == 10
+  for x in out { expect x == 0x61 }
+  let kept: Bytes[max 8] = [0x01, 0x02, 0x00, 0xFD, 0xFF, 0x68, 0x69, 0x99]
+  out.truncate(0)
+  at = 0
+  raw(kept, at, most: 2, out) else fail
+  expect at == 7 && out.len == 2 && out[0] == 0x68
+}
+
+test "it stops at the length given, and at the end" {
+  let same: Bytes[max 8] = [0x4B, 0x4C, 0x84, 0x01, 0x00]
+  expect stops(same, most: 9, with: TooLong)
+  expect stops(same[0..4], most: 100, with: Malformed)
+  expect stops(same[0..0], most: 100, with: Malformed)
+}

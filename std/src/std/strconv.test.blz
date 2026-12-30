@@ -1,0 +1,95 @@
+use std.bytes
+
+fn malformed(xs: View[U8]) -> Bool {
+  let _n = atoi(xs) else |e| return e == Syntax
+  return false
+}
+
+fn too_big(xs: View[U8]) -> Bool {
+  let _n = atoi(xs) else |e| return e == Range
+  return false
+}
+
+fn bad(xs: View[U8]) -> Bool {
+  let _x = parse_float(xs) else |e| return e == Syntax
+  return false
+}
+
+fn quoted(xs: View[U8], want: View[U8]) -> Bool or NumError {
+  var out: Bytes = []
+  quote(xs, out)?
+  var back: Bytes = []
+  unquote(out, out: back)?
+  return out == want && back == xs
+}
+
+test "the ends of the ranges" {
+  let most = atoi("9223372036854775807") else fail
+  expect most == 9223372036854775807
+  let plus = atoi("+12") else fail
+  expect plus == 12
+  expect too_big("9223372036854775808")
+  expect too_big("-9223372036854775809")
+  let top = parse_uint("FFFFFFFFFFFFFFFF", base: 16) else fail
+  expect top == 18446744073709551615
+}
+
+test "what is not a number" {
+  expect malformed("")
+  expect malformed("-")
+  expect malformed("1x")
+  expect malformed("+-1")
+}
+
+test "floats" {
+  let a = parse_float("-12.5e3") else fail
+  let b = parse_float(".5") else fail
+  let c = parse_float("1e-400") else fail
+  expect a == -12500.0 && b == 0.5 && c == 0.0
+  expect format_float(1.0 / 3.0) == "0.3333333333333333"
+}
+
+test "what is not a float" {
+  expect bad("") && bad(".") && bad("1e") && bad("nan") && bad("0x1") && bad("1 ") && bad("--1")
+  let _x = parse_float("1e999") else |e| {
+    expect e == Range
+    return
+  }
+  fail
+}
+
+test "bases" {
+  let least = parse_int("-8000000000000000", base: 16) else fail
+  expect least == -9223372036854775808
+  expect format_int(least, base: 10) == "-9223372036854775808"
+  expect format_uint(18446744073709551615, base: 36) == "3w5e11264sgsf"
+  expect format_uint(0, base: 2) == "0"
+  let z = parse_uint("Zz", base: 36) else fail
+  expect z == 1295
+  let b = parse_int("-0b1_01", base: 0) else fail
+  expect b == -5
+  let wrong: Array[Text[max 4], 6] = ["1__0", "_1", "1_", "0x", "0b2", "09"]
+  for bad_one in wrong {
+    let n = parse_uint(bad_one, base: 0) else |e| {
+      expect e == Syntax
+      continue
+    }
+    expect n > 18446744073709551614
+  }
+  let _ = parse_uint("18446744073709551616", base: 10) else |e| {
+    expect e == Range
+    return
+  }
+  fail
+}
+
+test "quotes" {
+  let a = quoted("a\n\"b\"\t", want: "\"a\\n\\\"b\\\"\\t\"") else fail
+  expect a
+  let b = quoted([0, 0xC3, 0xA9, 0xFF], want: [0x22, 0x5C, 0x78, 0x30, 0x30, 0xC3, 0xA9, 0x5C, 0x78, 0x66, 0x66, 0x22]) else fail
+  expect b
+  var out: Bytes = []
+  unquote("`a\\n`", out) else fail
+  unquote("\"\\u00e9\\101\"", out) else fail
+  expect bytes.equal(out, b: "a\\n\u{E9}A")
+}

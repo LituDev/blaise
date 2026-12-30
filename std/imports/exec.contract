@@ -1,0 +1,13 @@
+// std.os.exec: running other programs.
+import cpp "cstdlib" {
+  error ExecError { HasNul, Failed }
+
+  /// Runs a line of the system's shell, waits for it, and gives its status.
+  /// The shell takes the line apart, so nothing from outside the program
+  /// belongs in it.
+  fn shell(sys: System, line: Text[max 4096]) -> Int in 0..=4294967295 or ExecError
+    = "bz::process::shell($line.cstr)"
+    result negative -> ExecError.Failed
+    nul -> ExecError.HasNul
+    nothrow
+}

@@ -1,0 +1,5 @@
+/// Backwards: the tick count read less than start.
+error ClockError { Backwards }
+
+/// Milliseconds since start, a reading of win.tick_count().
+fn elapsed_since(start: U64) -> U64 or ClockError

@@ -1,0 +1,67 @@
+use std.math.big
+
+/// `a` and `b` are numbers as bytes, the highest first; for modpow `b` is three
+/// of the same length.
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "bigparse" {
+    var n: List[U64] = []
+    big.parse(a, base: 10, out: n) else fail Refused
+    big.to_bytes(n, size: 0, out) else fail Refused
+    return
+  }
+  if op != "bigsums" && op != "bigdiv" && op != "bigmod" && op != "bigtext" { fail Unknown }
+  var x: List[U64] = []
+  var y: List[U64] = []
+  big.from_bytes(a, out: x) else fail Refused
+  big.from_bytes(b, out: y) else fail Refused
+  if op == "bigsums" {
+    sums(x, y, out) else fail Refused
+  } else if op == "bigdiv" {
+    var q: List[U64] = []
+    var r: List[U64] = []
+    big.div_rem(x, b: y, quotient: q, rest: r) else fail Refused
+    say(q, out) else fail Refused
+    say(r, out) else fail Refused
+  } else if op == "bigmod" {
+    modular(x, y, out) else fail Refused
+  } else {
+    big.format(x, base: 10, out) else fail Refused
+    out.push(32) else fail Refused
+    big.format(x, base: 36, out) else fail Refused
+  }
+}
+
+fn say(n: View[U64], out: inout Bytes) -> or NoMemory {
+  big.format(n, base: 16, out)?
+  out.push(32)?
+}
+
+fn sums(x: View[U64], y: View[U64], out: inout Bytes) -> or big.BigError {
+  var n: List[U64] = []
+  big.add(x, b: y, out: n) else fail NoMemory
+  say(n, out) else fail NoMemory
+  big.mul(x, b: y, out: n) else fail NoMemory
+  say(n, out) else fail NoMemory
+  if big.compare(x, b: y) >= 0 { big.sub(x, b: y, out: n)? } else { big.sub(y, b: x, out: n)? }
+  say(n, out) else fail NoMemory
+  big.sqrt(x, out: n)?
+  say(n, out) else fail NoMemory
+  big.shift_left(x, by: 67, out: n) else fail NoMemory
+  say(n, out) else fail NoMemory
+  big.shift_right(x, by: 70, out: n) else fail NoMemory
+  say(n, out) else fail NoMemory
+}
+
+fn modular(x: View[U64], y: View[U64], out: inout Bytes) -> or big.BigError {
+  var n: List[U64] = []
+  big.gcd(x, b: y, out: n)?
+  say(n, out) else fail NoMemory
+  big.pow_mod(x, power: x, modulus: y, out: n)?
+  say(n, out) else fail NoMemory
+  out.append(describe(big.probably_prime(y)?)) else fail NoMemory
+  big.mod_inverse(x, modulus: y, out: n) else |e| {
+    if e == NoInverse { return }
+    fail e
+  }
+  say(n, out) else fail NoMemory
+}

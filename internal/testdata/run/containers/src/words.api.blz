@@ -1,0 +1,7 @@
+type Words {
+  different: U32
+  most:      U32
+}
+
+/// How many different words, and how often the most common one comes.
+fn words(xs: View[Text[max 16]]) -> Words or Full

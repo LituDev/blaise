@@ -1,0 +1,9 @@
+// Text in HTML, where < > & and quotes are written another way.
+
+/// Adds `xs` to `out` with &lt; &gt; &amp; &#34; and &#39; in place of < > & " and
+/// '. What comes out is safe between tags and in quoted attributes.
+fn escape(xs: View[U8], out: inout Bytes) -> or NoMemory
+
+/// Adds what the escaped `xs` stands for to `out`: numbers such as &#233;, and
+/// the names lt, gt, amp, quot, apos and nbsp. Others are left as they are.
+fn unescape(xs: View[U8], out: inout Bytes) -> or NoMemory

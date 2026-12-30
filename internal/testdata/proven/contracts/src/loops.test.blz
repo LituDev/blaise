@@ -1,0 +1,9 @@
+test "loops" {
+  expect index_of([4, 5, 6], v: 6) == 2
+  expect skip_spaces([32, 32, 7], at: 0) == 2
+  expect count_zeros([0, 1, 0]) == 2
+  expect count_in([3, 3, 1], v: 3) == 2
+  expect total([255, 255, 1]) == 511
+  expect first_gap([5, 0, 1]) == 1
+  expect copy_pushed() == 0
+}

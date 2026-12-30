@@ -1,0 +1,95 @@
+table entries: Entry[max 8] {
+  code:  Int in 1..=9999
+  count: U16
+  grade: Grade
+  name:  Text[max 16]
+}
+
+fn add(item: Item) -> EntryId or StockError {
+  let id = entries.insert(Entry { code: item.code, count: item.count, grade: item.grade, name: "" }) else fail Full
+  totals.added = totals.added + 1
+  return id
+}
+
+fn find(code: Int in 1..=9999) -> EntryId? {
+  return entries.find(.code == code)
+}
+
+fn take(id: EntryId, n: U16, left: set U16) -> or StockError {
+  left = 0
+  let e = entries.edit(id) else fail Unknown
+  left = e.count
+  if n > e.count { fail Short }
+  e.count = e.count - n
+  left = e.count
+}
+
+fn rename(id: EntryId, name: Text[max 16]) -> or StockError {
+  let e = entries.edit(id) else fail Unknown
+  e.name = copy(name)
+}
+
+fn name(id: EntryId) -> Text[max 16] or StockError {
+  let e = entries.get(id) else fail Unknown
+  return copy(e.name)
+}
+
+fn all(out: set List[Item, max 8]) {
+  out = []
+  for e in entries {
+    if out.len == out.cap { break }
+    out.push(Item { code: e.code, count: e.count, grade: e.grade }) else break
+  }
+}
+
+fn fine_codes(out: inout List[Int in 1..=9999, max 8]) {
+  for e in entries {
+    if e.grade != Fine { continue }
+    if out.len == out.cap { break }
+    out.push(e.code) else break
+  }
+}
+
+fn total(counts: List[U16, max 8]) -> U32 {
+  var sum: U32 = 0
+  for c in counts {
+    sum = sum + c
+  }
+  return sum
+}
+
+fn sum_codes(codes: List[Int in 1..=9999, max 4]) -> U32 {
+  var sum: U32 = 0
+  for c in codes {
+    sum = sum + c
+  }
+  return sum
+}
+
+fn bump(n: inout U8) {
+  if n < 255 { n = n + 1 }
+}
+
+fn added() -> Count {
+  return totals.added
+}
+
+fn halved(r: List[U16, max 4], v: U8, i: U8, a0: U8) -> List[Int in 0..=32767, max 4] {
+  var out: List[Int in 0..=32767, max 4] = []
+  for x in r {
+    if v > i || a0 > 0 { out.push(x / 2) else return out }
+  }
+  return out
+}
+
+fn first(xs: List[U16, max 4]) -> U16 {
+  return xs[0]
+}
+
+fn halve(xs: inout View[U32]) {
+  for i in 0..xs.len { xs[i] = xs[i] / 2 }
+}
+
+fn longer(xs: List[U16, max 4], xs_len: U16) -> Bool {
+  return xs.len > xs_len
+}

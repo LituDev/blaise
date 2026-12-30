@@ -1,0 +1,42 @@
+fn check_speed(d: U32, t: U32) -> U32 or Slow {
+  let v = speed(Meters { raw: d }, t: Millis { raw: t }, floor: 2) else {
+    fail TooSlow
+  }
+  return v
+}
+
+test "speed divides the raw values, and fails below the floor" {
+  let v = speed(Meters { raw: 100 }, t: Millis { raw: 10 }, floor: 2) else fail
+  expect v == 10
+  var slow = false
+  let _ = speed(Meters { raw: 10 }, t: Millis { raw: 10 }, floor: 2) else |e| match e {
+    TooSlow -> {
+      slow = true
+      0
+    }
+    Stopped -> fail
+  }
+  expect slow
+  let w = check_speed(30, t: 3) else fail
+  expect w == 10
+}
+
+test "total saturates" {
+  var ds: List[Meters, max 8] = []
+  ds.push(Meters { raw: 999_999 }) else fail
+  ds.push(Meters { raw: 5 }) else fail
+  expect total(ds).raw == 1_000_000
+  var small: List[Meters, max 8] = []
+  small.push(Meters { raw: 3 }) else fail
+  small.push(Meters { raw: 4 }) else fail
+  expect total(small) == Meters { raw: 7 }
+}
+
+test "first takes a value, or falls back" {
+  let c: Chan[U32, max 4] = chan() else fail
+  c.send(42, within: 0) else fail
+  expect first(c, fallback: 1).raw == 42
+  expect first(c, fallback: 1).raw == 1
+  c.close()
+  expect first(c, fallback: 9).raw == 9
+}

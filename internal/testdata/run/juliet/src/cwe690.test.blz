@@ -1,0 +1,23 @@
+test "cwe690_char_malloc_01 good" {
+  expect cwe690_char_malloc_01_good() == 65
+}
+
+test "cwe690_int_malloc_01 good" {
+  expect cwe690_int_malloc_01_good() == 5
+}
+
+test "cwe690_int64_t_calloc_01 good" {
+  expect cwe690_int64_t_calloc_01_good() == 5
+}
+
+test "cwe690_struct_calloc_01 good" {
+  expect cwe690_struct_calloc_01_good() == 1
+}
+
+test "cwe690_fopen_01 good" {
+  let _ = cwe690_fopen_01_good() else |e| {
+    expect e == NotFound
+    return
+  }
+  fail
+}

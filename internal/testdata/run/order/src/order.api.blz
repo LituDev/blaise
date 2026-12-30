@@ -1,0 +1,31 @@
+// Expressions run from left to right; f(x)? stands anywhere in one.
+use std.maps
+
+type World {
+  way: U32
+  rng: U32
+}
+
+type Book {
+  sums: maps.Map[U32, U32, max 8]
+}
+
+error Bad { Neg }
+
+/// Its first value comes from a generic function nothing else calls.
+state book: Book = Book { sums: maps.new() }
+
+/// 10 * (x / 2) - y / 2.
+fn mixed(x: I32, y: I32) -> I64 or Bad
+
+/// Whether x is above zero and y / 2 above 3: y is not looked at when x is not.
+fn guarded(x: I32, y: I32) -> Bool or Bad
+
+/// A field is read beside a call that changes another.
+fn wander(w: inout World) -> U64
+
+/// The call changes w before the outer one reads it.
+fn twice(w: inout World) -> U32
+
+fn total() -> Count
+  reads book

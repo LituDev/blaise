@@ -1,0 +1,2 @@
+/// Whether a call failed because the child crashed.
+fn crashed(e: worker.WorkError) -> Bool

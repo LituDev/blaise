@@ -1,0 +1,5 @@
+src/m.blz:9:2: C007 much must end with return (expected return <U8>)
+src/m.blz:12:10: C007 little returns nothing
+src/m.blz:16:3: C006 plain cannot fail; declare its error type with -> T or E
+src/m.blz:21:5: C018 break and continue are only allowed in a loop
+src/main.blz:3:1: C017 main must be declared fn main(sys: System) -> Exit (expected fn main(sys: System) -> Exit)

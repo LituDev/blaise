@@ -1,0 +1,15 @@
+use calc
+
+fn main(sys: System) -> Exit {
+  let c = calc.clamp(-3, lo: 4)
+  let p = calc.positive(c)
+  let s = calc.size([1, 2, 3])
+  if !p || c != 4 || s != 3 {
+    return Exit.Failure
+  }
+  let a = calc.honest(10)
+  sys.stdout.write_line(describe(a))
+  let b = calc.half(10)
+  sys.stdout.write_line(describe(b))
+  return Exit.Success
+}

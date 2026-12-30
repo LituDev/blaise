@@ -1,0 +1,9 @@
+use m
+
+fn main() -> Exit {
+  let _n = m.much(1)
+  m.little()
+  m.plain()
+  let _o = m.once(2)
+  return Exit.Success
+}

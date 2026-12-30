@@ -1,0 +1,30 @@
+use std.bytes
+use std.math.rand
+
+test "as the plain search, at every place and length" {
+  var r = rand.new(7)
+  for _round in 0..400 {
+    var xs: Bytes[max 1024] = []
+    for _i in 0..rand.int_n(r, n: 1000) {
+      if xs.len < 1000 { let _ = xs.push(97 + rand.int_n(r, n: 4294967295) % 3) else fail }
+    }
+    var text: Bytes[max 256] = []
+    for _i in 0..1 + rand.int_n(r, n: 9) {
+      if text.len < 200 { let _ = text.push(97 + rand.int_n(r, n: 4294967295) % 3) else fail }
+    }
+    let n = new(text) else fail
+    var at: Int in 0..=2147483647 = 0
+    while at < xs.len {
+      let p = find(n, xs, from: at)
+      let q = bytes.index_from(xs, part: text, from: at) else xs.len
+      expect p == q
+      at = p + 1
+    }
+  }
+}
+
+test "the rarest bytes are looked for" {
+  let n = new([101, 90, 32, 81]) else fail
+  expect n.one == 1 && n.two == 3
+  expect new([]) == none
+}

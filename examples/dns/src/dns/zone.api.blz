@@ -1,0 +1,41 @@
+// What the server knows: up to 16384 records, found by the hash of their names.
+
+const SOA: U16 = 6
+const CNAME: U16 = 5
+
+/// Where the first record of each hash is.
+type Index {
+  places: Array[RecordId?, 32768]
+}
+
+error ZoneError { Malformed, UnknownType, Full }
+
+table records: Record[max 16384]
+
+state index: Index = Index { places: filled(none) }
+
+/// Adds the record in a line, "www.example.test 300 A 192.0.2.1". An empty line
+/// and one that starts with # are none.
+fn add_line(line: View[U8]) -> or ZoneError
+  writes records, index
+
+/// The next record of a name after `after`, in the order they were added; the
+/// first for none.
+fn next(name: View[U8], after: RecordId?) -> RecordId?
+  reads records, index
+
+/// The first record of a name that is of this kind.
+fn first_of(name: View[U8], kind: U16) -> RecordId?
+  reads records, index
+
+fn kind(id: RecordId) -> U16
+  reads records
+
+/// The name a CNAME leads to.
+fn target(id: RecordId) -> Bytes[max 255]
+  reads records
+
+/// Adds a record as it is sent; its name is `owner`, already as it is sent.
+/// False, and nothing added, when it would make more than `most` bytes.
+fn write(id: RecordId, owner: View[U8], most: Int in 0..=4096, out: inout Bytes[max 4096]) -> Bool
+  reads records

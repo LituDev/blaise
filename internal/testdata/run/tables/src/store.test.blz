@@ -1,0 +1,76 @@
+test "state starts at its initial value in every test (1)" {
+  let _a = add(1, next: none) else fail
+  expect stats.calls == 1
+}
+
+test "state starts at its initial value in every test (2)" {
+  expect stats.calls == 0
+  expect items.len == 0
+}
+
+test "a chain within the depth is measured" {
+  let a = add(1, next: none) else fail
+  let b = add(2, next: some(a)) else fail
+  let c = add(3, next: some(b)) else fail
+  let n = length(c) else fail
+  expect n == 3
+}
+
+test "a chain past the depth fails with the declared variant" {
+  let a = add(1, next: none) else fail
+  let b = add(2, next: some(a)) else fail
+  let c = add(3, next: some(b)) else fail
+  let d = add(4, next: some(c)) else fail
+  let e = add(5, next: some(d)) else fail
+  let _r = length(e) else |err| {
+    expect err == TooLong
+    return
+  }
+  fail
+}
+
+test "an edit loop changes the rows it wants" {
+  let _a = add(1, next: none) else fail
+  let _b = add(10, next: none) else fail
+  let _c = add(20, next: none) else fail
+  double_big(10) else fail
+  expect total() == 61
+  var big: Count = 0
+  for i in items { if i.n > 15 { big = big + 1 } }
+  expect big == 2
+}
+
+test "remove_where drops matching rows and stales their IDs" {
+  let a = add(1, next: none) else fail
+  let b = add(10, next: none) else fail
+  let gone = items.remove_where(.n < 5)
+  expect gone == 1
+  expect items.len == 1
+  let _x = items.get(a) else {
+    let y = items.get(b) else fail
+    expect y.n == 10
+    return
+  }
+  fail
+}
+
+test "removing twice reports a stale ID" {
+  let a = add(1, next: none) else fail
+  items.remove(a) else fail
+  items.remove(a) else |err| {
+    expect err == Stale
+    return
+  }
+  fail
+}
+
+test "a table refuses rows past its capacity" {
+  for _i in 0..8 {
+    let _x = add(1, next: none) else fail
+  }
+  let _x = add(1, next: none) else |e| {
+    expect e == Full
+    return
+  }
+  fail
+}

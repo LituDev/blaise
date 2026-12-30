@@ -1,0 +1,105 @@
+use input
+
+// Juliet: CWE126_Buffer_Overread__CWE129_fgets_01.c
+fn cwe126_cwe129_fgets_01_good(line: Text[max 14]) -> I32 {
+  let data = input.atoi(line)
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE126_Buffer_Overread__CWE129_fscanf_01.c
+fn cwe126_cwe129_fscanf_01_good(data: I32) -> I32 {
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE126_Buffer_Overread__CWE129_large_01.c
+fn cwe126_cwe129_large_01_good() -> I32 {
+  let data: I32 = 10
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE126_Buffer_Overread__CWE129_rand_01.c
+fn cwe126_cwe129_rand_01_good(seed: U32) -> I32 {
+  let data = input.rand_i32(seed)
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE126_Buffer_Overread__CWE129_connect_socket_01.c
+fn cwe126_cwe129_connect_socket_01_good(packet: Bytes[max 14]) -> I32 {
+  let data = input.atoi_bytes(packet)
+  let buffer: Array[I32, 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    return buffer[data]
+  }
+  return -1
+}
+
+// Juliet: CWE126_Buffer_Overread__CWE170_char_loop_01.c
+fn cwe126_cwe170_char_loop_01_good() -> Int in 0..=100 {
+  let src: Array[U8, 150] = filled(65)
+  var dest: Array[U8, 100] = filled(1)
+  for i in 0..99 {
+    dest[i] = src[i]
+  }
+  // FIX: the terminator is written, and the scan stops at the end
+  dest[99] = 0
+  var n: Int in 0..=100 = 0
+  while n < dest.len && dest[n] != 0 {
+    n = n + 1
+  }
+  return n
+}
+
+// Juliet: CWE126_Buffer_Overread__CWE170_char_memcpy_01.c
+fn cwe126_cwe170_char_memcpy_01_good() -> Int in 0..=100 {
+  let src: Array[U8, 150] = filled(65)
+  var dest: Bytes[max 100] = []
+  dest.append(src[0..99]) else return 0
+  // FIX: the terminator is written, and the scan stops at the end
+  dest.push(0) else return 0
+  var n: Int in 0..=100 = 0
+  while n < dest.len && dest[n] != 0 {
+    n = n + 1
+  }
+  return n
+}
+
+// Juliet: CWE126_Buffer_Overread__char_declare_loop_01.c
+fn cwe126_char_declare_loop_01_good() -> U8 {
+  // FIX: data is the large buffer
+  let data: Array[U8, 100] = filled(65)
+  var dest: Array[U8, 100] = filled(67)
+  for i in 0..dest.len {
+    dest[i] = data[i]
+  }
+  return dest[99]
+}
+
+// Juliet: CWE126_Buffer_Overread__char_declare_memcpy_01.c
+fn cwe126_char_declare_memcpy_01_good() -> Int in 0..=100 {
+  // FIX: data is the large buffer
+  let data: Array[U8, 100] = filled(65)
+  var dest: Bytes[max 100] = []
+  dest.append(data[0..100]) else return 0
+  return dest.len
+}

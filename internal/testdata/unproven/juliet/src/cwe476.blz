@@ -1,0 +1,47 @@
+use input
+
+// Juliet: CWE476_NULL_Pointer_Dereference__char_01.c
+fn cwe476_char_01_bad() -> U8 {
+  let data: U8? = none
+  // FLAW: there may be nothing there
+  return data
+}
+
+// Juliet: CWE476_NULL_Pointer_Dereference__int_01.c
+fn cwe476_int_01_bad() -> I32 {
+  let data: I32? = none
+  // FLAW: there may be nothing there
+  return data
+}
+
+// Juliet: CWE476_NULL_Pointer_Dereference__int64_t_01.c
+fn cwe476_int64_t_01_bad() -> I64 {
+  let data: I64? = none
+  // FLAW: there may be nothing there
+  return data
+}
+
+// Juliet: CWE476_NULL_Pointer_Dereference__struct_01.c
+fn cwe476_struct_01_bad() -> I32 {
+  let data: input.TwoInts? = none
+  // FLAW: there may be nothing there
+  return data.int_one
+}
+
+// Juliet: CWE476_NULL_Pointer_Dereference__binary_if_01.c
+fn cwe476_binary_if_01_bad() -> Int in 0..=1 {
+  let two_ints: input.TwoInts? = none
+  // FLAW: both sides are evaluated, so the field is read with nothing there
+  if two_ints != none && two_ints.int_one == 5 { return 1 }
+  return 0
+}
+
+// Juliet: CWE476_NULL_Pointer_Dereference__deref_after_check_01.c
+fn cwe476_deref_after_check_01_bad() -> I32 {
+  let int_pointer: I32? = none
+  // FLAW: tested for nothing, then read all the same
+  if int_pointer == none {
+    return int_pointer + 0
+  }
+  return 0
+}

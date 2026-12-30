@@ -1,0 +1,23 @@
+test "cwe617_fgets_01 good" {
+  expect cwe617_fgets_01_good("10") == some(10)
+  expect cwe617_fgets_01_good("5") == none
+  expect cwe617_fgets_01_good("-1") == none
+}
+
+test "cwe617_fscanf_01 good" {
+  expect cwe617_fscanf_01_good(10) == some(10)
+  expect cwe617_fscanf_01_good(5) == none
+  expect cwe617_fscanf_01_good(-1) == none
+}
+
+test "cwe617_rand_01 good" {
+  expect cwe617_rand_01_good(1) == some(1103527590)
+  expect cwe617_rand_01_good(2) == none
+  expect cwe617_rand_01_good(3) == none
+  expect cwe617_rand_01_good(7) == none
+  expect cwe617_rand_01_good(12) == some(357293397)
+}
+
+test "cwe617_fixed_01 good" {
+  expect cwe617_fixed_01_good() == none
+}

@@ -1,0 +1,12 @@
+use std.hash.fnv
+use std.math
+use std.math.rand
+
+fn place(name: View[U8]) -> F64 {
+  var r = rand.new(fnv.sum64a(name))
+  return math.unit(rand.uint64(r))
+}
+
+fn decades(x: F64) -> F64 {
+  return math.log10(x)
+}

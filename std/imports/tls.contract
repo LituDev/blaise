@@ -1,0 +1,60 @@
+// std.crypto.tls: TLS 1.2 and 1.3 on the sockets of net, by OpenSSL.
+//
+// Once it is started, net.read, net.write, net.wait and net.close are used as
+// before: std.net.http.server and std.net.websocket need no change. With a deadline
+// on accept, read and write, the handshake of an accepted connection is part of its
+// first read or write.
+//
+//   let listener = sys.net.listen(443)?
+//   tls.serve(sys.net, listener, chain, key)?
+//
+// net.read fails with Closed when the other side said goodbye, and with Failed
+// when the line was cut or what came is not TLS.
+import cpp "stdint.h" link "openssl" {
+  /// Untrusted, Expired and WrongName are about the other side's certificate.
+  error TlsError {
+    BadKey = -1
+    Malformed = -3
+    Untrusted = -4
+    Expired = -5
+    WrongName = -6
+    Stale = -9
+    Timeout = -10
+    Closed = -11
+    HasNul
+    Failed = -12
+  }
+
+  /// Has the connections that `listener` accepts from now on speak TLS, with
+  /// the certificates and the private key of two PEM files; the server's own
+  /// certificate comes first. Call it again when they are renewed. Each handshake
+  /// signs once: 2 ms with an RSA key of 4,096 bits, and 0.1 ms with a P-256 one.
+  fn serve(net: Net, listener: Listener, chain: View[U8], key: View[U8]) -> or TlsError
+    = "bz::tls::serve($listener, $chain.ptr, $chain.len, $key.ptr, $key.len)"
+    result nonzero -> TlsError
+    nothrow
+    never blocks from docs
+
+  /// Starts TLS on a connection from net.connect, and waits up to `within`
+  /// milliseconds for it. The other side has to show a certificate for `host`,
+  /// a name or an address, that leads to one of `roots`, a PEM file; the
+  /// system's when that is empty. When it fails, drop the connection.
+  fn connect(
+    net: Net,
+    conn: Conn,
+    host: Text[max 253],
+    roots: View[U8],
+    within: Int in 0..=3600000
+  ) -> or TlsError
+    = "bz::tls::connect($conn, $host.cstr, $roots.ptr, $roots.len, $within)"
+    result nonzero -> TlsError
+    nul -> TlsError.HasNul
+    nothrow
+
+  /// 13 or 12, and 0 when the two sides have not agreed yet.
+  fn version(net: Net, conn: Conn) -> Int in 0..=13 or TlsError
+    = "bz::tls::version($conn)"
+    result negative -> TlsError
+    nothrow
+    never blocks from docs
+}

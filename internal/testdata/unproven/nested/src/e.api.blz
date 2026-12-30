@@ -1,0 +1,79 @@
+fn trunc(j: U8) -> U8
+
+fn trunc_i(i: U8, j: U8) -> U8
+
+fn empty(j: U8) -> U8
+
+fn empty_i(i: U8, j: U8) -> U8
+
+fn other(j: U8) -> U8
+
+fn popped(j: U8) -> U8
+
+fn p_clears(j: U8) -> U8
+
+fn p_all(j: U8) -> U8
+
+fn p_view(j: U8) -> U8
+
+fn clear_part(j: U8) -> U8
+
+fn box_whole(j: U8) -> U8
+
+fn box_field(j: U8) -> U8
+
+fn box_fn(j: U8) -> U8
+
+fn box_inner(j: U8) -> U8
+
+fn box_inner_x(j: U8) -> U8
+
+fn loop(j: U8) -> U8
+
+fn branch(i: U8, j: U8) -> U8
+
+fn cond(j: U8) -> U8
+
+fn deep3(j: U8) -> U8
+
+fn fresh() -> U8
+
+fn list_pop(j: U8) -> U8
+
+fn list_shift(j: U8) -> U8
+
+fn push_other() -> U8
+
+fn stated(j: U8) -> U8
+  writes held
+
+fn state_self(j: U8) -> U8
+  writes held
+
+fn nested_list(ys: Array[U8, 1]) -> U8
+
+fn nested_list2(ys: Array[U8, 1]) -> U8
+
+fn nested_fn(ys: Array[U8, 1]) -> U8
+
+fn row_copy(j: U8) -> U8
+
+fn some_old() -> U8
+
+fn ensures_no() -> U8
+
+fn par(j: U8) -> U8
+
+fn w1(j: U8) -> U8
+
+fn w2(j: U8) -> U8
+
+fn w3(j: U8) -> U8
+
+fn r1(j: U8) -> U8
+
+fn r2(j: U8) -> U8
+
+fn s1(j: U8) -> U32
+
+fn s2(j: U8) -> U8

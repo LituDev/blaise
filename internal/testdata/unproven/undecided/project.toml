@@ -1,0 +1,4 @@
+name       = "undecided"
+kind       = "lib"
+stack_max  = 262144
+heap_max   = 65536

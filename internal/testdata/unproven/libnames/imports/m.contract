@@ -1,0 +1,12 @@
+import cpp "cstdlib" {
+  type Pair = struct "div_t" {
+    quot: I32
+    rem:  I32
+  }
+
+  /// a by b.
+  fn split(a: I32, b: I32) -> Pair
+    = "std::div($a, $b)"
+    requires b > 0
+    nothrow
+}

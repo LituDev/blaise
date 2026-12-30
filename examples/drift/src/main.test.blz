@@ -1,0 +1,15 @@
+test "an absent setting takes its default" {
+  let cfg = settings(Env.of([("DRIFT_AUTO", "true")])) else fail
+  expect cfg.auto
+  expect cfg.sync
+  expect cfg.shot.len == 0
+  expect cfg.bench == 0
+}
+
+test "a malformed setting is an error, not the default" {
+  let _ = settings(Env.of([("DRIFT_FRAMES", "soon")])) else |e| {
+    expect e == BadSetting("DRIFT_FRAMES")
+    return
+  }
+  fail
+}

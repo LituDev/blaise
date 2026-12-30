@@ -1,0 +1,52 @@
+use std.math
+
+fn new(seed: U64) -> Random {
+  return Random { at: seed }
+}
+
+fn uint64(r: inout Random) -> U64 {
+  r.at = r.at + 0x9E3779B97F4A7C15
+  var z = r.at
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+  return bits(z ^ (z >> 31))
+}
+
+fn int_n(r: inout Random, n: Int in 1..=4294967295) -> Int in 0..=4294967294 {
+  // The numbers past the last whole multiple of n would favour the small.
+  let limit: Int in 0..=4294967296 = 4294967296 - 4294967296 % n
+  var x: U32 = uint64(r) >> 32
+  while x >= limit { x = uint64(r) >> 32 }
+  return x % n
+}
+
+fn float64(r: inout Random) -> F64 {
+  return to_f64(uint64(r) >> 11) / 9007199254740992.0
+}
+
+fn norm_float64(r: inout Random) -> F64 {
+  // Marsaglia's polar method: a point of the unit circle gives one number.
+  while true {
+    let x = float64(r) * 2.0 - 1.0
+    let y = float64(r) * 2.0 - 1.0
+    let s = x * x + y * y
+    if s > 0.0 && s < 1.0 { return x * math.sqrt(-2.0 * math.log(s) / s) }
+  }
+}
+
+fn exp_float64(r: inout Random) -> F64 {
+  return -math.log(1.0 - float64(r))
+}
+
+fn shuffle[T](r: inout Random, xs: inout View[T]) {
+  var i: Int in 0..=4294967295 = min(xs.len, 4294967295)
+  while i > 1 {
+    let j = int_n(r, n: i)
+    i = i - 1
+    if i < xs.len && j < xs.len {
+      let was = copy(xs[i])
+      xs[i] = copy(xs[j])
+      xs[j] = was
+    }
+  }
+}

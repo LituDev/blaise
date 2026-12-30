@@ -1,0 +1,3 @@
+fn reading() -> U64 {
+  return Clock.fixed(5).millis()
+}

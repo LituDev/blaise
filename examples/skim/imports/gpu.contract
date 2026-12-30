@@ -1,0 +1,331 @@
+// gpu: a window, its keys and mouse, and drawing in it with the
+// graphics processor, by SDL3: Metal on a Mac, Vulkan on Linux, Direct3D 12 or
+// Vulkan on Windows.
+//
+//   var g = gpu.open("Hello", w: 1280, h: 720, sync: true)?
+//   while gpu.events(g) {
+//     var f = gpu.begin(g)?
+//     gpu.pass(f, r: 0.1, g: 0.2, b: 0.3)?
+//     gpu.use_pipeline(f, p)?
+//     gpu.vertices(f, b)?
+//     gpu.draw(f, n: 3, instances: 1)?
+//     gpu.submit(f)?
+//   }
+//
+// Shaders are written in the language of each: Metal's (MSL) with the functions
+// vertex_main and fragment_main, HLSL with the same names, and SPIR-V as
+// `glslangValidator -V` makes it of GLSL. Where uniforms and textures are found:
+//
+//             uniforms of a vertex   of a fragment    textures of a fragment
+//   MSL       [[buffer(n)]]          [[buffer(n)]]    [[texture(n)]], [[sampler(n)]]
+//   GLSL      set = 1, binding = n   set = 3          set = 2
+//   HLSL      register(bn, space1)   space3           tn and sn, space2
+//
+// Depth goes from 0, near, to 1, and y goes up. What faces away, its corners
+// clockwise, is not drawn. Edges are smoothed. Only `main` may open, take events
+// and begin a frame.
+import cpp "gpu.hpp" link "sdl3" {
+  /// The device and its window. What is made with it may outlive it.
+  type Gpu = owned "bz::gpu::Core*" release "bz::gpu::let_go"
+
+  /// Vertices, instances or indices.
+  type Buffer = owned "bz::gpu::Buffer*" release "bz::gpu::drop"
+
+  /// A picture that shaders read, and that a pass may draw in.
+  type Texture = owned "bz::gpu::Texture*" release "bz::gpu::drop"
+
+  type Shader = owned "bz::gpu::Shader*" release "bz::gpu::drop"
+
+  /// Two shaders, and how they read and draw.
+  type Pipeline = owned "bz::gpu::Pipeline*" release "bz::gpu::drop"
+
+  /// One picture on its way to the screen. It gets there when it is submitted, or
+  /// forgotten.
+  type Frame = owned "bz::gpu::Frame*" release "bz::gpu::drop"
+
+  /// `message` has the words. Hidden: the window shows nothing now, so skip the
+  /// frame and wait a little. Misuse: no pass was begun, or no pipeline used, or it
+  /// lacks a buffer, a uniform or a texture. Range: more is drawn than the buffers
+  /// have, or does not fit. BadShader: the system did not take it.
+  error GpuError {
+    Failed = -1
+    Hidden = -2
+    Misuse = -3
+    Range = -4
+    BadShader = -5
+    HasNul
+  }
+
+  /// How many blocks of uniforms and how many textures a shader reads. A vertex
+  /// shader reads no textures.
+  type Uses = struct "bz::gpu::Uses" {
+    uniforms: Int in 0..=4
+    textures: Int in 0..=8
+  }
+
+  /// All false is what most things want. depth_only: for a pass into `depth`, as
+  /// for shadows. any_side: also what faces away. see_through: blended by its alpha;
+  /// draw it last. ignore_depth: over all that is there. lines: two corners each.
+  type Style = struct "bz::gpu::Style" {
+    depth_only:   Bool
+    any_side:     Bool
+    see_through:  Bool
+    ignore_depth: Bool
+    lines:        Bool
+  }
+
+  /// Where the mouse is and, since the last `events`, how far it went.
+  type Pointer = struct "bz::gpu::Pointer" {
+    x:     F32
+    y:     F32
+    dx:    F32
+    dy:    F32
+    wheel: F32
+    left:  Bool
+    right: Bool
+  }
+
+  const KEY_A: Int in 0..=511 = 4
+  const KEY_D: Int in 0..=511 = 7
+  const KEY_E: Int in 0..=511 = 8
+  const KEY_P: Int in 0..=511 = 19
+  const KEY_Q: Int in 0..=511 = 20
+  const KEY_R: Int in 0..=511 = 21
+  const KEY_S: Int in 0..=511 = 22
+  const KEY_W: Int in 0..=511 = 26
+  const KEY_ENTER: Int in 0..=511 = 40
+  const KEY_ESCAPE: Int in 0..=511 = 41
+  const KEY_TAB: Int in 0..=511 = 43
+  const KEY_SPACE: Int in 0..=511 = 44
+  const KEY_RIGHT: Int in 0..=511 = 79
+  const KEY_LEFT: Int in 0..=511 = 80
+  const KEY_DOWN: Int in 0..=511 = 81
+  const KEY_UP: Int in 0..=511 = 82
+  const KEY_SHIFT: Int in 0..=511 = 225
+
+  /// Opens a window. With `sync` a frame waits for the screen.
+  fn open(title: Text[max 256], w: Int in 1..=16384, h: Int in 1..=16384, sync: Bool) -> Gpu or GpuError
+    = "bz::gpu::open($title.cstr, $w, $h, $sync)"
+    result null -> GpuError
+    nul -> GpuError.HasNul
+    nothrow
+
+  /// A device with no window, whose pictures are read with `pixels`.
+  fn open_hidden(w: Int in 1..=8192, h: Int in 1..=8192) -> Gpu or GpuError
+    = "bz::gpu::open(nullptr, $w, $h, false)"
+    result null -> GpuError
+    nothrow
+
+  /// What went wrong last, in the words of SDL.
+  fn message(into: set Bytes[max 4096]) -> Int in 0..=4096
+    = "bz::gpu::message($into.ptr, $into.cap)"
+    sets into.len = result
+    nothrow
+
+  /// "metal", "vulkan" or "direct3d12".
+  fn driver(g: Gpu) -> Text[max 32] or GpuError
+    = "SDL_GetGPUDeviceDriver($g->dev)"
+    result null -> GpuError.Failed
+    nothrow
+
+  /// Takes in what happened to the window; false once it was closed.
+  fn events(g: inout Gpu) -> Bool
+    = "bz::gpu::events($g)"
+    nothrow
+
+  /// Whether a key is held: a KEY_ or any scancode of SDL, which is a place on the
+  /// keyboard, whatever is printed there.
+  fn key_down(g: Gpu, key: Int in 0..=511) -> Bool
+    = "((void)$g, bz::gpu::down($key))"
+    nothrow
+
+  /// Whether it went down since the `events` before the last.
+  fn key_pressed(g: Gpu, key: Int in 0..=511) -> Bool
+    = "$g->pressed.at($key)"
+    nothrow
+
+  fn pointer(g: Gpu) -> Pointer
+    = "$g->pointer"
+    nothrow
+
+  /// Hides the mouse and keeps it in the window, to look around with dx and dy.
+  fn grab(g: inout Gpu, on: Bool) -> or GpuError
+    = "SDL_SetWindowRelativeMouseMode($g->win, $on)"
+    result false -> GpuError.Failed
+    nothrow
+
+  fn set_title(g: inout Gpu, title: Text[max 256]) -> or GpuError
+    = "SDL_SetWindowTitle($g->win, $title.cstr)"
+    result false -> GpuError.Failed
+    nul -> GpuError.HasNul
+    nothrow
+
+  /// Nanoseconds since the first `open`.
+  fn nanos(g: Gpu) -> U64
+    = "((void)$g, SDL_GetTicksNS())"
+    nothrow
+
+  /// Room for the values of vertices or instances.
+  fn buffer(g: inout Gpu, bytes: Int in 1..=1073741824) -> Buffer or GpuError
+    = "bz::gpu::buffer($g, $bytes, false)"
+    result null -> GpuError
+    nothrow
+
+  /// Room for the numbers of vertices, four bytes each.
+  fn index_buffer(g: inout Gpu, bytes: Int in 4..=1073741824) -> Buffer or GpuError
+    = "bz::gpu::buffer($g, $bytes, true)"
+    result null -> GpuError
+    nothrow
+
+  /// Replaces all that is in a buffer. A frame that uses it already keeps the old.
+  fn fill(b: inout Buffer, xs: View[F32]) -> or GpuError
+    = "bz::gpu::fill($b, $xs.ptr, $xs.len * 4, false, 0)"
+    result nonzero -> GpuError
+    nothrow
+
+  fn fill_indices(b: inout Buffer, xs: View[U32]) -> or GpuError
+    = "bz::gpu::fill_indices($b, $xs.ptr, $xs.len)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// A picture of w * h * 4 bytes: red, green, blue, alpha, from the top, as
+  /// std.image has them.
+  fn image(g: inout Gpu, w: Int in 1..=8192, h: Int in 1..=8192, pixels: View[U8]) -> Texture or GpuError
+    = "bz::gpu::image($g, $w, $h, $pixels.ptr, $pixels.len)"
+    result null -> GpuError
+    nothrow
+
+  /// One to draw in, and then to read in a later pass.
+  fn canvas(g: inout Gpu, w: Int in 1..=8192, h: Int in 1..=8192) -> Texture or GpuError
+    = "bz::gpu::texture($g, $w, $h, false)"
+    result null -> GpuError
+    nothrow
+
+  /// One that keeps only how near things are, for shadows. A shader compares with
+  /// it: depth2d and sample_compare, sampler2DShadow, SamplerComparisonState.
+  fn depth(g: inout Gpu, w: Int in 1..=8192, h: Int in 1..=8192) -> Texture or GpuError
+    = "bz::gpu::texture($g, $w, $h, true)"
+    result null -> GpuError
+    nothrow
+
+  /// Of the three the one that the device takes is read; another may be empty.
+  fn vertex_shader(g: inout Gpu, msl: View[U8], spirv: View[U8], hlsl: View[U8], uses: Uses) -> Shader or GpuError
+    = "bz::gpu::shader($g, {$msl.ptr, $msl.len}, {$spirv.ptr, $spirv.len}, {$hlsl.ptr, $hlsl.len}, $uses.ptr, true)"
+    result null -> GpuError
+    nothrow
+    requires uses.textures == 0
+
+  fn fragment_shader(g: inout Gpu, msl: View[U8], spirv: View[U8], hlsl: View[U8], uses: Uses) -> Shader or GpuError
+    = "bz::gpu::shader($g, {$msl.ptr, $msl.len}, {$spirv.ptr, $spirv.len}, {$hlsl.ptr, $hlsl.len}, $uses.ptr, false)"
+    result null -> GpuError
+    nothrow
+
+  /// `layout` has how many floats each value of a vertex is and, after a bar, of an
+  /// instance: "3 3 | 4 4". The shader finds them at 0, 1, 2 and so on; in HLSL
+  /// they are TEXCOORD0, TEXCOORD1.
+  fn pipeline(g: inout Gpu, vertex: Shader, fragment: Shader, layout: Text[max 64], style: Style) -> Pipeline or GpuError
+    = "bz::gpu::pipeline($g, $vertex, $fragment, {$layout.ptr, $layout.len}, $style.ptr)"
+    result null -> GpuError
+    nothrow
+
+  /// Starts a picture, when the screen is ready for one.
+  fn begin(g: inout Gpu) -> Frame or GpuError
+    = "bz::gpu::begin($g)"
+    result null -> GpuError
+    nothrow
+
+  /// How large it is, which is not what `open` was given: the user changes the window,
+  /// and some screens have more than one pixel to a point.
+  fn width(f: Frame) -> Int in 1..=65535
+    = "$f->w"
+    nothrow
+
+  fn height(f: Frame) -> Int in 1..=65535
+    = "$f->h"
+    nothrow
+
+  /// Draws on the screen from here on, over one colour. Each number goes from 0 to 1.
+  fn pass(f: inout Frame, r: F32, g: F32, b: F32) -> or GpuError
+    = "bz::gpu::pass($f, $r, $g, $b)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// Draws in a canvas or a depth texture from here on, which is emptied first.
+  fn pass_into(f: inout Frame, t: inout Texture, r: F32, g: F32, b: F32) -> or GpuError
+    = "bz::gpu::pass_into($f, $t, $r, $g, $b)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// Comes before the buffers and textures that it reads; those of the pipeline
+  /// before are forgotten.
+  fn use_pipeline(f: inout Frame, p: Pipeline) -> or GpuError
+    = "bz::gpu::use($f, $p)"
+    result nonzero -> GpuError
+    nothrow
+
+  fn vertices(f: inout Frame, b: Buffer) -> or GpuError
+    = "bz::gpu::bind($f, $b, false)"
+    result nonzero -> GpuError
+    nothrow
+
+  fn instances(f: inout Frame, b: Buffer) -> or GpuError
+    = "bz::gpu::bind($f, $b, true)"
+    result nonzero -> GpuError
+    nothrow
+
+  fn indices(f: inout Frame, b: Buffer) -> or GpuError
+    = "bz::gpu::bind_indices($f, $b)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// With `crisp` a pixel of it stays a square when it is near.
+  fn texture(f: inout Frame, slot: Int in 0..=7, t: Texture, crisp: Bool) -> or GpuError
+    = "bz::gpu::bind_texture($f, $slot, $t, $crisp)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// Values for the vertex shader, until others come. Each vector in the shader
+  /// takes four, also one of three.
+  fn vertex_uniforms(f: inout Frame, slot: Int in 0..=3, xs: View[F32]) -> or GpuError
+    = "bz::gpu::uniforms($f, $slot, $xs.ptr, $xs.len, true)"
+    result nonzero -> GpuError
+    nothrow
+    requires xs.len > 0 && xs.len <= 1024
+
+  fn fragment_uniforms(f: inout Frame, slot: Int in 0..=3, xs: View[F32]) -> or GpuError
+    = "bz::gpu::uniforms($f, $slot, $xs.ptr, $xs.len, false)"
+    result nonzero -> GpuError
+    nothrow
+    requires xs.len > 0 && xs.len <= 1024
+
+  /// Draws the first `n` vertices, three to a triangle, once for each instance.
+  fn draw(f: inout Frame, n: Int in 0..=1073741824, instances: Int in 0..=1073741824) -> or GpuError
+    = "bz::gpu::draw($f, $n, $instances, false)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// Draws all the vertices, for all the instances: by the indices, if there are any.
+  fn draw_all(f: inout Frame) -> or GpuError
+    = "bz::gpu::draw_all($f)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// Draws the vertices that the first `n` indices name.
+  fn draw_indexed(f: inout Frame, n: Int in 0..=1073741824, instances: Int in 0..=1073741824) -> or GpuError
+    = "bz::gpu::draw($f, $n, $instances, true)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// Sends the picture off.
+  fn submit(f: sink Frame) -> or GpuError
+    = "bz::gpu::submit($f)"
+    result nonzero -> GpuError
+    nothrow
+
+  /// Waits for the last picture that `open_hidden` drew and copies it, four bytes
+  /// for each pixel from the top; `into` has the room for just that.
+  fn pixels(g: inout Gpu, into: inout View[U8]) -> or GpuError
+    = "bz::gpu::pixels($g, $into.ptr, $into.len)"
+    result nonzero -> GpuError
+    nothrow
+}

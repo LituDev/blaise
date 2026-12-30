@@ -1,0 +1,49 @@
+// Conway's Game of Life on 4096 by 4096 cells whose edges meet: 64 cells in a
+// word, all of them worked out at once by logic on whole words.
+
+const SIDE: U32 = 4_096
+
+/// Words in a row, one more than the cells need at each end; and in all rows,
+/// again one more at each end. What is there is copied from the other side.
+const STRIDE: U32 = 66
+const WORDS: U32 = 270_468
+
+type Field {
+  now:   Array[U64, 270468]
+  after: Array[U64, 270468]
+}
+
+error PatternError { Malformed, TooLarge }
+
+state field: Field = Field { now: filled(0), after: filled(0) }
+
+fn clear()
+  writes field
+
+fn is_alive(x: Int in 0..=4095, y: Int in 0..=4095) -> Bool
+  reads field
+
+fn set_alive(x: Int in 0..=4095, y: Int in 0..=4095)
+  writes field
+
+/// Goes on by two generations.
+fn step_twice()
+  writes field
+
+fn step()
+  writes field
+
+fn population() -> Count
+  reads field
+
+/// Puts a pattern in the middle, written as "3o$bo!" as the collections of
+/// patterns have it, with lines that say its size and what it is before.
+fn place(rle: View[U8]) -> or PatternError
+  writes field
+
+example "three in a row turn" {
+  place("x = 3, y = 1\n3o!") else fail
+  step()
+  expect population() == 3
+  expect is_alive(2048, y: 2047) && is_alive(2048, y: 2048) && is_alive(2048, y: 2049)
+}

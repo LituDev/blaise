@@ -1,0 +1,14 @@
+src/rtp/receiver.api.blz:4:1: F001 file is not formatted; run blaise fmt (expected ssrc:    U32)
+src/rtp/receiver.api.blz:5:3: N001 column NextSeq must be snake_case
+src/rtp/receiver.api.blz:36:1: S002 test is not allowed here: test blocks belong in the .test.blz; the .api.blz has example blocks
+src/rtp/receiver.blz:1:1: S002 test is not allowed here: test blocks belong in the .test.blz beside this file
+src/rtp/receiver.blz:7:23: P001 unexpected 'fail' (expected '{')
+src/rtp/receiver.blz:9:7: N001 name Seq must be snake_case
+src/rtp/receiver.blz:10:26: P002 '(' is not closed on this line (expected ')')
+src/rtp/receiver.blz:10:37: L005 semicolons are not used; put one statement per line
+src/rtp/receiver.blz:12:20: P003 comparisons do not chain; combine them with && or ||
+src/rtp/receiver.blz:13:21: P004 '&', '|' and '^' beside a comparison need parentheses
+src/rtp/receiver.blz:14:33: P005 unexpected 'let' after the end of the statement; put one statement per line (expected end of line)
+src/rtp/receiver.blz:21:1: S004 signature of open differs from the .api.blz (expected fn open(ssrc: U32, first_seq: U16) -> SessionId or RecvError)
+src/rtp/receiver.blz:21:4: S005 public function open must come before accept, as in the .api.blz (expected [open accept expire])
+src/rtp/receiver.blz:22:3: S006 clauses of public function open are written only in the .api.blz

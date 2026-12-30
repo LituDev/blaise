@@ -1,0 +1,18 @@
+// The rule a zone file ends with, "CET-1CEST,M3.5.0,M10.5.0/3": what TZ is on
+// Unix.
+
+use std.bytes
+
+/// In `from`: since the last moment that the file has.
+const ALWAYS: I64 = -9223372036854775807
+
+type Rule {
+  name:   bytes.Span
+  offset: Int in -604800..=694800
+  summer: Bool
+  from:   I64
+  until:  I64
+}
+
+/// What it says of a second; none when it is not one.
+fn find(rule: View[U8], at: Int in -62135596800..=253402300799) -> Rule?

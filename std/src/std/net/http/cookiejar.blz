@@ -1,0 +1,207 @@
+use std.bytes
+use std.net.http.cookie
+use std.net.netip
+use std.net.url
+use std.time
+
+/// Later than any time that a cookie can say.
+const NEVER: Int in 0..=253402300800000 = 253402300800000
+
+/// Where a request goes.
+type Place {
+  secure: Bool
+  host:   Text[max 253]
+  number: Bool
+  path:   bytes.Span
+}
+
+table jar: Kept[max 256] {
+  /// name=value, and how long the name is.
+  text: Bytes[max 4096]
+  name: Int in 0..=4096
+  /// Whether it goes to `domain` alone, and not to what is below it.
+  alone:   Bool
+  domain:  Text[max 253]
+  path:    Text[max 256]
+  secure:  Bool
+  expires: Int in 0..=253402300800000
+  /// Which came first, and which was used last.
+  order: U64
+  used:  U64
+  /// It goes with the request that is being made.
+  chosen: Bool
+}
+
+fn set_cookie(link: View[U8], header: View[U8], now: Int in 0..=253402300799999) -> or JarError {
+  let from = place(link)?
+  var rules = cookie.no_rules()
+  let c = cookie.parse(header, rules) else |e| fail if e == Malformed { Malformed } else { NoMemory }
+  var alone = true
+  var domain: Text[max 253] = from.host
+  if rules.domain.len > 0 {
+    domain = domain_of(from, asked: rules.domain)?
+    // What a whole domain such as "org" sets for itself is not for those in it.
+    alone = from.number || bytes.index_byte(domain, b: 0x2E) == none
+  }
+  let path = if bytes.has_prefix(rules.path, part: "/") { rules.path } else { default_path(link, path: from.path)? }
+  var text: Bytes[max 4096] = []
+  text.append(header[c.name.at..c.name.at + c.name.len]) else fail TooLong
+  let name = text.len
+  text.push(0x3D) else fail TooLong
+  text.append(header[c.value.at..c.value.at + c.value.len]) else fail TooLong
+  let expires = end_of(rules, now)
+  var order = next_turn()
+  let used = order
+  for k in jar {
+    if k.name == name && k.name <= k.text.len && k.text[0..k.name] == text[0..name] && k.domain == domain && k.path == path {
+      order = k.order
+    }
+  }
+  let _ = jar.remove_where(.order == order)
+  if expires <= now { return }
+  if jar.len == jar.cap { make_room() }
+  let _ = jar.insert(Kept { text, name, alone, domain, path, secure: rules.secure, expires, order, used, chosen: false }) else fail NoMemory
+}
+
+fn cookies(link: View[U8], now: Int in 0..=253402300799999, out: inout Bytes) -> or JarError {
+  out.truncate(0)
+  let to = place(link)?
+  if to.path.at + to.path.len > link.len { fail BadLink }
+  let _ = jar.remove_where(.expires <= now)
+  let turn = next_turn()
+  for k in edit jar {
+    let safe = to.secure || local(k.domain)
+    let mine = k.domain == to.host || (!k.alone && below(to.host, domain: k.domain))
+    k.chosen = mine && (safe || !k.secure) && path_fits(link[to.path.at..to.path.at + to.path.len], of: k.path)
+    if k.chosen { k.used = turn }
+  }
+  while best() is some(id) {
+    let k = jar.edit(id) else return
+    k.chosen = false
+    if out.len > 0 { out.append("; ") else fail NoMemory }
+    out.append(k.text) else fail NoMemory
+  }
+}
+
+fn clear() {
+  let _ = jar.remove_where(.used >= 0)
+}
+
+/// A number above those of all calls before.
+fn next_turn() -> U64
+  reads jar
+{
+  var last: U64 = 0
+  for k in jar { last = max(last, k.used) }
+  return if last < 18446744073709551615 { last + 1 } else { last }
+}
+
+/// Lets go of the one that was used longest ago.
+fn make_room()
+  writes jar
+{
+  var oldest: U64 = 18446744073709551615
+  for k in jar { oldest = min(oldest, k.used) }
+  let one = jar.find(.used == oldest) else return
+  jar.drop(one)
+}
+
+fn place(link: View[U8]) -> Place or JarError {
+  let u = url.parse(link) else fail BadLink
+  if u.scheme.at + u.scheme.len > link.len || u.host.at + u.host.len > link.len || u.host.len == 0 { fail BadLink }
+  let secure = bytes.equal_ascii_fold(link[u.scheme.at..u.scheme.at + u.scheme.len], b: "https")
+  if !secure && !bytes.equal_ascii_fold(link[u.scheme.at..u.scheme.at + u.scheme.len], b: "http") { fail BadLink }
+  let host = lower(link[u.host.at..u.host.at + u.host.len]) else fail BadLink
+  if host.len > 1 && bytes.has_suffix(host, part: ".") {
+    let whole = lower(link[u.host.at..u.host.at + u.host.len - 1]) else fail BadLink
+    return Place { secure, host: whole, number: false, path: u.path }
+  }
+  let number = is_number(host)
+  return Place { secure, host, number, path: u.path }
+}
+
+fn is_number(host: View[U8]) -> Bool {
+  if bytes.index_byte(host, b: 0x3A) != none { return true }
+  let _ = netip.parse(host) else |e| return e != Malformed
+  return true
+}
+
+/// In small letters; none when it is not a name.
+fn lower(xs: View[U8]) -> Text[max 253]? {
+  var out: Bytes[max 253] = []
+  for x in xs {
+    if x <= 32 || x >= 127 || out.len == 253 { return none }
+    out.push(if x >= 0x41 && x <= 0x5A { x + 32 } else { x }) else return none
+  }
+  let text = utf8(out) else return none
+  return some(text)
+}
+
+/// The domain that a cookie asked for, if the server may.
+fn domain_of(from: Place, asked: View[U8]) -> Text[max 253] or JarError {
+  if from.number {
+    if asked != from.host { fail Refused }
+    return from.host
+  }
+  let start = if bytes.has_prefix(asked, part: ".") { 1 } else { 0 }
+  if start > asked.len { fail Malformed }
+  let domain = lower(asked[start..]) else fail Malformed
+  if domain.len == 0 || bytes.has_prefix(domain, part: ".") || bytes.has_suffix(domain, part: ".") { fail Malformed }
+  if domain == from.host { return domain }
+  if bytes.index_byte(domain, b: 0x2E) == none || !below(from.host, domain) { fail Refused }
+  return domain
+}
+
+fn below(host: View[U8], domain: View[U8]) -> Bool {
+  if host.len <= domain.len || !bytes.has_suffix(host, part: domain) { return false }
+  return host[host.len - domain.len - 1] == 0x2E
+}
+
+/// The folder that a page is in.
+fn default_path(link: View[U8], path: bytes.Span) -> Text[max 256] or JarError {
+  if path.at + path.len > link.len { fail BadLink }
+  let i = bytes.last_index_byte(link[path.at..path.at + path.len], b: 0x2F) else 0
+  if i == 0 || i > path.len { return "/" }
+  var out: Bytes[max 256] = []
+  out.append(link[path.at..path.at + i]) else fail TooLong
+  return utf8(out) else fail BadLink
+}
+
+fn path_fits(path: View[U8], of: View[U8]) -> Bool {
+  if path.len == 0 { return of == "/" }
+  if !bytes.has_prefix(path, part: of) { return false }
+  return path.len <= of.len || bytes.has_suffix(of, part: "/") || path[of.len] == 0x2F
+}
+
+/// Whether it is this machine, to which nobody listens in.
+fn local(domain: View[U8]) -> Bool {
+  if domain == "localhost" || bytes.has_suffix(domain, part: ".localhost") { return true }
+  let a = netip.parse(domain) else |e| return e != Malformed
+  return netip.is_loopback(a)
+}
+
+fn end_of(rules: cookie.Rules, now: Int in 0..=253402300799999) -> Int in 0..=253402300800000 {
+  if rules.max_age is some(s) {
+    if s <= 0 { return 0 }
+    return min(now + min(s, 253402300800) * 1000, 253402300799999)
+  }
+  if rules.expires is some(d) { return time.unix(d) }
+  return NEVER
+}
+
+/// The one to write next: the longest path first, and then the oldest.
+fn best() -> KeptId?
+  reads jar
+{
+  var found: KeptId? = none
+  var len: Int in 0..=256 = 0
+  var order: U64 = 0
+  for id, k in jar {
+    if k.chosen && (found == none || k.path.len > len || (k.path.len == len && k.order < order)) {
+      found = some(id)
+      len = k.path.len
+      order = k.order
+    }
+  }
+  return found
+}

@@ -1,0 +1,4 @@
+src/m.blz:4:20: V004 precondition of big not proven (expected xs[0] > 200)
+src/m.blz:9:20: V004 precondition of big not proven (expected xs[0] > 200)
+src/m.blz:14:16: V004 precondition of above not proven (expected xs[0] > 200)
+src/m.blz:18:16: V004 precondition of above not proven (expected xs[0] > 200)

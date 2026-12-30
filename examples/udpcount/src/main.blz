@@ -1,0 +1,56 @@
+use std.net.udp
+
+/// The port the listener binds, on every IPv4 address.
+const PORT: Int in 1..=65535 = 47123
+
+/// What the listener has seen.
+type Seen {
+  packets: Count
+  bytes:   Count
+  long:    Count
+}
+
+/// The datagram being read: too large for the stack.
+type Datagram {
+  bytes: Bytes[max 65536]
+}
+
+state seen: Seen = Seen { packets: 0, bytes: 0, long: 0 }
+
+state last: Datagram = Datagram { bytes: [] }
+
+/// Takes three datagrams of at most 8 bytes; longer ones are counted apart.
+fn listen(net: Net) -> or udp.UdpError
+  writes seen, last
+{
+  var socket = udp.bind(net, port: PORT)?
+  var from = udp.Peer { address: 0, port: 0 }
+  while seen.packets < 3 {
+    take(udp.receive(socket, into: last.bytes, from, within: 10000)?)
+  }
+}
+
+/// Counts a datagram of `n` bytes.
+fn take(n: Int in 0..=65536)
+  writes seen
+{
+  if n > 8 {
+    seen.long = seen.long + 1
+    return
+  }
+  seen.packets = seen.packets + 1
+  seen.bytes = seen.bytes + n
+}
+
+fn main(sys: System) -> Exit
+  writes seen, last
+{
+  listen(sys.net) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  sys.stdout.write_line(describe(seen.packets))
+  sys.stdout.write_line(describe(seen.bytes))
+  sys.stdout.write_line(describe(seen.long))
+  return Exit.Success
+}

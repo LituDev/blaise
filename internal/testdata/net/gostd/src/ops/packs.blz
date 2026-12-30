@@ -1,0 +1,91 @@
+use std.archive.tar
+use std.archive.zip
+use std.bytes
+use std.compress.bzip2
+use std.compress.lzw
+use std.time
+
+fn run(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if op == "unbzip2" {
+    bzip2.decompress(a, most: 10000000, out) else fail Refused
+  } else if op == "lzw" || op == "unlzw" {
+    lz(op, a, b, out)?
+  } else if op == "untar" {
+    list_tar(a, out) else fail Refused
+  } else if op == "tar" {
+    make_tar(a, b, out) else fail Refused
+  } else if op == "unzip" {
+    list_zip(a, out) else fail Refused
+  } else if op == "zip" {
+    make_zip(a, b, out) else fail Refused
+  } else {
+    fail Unknown
+  }
+}
+
+fn lz(op: View[U8], a: View[U8], b: View[U8], out: inout Bytes) -> or Bad {
+  if b.len != 2 || b[0] < 2 || b[0] > 8 { fail Refused }
+  let order: lzw.Order = if b[1] == 0 { Lsb } else { Msb }
+  if op == "lzw" {
+    lzw.compress(a, order, width: b[0], out) else fail Refused
+  } else {
+    lzw.decompress(a, order, width: b[0], most: 10000000, out) else fail Refused
+  }
+}
+
+fn put(xs: View[U8], s: bytes.Span, out: inout Bytes) -> or NoMemory {
+  if s.at + s.len <= xs.len { out.append(xs[s.at..s.at + s.len])? }
+  out.push(124)?
+}
+
+fn say(n: Int in 0..=9223372036854775807, out: inout Bytes) -> or NoMemory {
+  out.append(describe(n))?
+  out.push(124)?
+}
+
+fn list_tar(a: View[U8], out: inout Bytes) -> or tar.TarError {
+  var names: Bytes = []
+  var e = tar.blank()
+  var at: Int in 0..=2147483647 = 0
+  while true {
+    let more = tar.next(a, at, names, e)?
+    if !more { return }
+    out.append(describe(e.kind)) else fail NoMemory
+    put(names, s: e.name, out) else fail NoMemory
+    put(names, s: e.link, out) else fail NoMemory
+    say(e.mode, out) else fail NoMemory
+    say(e.modified, out) else fail NoMemory
+    say(e.user, out) else fail NoMemory
+    say(e.group, out) else fail NoMemory
+    put(a, s: e.body, out) else fail NoMemory
+  }
+}
+
+fn make_tar(a: View[U8], b: View[U8], out: inout Bytes) -> or tar.TarError {
+  tar.write(out, name: a, body: b, mode: 420, modified: 1700000000)?
+  tar.write_dir(out, name: "dir/", mode: 493, modified: 0)?
+  tar.write_symlink(out, name: "link", link: a, modified: 5)?
+  tar.finish(out)?
+}
+
+fn list_zip(a: View[U8], out: inout Bytes) -> or zip.ZipError {
+  var files = zip.open(a)?
+  var e = zip.blank()
+  while true {
+    let more = zip.next(a, files, e)?
+    if !more { return }
+    put(a, s: e.name, out) else fail NoMemory
+    say(e.mode, out) else fail NoMemory
+    if e.modified is some(d) { out.append(time.iso(d)) else fail NoMemory }
+    zip.read(a, e, most: 10000000, out)?
+    out.push(10) else fail NoMemory
+  }
+}
+
+fn make_zip(a: View[U8], b: View[U8], out: inout Bytes) -> or zip.ZipError {
+  var index: Bytes = []
+  zip.write(out, index, name: a, body: b, modified: time.date(1700000001000))?
+  zip.write(out, index, name: "dir/", body: "", modified: time.date(0))?
+  zip.write(out, index, name: "small", body: "x", modified: time.date(1700000001000))?
+  zip.finish(out, index)?
+}

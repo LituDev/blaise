@@ -1,0 +1,113 @@
+/// Where each number of the zigzag stands.
+const ZIGZAG: Array[Int in 0..=63, 64] = [
+  0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5,
+  12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+  35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+  58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+]
+
+/// Eight numbers of a row or a column, with the last three or so bits after the
+/// point.
+type Eight {
+  v: Array[Int in -4194304..=4194303, 8]
+}
+
+fn inverse(coef: View[I16], quant: View[U16]) -> Array[U8, 64] {
+  var b: Array[Int in -4194304..=4194303, 64] = filled(0)
+  for i in 0..64 { b[ZIGZAG[i]] = clamp(coef[i] * quant[i], lo: -65536, hi: 65535) }
+  for x in 0..8 {
+    var e = Eight { v: filled(0) }
+    for y in 0..8 { e.v[y] = b[y * 8 + x] }
+    let r = one_way(e, down: 2048)
+    for y in 0..8 { b[y * 8 + x] = r.v[y] }
+  }
+  var out: Array[U8, 64] = filled(0)
+  for y in 0..8 {
+    var e = Eight { v: filled(0) }
+    for x in 0..8 { e.v[x] = b[y * 8 + x] }
+    let r = one_way(e, down: 262144)
+    for x in 0..8 { out[y * 8 + x] = clamp(r.v[x] + 128, lo: 0, hi: 255) }
+  }
+  return out
+}
+
+fn forward(samples: Array[Int in -128..=127, 64], quant: View[U16]) -> Array[Int in -2047..=2047, 64] {
+  var b: Array[Int in -4194304..=4194303, 64] = filled(0)
+  for y in 0..8 {
+    var e = Eight { v: filled(0) }
+    for x in 0..8 { e.v[x] = samples[y * 8 + x] }
+    let r = other_way(e, down: 2048)
+    for x in 0..8 { b[y * 8 + x] = r.v[x] }
+  }
+  for x in 0..8 {
+    var e = Eight { v: filled(0) }
+    for y in 0..8 { e.v[y] = b[y * 8 + x] }
+    let r = other_way(e, down: 32768)
+    for y in 0..8 { b[y * 8 + x] = r.v[y] }
+  }
+  var out: Array[Int in -2047..=2047, 64] = filled(0)
+  for i in 0..64 {
+    // The transform gives eight times what it should.
+    let q = max(quant[i], 1) * 8
+    let n = b[ZIGZAG[i]]
+    let size = (abs(n) + q / 2) / q
+    out[i] = clamp(if n < 0 { 0 - size } else { size }, lo: -2047, hi: 2047)
+  }
+  return out
+}
+
+/// Loeffler, Ligtenberg and Moschytz's way, with eleven multiplications. The
+/// constants are cosines times 8192.
+fn one_way(e: Eight, down: Int in 2048..=262144) -> Eight {
+  let a = (e.v[2] + e.v[6]) * 4433
+  let c2 = a - e.v[6] * 15137
+  let c3 = a + e.v[2] * 6270
+  let c0 = (e.v[0] + e.v[4]) * 8192
+  let c1 = (e.v[0] - e.v[4]) * 8192
+  let p = (e.v[7] + e.v[3] + e.v[5] + e.v[1]) * 9633
+  let p3 = p - (e.v[7] + e.v[3]) * 16069
+  let p4 = p - (e.v[5] + e.v[1]) * 3196
+  let p1 = (e.v[7] + e.v[1]) * 7373
+  let p2 = (e.v[5] + e.v[3]) * 20995
+  let d0 = e.v[7] * 2446 - p1 + p3
+  let d1 = e.v[5] * 16819 - p2 + p4
+  let d2 = e.v[3] * 25172 - p2 + p3
+  let d3 = e.v[1] * 12299 - p1 + p4
+  return Eight {
+    v: [
+      less(c0 + c3 + d3, down), less(c1 + c2 + d2, down), less(c1 - c2 + d1, down), less(c0 - c3 + d0, down),
+      less(c0 - c3 - d0, down), less(c1 - c2 - d1, down), less(c1 + c2 - d2, down), less(c0 + c3 - d3, down),
+    ],
+  }
+}
+
+/// x / down to the nearest whole number.
+fn less(x: I64, down: Int in 2048..=262144) -> Int in -4194304..=4194303 {
+  // Made positive first, as / cuts towards 0.
+  let up: Int in 0..=4611686018427387904 = clamp(x, lo: -1099511627776, hi: 1099511627776) + 1099511627776 + down / 2
+  return clamp(up / down - 1099511627776 / down, lo: -4194304, hi: 4194303)
+}
+
+/// The same back.
+fn other_way(e: Eight, down: Int in 2048..=262144) -> Eight {
+  let s0 = e.v[0] + e.v[7]
+  let s1 = e.v[1] + e.v[6]
+  let s2 = e.v[2] + e.v[5]
+  let s3 = e.v[3] + e.v[4]
+  let d4 = e.v[3] - e.v[4]
+  let d5 = e.v[2] - e.v[5]
+  let d6 = e.v[1] - e.v[6]
+  let d7 = e.v[0] - e.v[7]
+  let a = (s1 - s2 + s0 - s3) * 4433
+  let p = (d4 + d6 + d5 + d7) * 9633
+  let p1 = (d4 + d7) * 7373
+  let p2 = (d5 + d6) * 20995
+  let p3 = p - (d4 + d6) * 16069
+  let p4 = p - (d5 + d7) * 3196
+  return Eight {
+    v: [
+      less((s0 + s3 + s1 + s2) * 8192, down), less(d7 * 12299 - p1 + p4, down), less(a + (s0 - s3) * 6270, down), less(d6 * 25172 - p2 + p3, down),
+      less((s0 + s3 - s1 - s2) * 8192, down), less(d5 * 16819 - p2 + p4, down), less(a - (s1 - s2) * 15137, down), less(d4 * 2446 - p1 + p3, down),
+    ],
+  }
+}

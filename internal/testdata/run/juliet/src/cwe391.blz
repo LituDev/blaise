@@ -1,0 +1,8 @@
+use stdio
+
+// Juliet: CWE391_Unchecked_Error_Condition__strtol_01.c
+fn cwe391_strtol_01_good() -> I32 or stdio.IoError {
+  // FIX: the failure is reported to the caller
+  let long_number = stdio.strtol("68719476735")?
+  return long_number
+}

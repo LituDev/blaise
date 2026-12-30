@@ -1,0 +1,125 @@
+use std.bytes
+use std.term
+
+/// What `show` would send.
+fn sent(out: inout Bytes) -> Bool
+  writes drawn
+{
+  out.truncate(0)
+  changes(out) else |e| return e == Closed
+  return true
+}
+
+fn at(i: Int in 0..=100) -> Int in 0..=1114111
+  reads drawn
+{
+  return if i < drawn.now.len { drawn.now[i].c } else { 1 }
+}
+
+/// Whether the second of two characters is sent with a style of its own.
+fn apart(a: Style, b: Style) -> Bool
+  writes drawn
+{
+  resize(term.Size { width: 4, height: 1 })
+  put(0, y: 0, c: 0x41, style: a)
+  put(1, y: 0, c: 0x42, style: b)
+  var out: Bytes = []
+  return sent(out) && bytes.index(out, part: "AB") == none
+}
+
+test "only what changed is sent" {
+  resize(term.Size { width: 10, height: 3 })
+  let _ = write(1, y: 1, text: "hello", style: plain())
+  var out: Bytes = []
+  expect sent(out)
+  expect out == "\u{1B}[?2026h\u{1B}[?25l\u{1B}[0m\u{1B}[2J\u{1B}[2;2Hhello\u{1B}[?2026l"
+  expect sent(out)
+  expect out.len == 0
+  let _ = write(1, y: 1, text: "hallo", style: plain())
+  expect sent(out)
+  expect out == "\u{1B}[?2026h\u{1B}[0m\u{1B}[2;3Ha\u{1B}[?2026l"
+}
+
+test "colors and the rest" {
+  resize(term.Size { width: 4, height: 1 })
+  var s = colors(Red, back: Index(200))
+  s.bold = true
+  put(0, y: 0, c: 0x41, style: s)
+  put(1, y: 0, c: 0x42, style: colors(Index(9), back: Rgb(1, 2, 3)))
+  put(2, y: 0, c: 0x43, style: plain())
+  var out: Bytes = []
+  expect sent(out)
+  expect out == "\u{1B}[?2026h\u{1B}[?25l\u{1B}[0m\u{1B}[2J\u{1B}[1;1H\u{1B}[0;1;31;48;5;200mA\u{1B}[0;91;48;2;1;2;3mB\u{1B}[0mC\u{1B}[?2026l"
+}
+
+test "a wide character is there whole or not at all" {
+  resize(term.Size { width: 4, height: 1 })
+  expect write(0, y: 0, text: "中文", style: plain()) == 4
+  put(1, y: 0, c: 0x78, style: plain())
+  expect at(0) == BLANK
+  expect at(1) == 0x78
+  expect at(2) == 0x6587
+  expect at(3) == HALF
+  put(3, y: 0, c: 0x4E2D, style: plain())
+  expect at(2) == BLANK
+  expect at(3) == BLANK
+}
+
+test "nothing outside, and nothing that moves the cursor" {
+  resize(term.Size { width: 5, height: 2 })
+  expect write(-2, y: 0, text: "abcdefghij", style: plain()) == 8
+  let _ = write(0, y: -1, text: "x", style: plain())
+  let _ = write(0, y: 2, text: "x", style: plain())
+  let _ = write(0, y: 1, text: "\u{1B}[2J\n", style: plain())
+  var out: Bytes = []
+  expect sent(out)
+  expect out == "\u{1B}[?2026h\u{1B}[?25l\u{1B}[0m\u{1B}[2J\u{1B}[1;1Hcdefg\u{1B}[2;1H\u{FFFD}\u{1B}[2;2H[2J\u{FFFD}\u{1B}[?2026l"
+  expect text_width("a中\u{301}\n") == 4
+}
+
+test "a rectangle, cut at the edges" {
+  resize(term.Size { width: 4, height: 3 })
+  fill(-1, y: 1, width: 3, height: 9, c: 0x23, style: plain())
+  var n: Int in 0..=12 = 0
+  for i in 0..drawn.now.len {
+    if i < drawn.now.len && drawn.now[i].c == 0x23 { n = min(n + 1, 12) }
+  }
+  expect n == 4
+  fill(2147483647, y: 2147483647, width: 65535, height: 65535, c: 0x23, style: plain())
+  fill(-2147483648, y: -2147483648, width: 65535, height: 65535, c: 0x23, style: plain())
+}
+
+test "the cursor" {
+  resize(term.Size { width: 4, height: 3 })
+  var out: Bytes = []
+  expect sent(out)
+  cursor(2, y: 1)
+  expect sent(out)
+  expect out == "\u{1B}[?2026h\u{1B}[0m\u{1B}[2;3H\u{1B}[?25h\u{1B}[?2026l"
+  expect sent(out)
+  expect out.len == 0
+  cursor(4, y: 1)
+  expect sent(out)
+  expect out == "\u{1B}[?2026h\u{1B}[?25l\u{1B}[0m\u{1B}[?2026l"
+}
+
+test "every part of a style is looked at" {
+  expect !apart(plain(), b: plain())
+  expect apart(plain(), b: colors(Red, back: Default))
+  expect apart(plain(), b: colors(Default, back: Red))
+  var s = plain()
+  s.bold = true
+  expect apart(plain(), b: s)
+  s = plain()
+  s.dim = true
+  expect apart(plain(), b: s)
+  s = plain()
+  s.italic = true
+  expect apart(plain(), b: s)
+  s = plain()
+  s.underline = true
+  expect apart(plain(), b: s)
+  s = plain()
+  s.reverse = true
+  expect apart(plain(), b: s)
+}

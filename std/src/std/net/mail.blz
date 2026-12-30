@@ -1,0 +1,276 @@
+use std.bytes
+use std.mime
+use std.net.netip
+use std.unicode.utf8
+
+fn next(xs: View[U8], at: inout Int in 0..=2147483647, name: inout Bytes, address: inout Bytes) -> Bool or MailError {
+  while true {
+    name.truncate(0)
+    address.truncate(0)
+    skip(xs, at)?
+    if at >= xs.len { return false }
+    if xs[at] == 0x2C || xs[at] == 0x3B {
+      // The end of an address, or of a group.
+      at = at + 1
+      continue
+    }
+    let found = one(xs, at, name, address)?
+    if found { return true }
+  }
+}
+
+fn write(out: inout Bytes, name: View[U8], address: View[U8]) -> or MailError {
+  let mark = bytes.last_index_byte(address, b: 0x40) else fail Malformed
+  if mark == 0 || mark + 1 >= address.len || !printable(address) || !printable_name(name) { fail Malformed }
+  if !dotted(address[mark + 1..]) && address[mark + 1] != 0x5B { fail Malformed }
+  if name.len > 0 {
+    if all_plain(name) {
+      quoted(out, xs: name)?
+    } else {
+      mime.encode_words(name, out) else fail NoMemory
+    }
+    out.push(32) else fail NoMemory
+  }
+  out.push(0x3C) else fail NoMemory
+  if dotted(address[0..mark]) {
+    out.append(address[0..mark]) else fail NoMemory
+  } else {
+    quoted(out, xs: address[0..mark])?
+  }
+  out.append(address[mark..]) else fail NoMemory
+  out.push(0x3E) else fail NoMemory
+}
+
+/// Reads an address; false when it was the name of a group.
+fn one(xs: View[U8], at: inout Int in 0..=2147483647, name: inout Bytes, address: inout Bytes) -> Bool or MailError {
+  let start = at
+  let alone = plain(xs, at, address)?
+  if alone {
+    spaces(xs, at)
+    if at < xs.len && xs[at] == 0x28 { remark_name(xs, at, name)? }
+  } else {
+    at = start
+    address.truncate(0)
+    if at < xs.len && xs[at] != 0x3C { phrase(xs, at, name)? }
+    spaces(xs, at)
+    if at < xs.len && xs[at] == 0x3A {
+      at = at + 1
+      return false
+    }
+    if at >= xs.len || xs[at] != 0x3C { fail Malformed }
+    at = at + 1
+    let fine = plain(xs, at, address)?
+    if !fine || at >= xs.len || xs[at] != 0x3E { fail Malformed }
+    at = at + 1
+  }
+  skip(xs, at)?
+  if at < xs.len && xs[at] != 0x2C && xs[at] != 0x3B { fail Malformed }
+  return true
+}
+
+/// Characters that a word can have without quotes.
+fn in_atom(c: Int in 0..=1114111) -> Bool {
+  if c <= 32 || c == 127 { return false }
+  if c > 127 { return true }
+  return bytes.index_byte("()<>[]:;@\\,\"", b: c) == none
+}
+
+fn spaces(xs: View[U8], at: inout Int in 0..=2147483647) {
+  while at < xs.len && (xs[at] == 32 || xs[at] == 9 || xs[at] == 10 || xs[at] == 13) { at = at + 1 }
+}
+
+/// Goes past spaces and remarks in parentheses.
+fn skip(xs: View[U8], at: inout Int in 0..=2147483647) -> or MailError {
+  spaces(xs, at)
+  while at < xs.len && xs[at] == 0x28 {
+    var unused: Bytes = []
+    remark(xs, at, out: unused)?
+    spaces(xs, at)
+  }
+}
+
+/// Reads a remark, which can have others in it.
+fn remark(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> or MailError {
+  var depth: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    var c = xs[at]
+    at = at + 1
+    if c == 0x5C && at < xs.len {
+      c = xs[at]
+      at = at + 1
+    } else if c == 0x28 {
+      depth = min(depth + 1, 2147483647)
+      if depth == 1 { continue }
+    } else if c == 0x29 {
+      depth = max(depth - 1, 0)
+      if depth == 0 { return }
+    }
+    out.push(c) else fail NoMemory
+  }
+  fail Malformed
+}
+
+/// A remark after an address alone is its name.
+fn remark_name(xs: View[U8], at: inout Int in 0..=2147483647, name: inout Bytes) -> or MailError {
+  var all: Bytes = []
+  remark(xs, at, out: all)?
+  var p: Int in 0..=2147483647 = 0
+  while bytes.fields_seq(all, at: p) is some(w) {
+    if name.len > 0 { name.push(32) else fail NoMemory }
+    let _ = word(all[w.at..w.at + w.len], out: name)?
+  }
+}
+
+/// Adds a word, and says whether it was an encoded one.
+fn word(xs: View[U8], out: inout Bytes) -> Bool or MailError {
+  if !bytes.has_prefix(xs, part: "=?") || !bytes.has_suffix(xs, part: "?=") || bytes.count_byte(xs, b: 0x3F) != 4 {
+    out.append(xs) else fail NoMemory
+    return false
+  }
+  var read: Bytes = []
+  mime.decode_words(xs, out: read) else fail NoMemory
+  out.append(read) else fail NoMemory
+  return !bytes.equal(read, b: xs)
+}
+
+/// Adds a word without quotes; false when there is none.
+fn atom(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> Bool or MailError {
+  let from = at
+  while at < xs.len {
+    let r = utf8.look(xs, at)
+    if r.c == 0xFFFD && r.size == 1 { fail Malformed }
+    if !in_atom(r.c) { break }
+    at = at + r.size
+  }
+  if from > at || at > xs.len { fail Malformed }
+  out.append(xs[from..at]) else fail NoMemory
+  return at > from
+}
+
+/// Adds what stands in quotes.
+fn quote(xs: View[U8], at: inout Int in 0..=2147483647, out: inout Bytes) -> or MailError {
+  at = min(at + 1, 2147483647)
+  while at < xs.len {
+    let r = utf8.look(xs, at)
+    if (r.c == 0xFFFD && r.size == 1) || (r.c < 32 && r.c != 9) || r.c == 127 { fail Malformed }
+    var from = at
+    at = at + r.size
+    if r.c == 0x22 { return }
+    if r.c == 0x5C {
+      if at >= xs.len { fail Malformed }
+      let next_one = utf8.look(xs, at)
+      if (next_one.c == 0xFFFD && next_one.size == 1) || (next_one.c < 32 && next_one.c != 9) || next_one.c == 127 { fail Malformed }
+      from = at
+      at = at + next_one.size
+    }
+    out.append(xs[from..at]) else fail NoMemory
+  }
+  fail Malformed
+}
+
+/// Words with no dot at an end and no two together.
+fn dotted(xs: View[U8]) -> Bool {
+  var at: Int in 0..=2147483647 = 0
+  while at < xs.len {
+    let r = utf8.look(xs, at)
+    if !in_atom(r.c) { return false }
+    if r.c == 0x2E && (at == 0 || at + 1 == xs.len || xs[at - 1] == 0x2E) { return false }
+    at = at + r.size
+  }
+  return xs.len > 0
+}
+
+/// Reads name@host; false when it is not one.
+fn plain(xs: View[U8], at: inout Int in 0..=2147483647, address: inout Bytes) -> Bool or MailError {
+  spaces(xs, at)
+  if at >= xs.len { return false }
+  if xs[at] == 0x22 {
+    quote(xs, at, out: address)?
+    if address.len == 0 { return false }
+  } else {
+    let any = atom(xs, at, out: address)?
+    if !any || !dotted(address) { return false }
+  }
+  if at >= xs.len || xs[at] != 0x40 { return false }
+  at = at + 1
+  address.push(0x40) else fail NoMemory
+  spaces(xs, at)
+  if at < xs.len && xs[at] == 0x5B { return literal(xs, at, address)? }
+  var host: Bytes = []
+  let any = atom(xs, at, out: host)?
+  address.append(host) else fail NoMemory
+  return any && dotted(host)
+}
+
+/// A host by its number: [192.0.2.1] or [IPv6:2001:db8::1].
+fn literal(xs: View[U8], at: inout Int in 0..=2147483647, address: inout Bytes) -> Bool or MailError {
+  if at >= xs.len { return false }
+  let len = bytes.index_byte(xs[at..], b: 0x5D) else return false
+  let end = at + len
+  if len < 2 { return false }
+  let six = bytes.has_prefix(xs[at + 1..end], part: "IPv6:")
+  let from = at + (if six { 6 } else { 1 })
+  if from > end { return false }
+  let a = netip.parse(xs[from..end]) else fail Malformed
+  if a.v4 == six { return false }
+  address.append(xs[at..end + 1]) else fail NoMemory
+  at = end + 1
+  return true
+}
+
+/// Reads the words of a name.
+fn phrase(xs: View[U8], at: inout Int in 0..=2147483647, name: inout Bytes) -> or MailError {
+  var count: Int in 0..=2147483647 = 0
+  var was_encoded = false
+  while true {
+    if count > 0 { skip(xs, at)? }
+    spaces(xs, at)
+    if at >= xs.len { break }
+    var w: Bytes = []
+    var encoded = false
+    if xs[at] == 0x22 {
+      quote(xs, at, out: w)?
+    } else {
+      var raw: Bytes = []
+      let any = atom(xs, at, out: raw)?
+      if !any { break }
+      encoded = word(raw, out: w)?
+    }
+    // Between two encoded words the space is not in the name.
+    if count > 0 && !(encoded && was_encoded) { name.push(32) else fail NoMemory }
+    name.append(w) else fail NoMemory
+    was_encoded = encoded
+    count = min(count + 1, 2147483647)
+  }
+  if count == 0 { fail Malformed }
+}
+
+fn printable(xs: View[U8]) -> Bool {
+  for c in xs {
+    if c < 32 || c == 127 { return false }
+  }
+  return true
+}
+
+fn printable_name(xs: View[U8]) -> Bool {
+  for c in xs {
+    if (c < 32 && c != 9) || c == 127 { return false }
+  }
+  return true
+}
+
+fn all_plain(xs: View[U8]) -> Bool {
+  for c in xs {
+    if c > 126 { return false }
+  }
+  return true
+}
+
+fn quoted(out: inout Bytes, xs: View[U8]) -> or MailError {
+  out.push(0x22) else fail NoMemory
+  for c in xs {
+    if c == 0x22 || c == 0x5C { out.push(0x5C) else fail NoMemory }
+    out.push(c) else fail NoMemory
+  }
+  out.push(0x22) else fail NoMemory
+}

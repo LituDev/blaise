@@ -1,0 +1,16 @@
+use std.simd
+test "the library is there" {
+  expect decades(100.0) == 2.0
+  expect place("a") == place("a")
+  expect place("a") != place("b")
+}
+
+test "a pattern is written over a growable list" {
+  var xs: Bytes = []
+  for i in 0..40 { xs.push(i) else fail }
+  let x = simd.repeat(simd.load(xs, at: 1), n: 3)
+  simd.store(xs, at: 20, x)
+  expect xs.len == 40
+  for i in 0..16 { expect xs[20 + i] == 1 + i % 3 }
+  expect xs[19] == 19 && xs[36] == 36
+}

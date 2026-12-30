@@ -1,0 +1,4 @@
+// m: every go says what its task runs on.
+
+/// Starts tasks without saying on what.
+fn starts(c: Chan[U8, max 1]) -> or TaskError

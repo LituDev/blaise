@@ -1,0 +1,217 @@
+use input
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_fgets_01.c
+fn cwe121_cwe129_fgets_01_good(line: Text[max 14]) -> Int in 0..=10 {
+  let data = input.atoi(line)
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_fscanf_01.c
+fn cwe121_cwe129_fscanf_01_good(data: I32) -> Int in 0..=10 {
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_large_01.c
+fn cwe121_cwe129_large_01_good() -> Int in 0..=10 {
+  let data: I32 = 10
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_rand_01.c
+fn cwe121_cwe129_rand_01_good(seed: U32) -> Int in 0..=10 {
+  let data = input.rand_i32(seed)
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE129_connect_socket_01.c
+fn cwe121_cwe129_connect_socket_01_good(packet: Bytes[max 14]) -> Int in 0..=10 {
+  let data = input.atoi_bytes(packet)
+  var buffer: Array[I32, 10] = filled(0)
+  // FIX: both bounds are checked
+  if data >= 0 && data < 10 {
+    buffer[data] = 1
+  }
+  var hits: Int in 0..=10 = 0
+  for x in buffer {
+    if x == 1 { hits = hits + 1 }
+  }
+  return hits
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE131_loop_01.c
+fn cwe121_cwe131_loop_01_good() -> I32 {
+  // FIX: room for 10 ints
+  var data: Array[I32, 10] = filled(7)
+  let source: Array[I32, 10] = filled(0)
+  for i in 0..10 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE131_memcpy_01.c
+fn cwe121_cwe131_memcpy_01_good() -> Int in 0..=10 {
+  // FIX: room for 10 ints
+  var data: List[I32, max 10] = []
+  let source: Array[I32, 10] = filled(0)
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_cpy_01.c
+fn cwe121_cwe193_char_declare_cpy_01_good() -> Int in 0..=11 {
+  // FIX: one more byte, for the terminator
+  var data: Bytes[max 11] = []
+  let source: Array[U8, 11] = [65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0]
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_loop_01.c
+fn cwe121_cwe193_char_declare_loop_01_good() -> U8 {
+  // FIX: one more byte, for the terminator
+  var data: Array[U8, 11] = filled(0)
+  let source: Array[U8, 11] = [65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0]
+  for i in 0..source.len {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE193_char_declare_memcpy_01.c
+fn cwe121_cwe193_char_declare_memcpy_01_good() -> Int in 0..=11 {
+  // FIX: one more byte, for the terminator
+  var data: Bytes[max 11] = []
+  let source: Array[U8, 11] = [65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0]
+  var n: Int in 0..=10 = 0
+  while n < 10 && source[n] != 0 {
+    n = n + 1
+  }
+  data.append(source[0..n + 1]) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_loop_01.c
+fn cwe121_cwe805_char_declare_loop_01_good() -> U8 {
+  // FIX: the destination is as large as the source
+  var data: Array[U8, 100] = filled(1)
+  let source: Array[U8, 100] = filled(67)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_memcpy_01.c
+fn cwe121_cwe805_char_declare_memcpy_01_good() -> Int in 0..=100 {
+  // FIX: the destination is as large as the source
+  var data: List[U8, max 100] = []
+  let source: Array[U8, 100] = filled(67)
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_loop_01.c
+fn cwe121_cwe805_int_declare_loop_01_good() -> I32 {
+  // FIX: the destination is as large as the source
+  var data: Array[I32, 100] = filled(1)
+  let source: Array[I32, 100] = filled(0)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int_declare_memcpy_01.c
+fn cwe121_cwe805_int_declare_memcpy_01_good() -> Int in 0..=100 {
+  // FIX: the destination is as large as the source
+  var data: List[I32, max 100] = []
+  let source: Array[I32, 100] = filled(0)
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_int64_t_declare_loop_01.c
+fn cwe121_cwe805_int64_t_declare_loop_01_good() -> I64 {
+  // FIX: the destination is as large as the source
+  var data: Array[I64, 100] = filled(1)
+  let source: Array[I64, 100] = filled(0)
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0]
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_loop_01.c
+fn cwe121_cwe805_struct_declare_loop_01_good() -> I32 {
+  // FIX: the destination is as large as the source
+  var data: Array[input.TwoInts, 100] = filled(input.TwoInts { int_one: 1, int_two: 1 })
+  let source: Array[input.TwoInts, 100] = filled(input.TwoInts { int_one: 0, int_two: 0 })
+  for i in 0..100 {
+    data[i] = source[i]
+  }
+  return data[0].int_one
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_struct_declare_memcpy_01.c
+fn cwe121_cwe805_struct_declare_memcpy_01_good() -> Int in 0..=100 {
+  // FIX: the destination is as large as the source
+  var data: List[input.TwoInts, max 100] = []
+  let source: Array[input.TwoInts, 100] = filled(input.TwoInts { int_one: 0, int_two: 0 })
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncat_01.c
+fn cwe121_cwe805_char_declare_ncat_01_good() -> Int in 0..=100 {
+  // FIX: the destination is as large as the source
+  var data: Text[max 100] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data.append(source) else return 0
+  return data.len
+}
+
+// Juliet: CWE121_Stack_Based_Buffer_Overflow__CWE805_char_declare_ncpy_01.c
+fn cwe121_cwe805_char_declare_ncpy_01_good() -> Int in 0..=100 {
+  // FIX: the destination is as large as the source
+  var data: Text[max 100] = ""
+  let source: Text[max 100] = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  data = source
+  return data.len
+}

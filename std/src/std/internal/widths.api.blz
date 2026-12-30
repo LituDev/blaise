@@ -1,0 +1,11 @@
+// How many places of a terminal a character takes.
+
+/// 0 for a mark on the one before it, and for what cannot be seen; 2 for those of
+/// Chinese, Japanese and Korean, and for emoji.
+fn width(c: Int in 0..=1114111) -> Int in 0..=2
+
+example "a letter, a wide one and an accent alone" {
+  expect width(0x41) == 1
+  expect width(0x4E2D) == 2
+  expect width(0x301) == 0
+}

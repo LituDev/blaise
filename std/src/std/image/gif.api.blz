@@ -1,0 +1,69 @@
+// GIF pictures, still or moving. A pixel is a place in a table of up to 256
+// colours; `rgba` puts the colours in.
+
+type Movie {
+  width:  Int in 0..=65535
+  height: Int in 0..=65535
+  /// How many bits the table of all frames has, 0 when there is none.
+  shared: Int in 0..=8
+  /// How often it is shown: 0 for ever, and 1 once.
+  loops: Int in 0..=65536
+}
+
+/// What becomes of a frame before the next one is drawn over it.
+enum After { Keep, Clear, Restore }
+
+type Frame {
+  /// Where in the picture it goes.
+  x:      Int in 0..=65535
+  y:      Int in 0..=65535
+  width:  Int in 0..=65535
+  height: Int in 0..=65535
+  /// How long it is shown, in hundredths of a second.
+  delay: Int in 0..=65535
+  after: After
+  /// The colour that is see-through, which has 0 for its fourth byte.
+  clear: U8?
+  /// Red, green, blue and 255, the red lowest.
+  colours: Array[U32, 256]
+  count:   Int in 0..=256
+}
+
+error GifError { Malformed, TooLong, NoMemory }
+
+fn blank() -> Frame
+
+/// Reads the head, and moves `at` past it.
+fn open(xs: View[U8], at: inout Int in 0..=2147483647) -> Movie or GifError
+
+/// Reads the next frame, whose pixels, one byte each, are then all of `pixels`.
+/// False after the last. TooLong for more than `most` pixels.
+fn next(xs: View[U8], m: inout Movie, at: inout Int in 0..=2147483647, most: Int in 0..=2147483647, f: inout Frame, pixels: inout Bytes) -> Bool or GifError
+
+/// Adds each pixel as red, green, blue and how solid it is.
+fn rgba(f: Frame, pixels: View[U8], out: inout Bytes) -> or NoMemory
+
+fn write_head(out: inout Bytes, m: Movie) -> or GifError
+
+/// Adds a frame with its own colours.
+fn write_frame(out: inout Bytes, f: Frame, pixels: View[U8]) -> or GifError
+
+fn finish(out: inout Bytes) -> or GifError
+
+example "two pixels" {
+  var f = blank()
+  f.width = 2
+  f.height = 1
+  f.colours[1] = 0xFF0000FF
+  f.count = 2
+  var file: Bytes = []
+  write_head(file, m: Movie { width: 2, height: 1, shared: 0, loops: 1 }) else fail
+  let two: Array[U8, 2] = [0, 1]
+  write_frame(file, f, pixels: two) else fail
+  finish(file) else fail
+  var at: Int in 0..=2147483647 = 0
+  var m = open(file, at) else fail
+  var pixels: Bytes = []
+  let more = next(file, m, at, most: 100, f, pixels) else fail
+  expect more && pixels.len == 2 && pixels[1] == 1 && f.colours[1] == 0xFF0000FF
+}

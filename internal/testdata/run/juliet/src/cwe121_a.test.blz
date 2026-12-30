@@ -1,0 +1,91 @@
+test "cwe121_cwe129_fgets_01 good" {
+  expect cwe121_cwe129_fgets_01_good("7") == 1
+  expect cwe121_cwe129_fgets_01_good("10") == 0
+  expect cwe121_cwe129_fgets_01_good("-1") == 0
+  expect cwe121_cwe129_fgets_01_good("2147483647") == 0
+  expect cwe121_cwe129_fgets_01_good("0") == 1
+}
+
+test "cwe121_cwe129_fscanf_01 good" {
+  expect cwe121_cwe129_fscanf_01_good(7) == 1
+  expect cwe121_cwe129_fscanf_01_good(10) == 0
+  expect cwe121_cwe129_fscanf_01_good(-1) == 0
+  expect cwe121_cwe129_fscanf_01_good(2147483647) == 0
+  expect cwe121_cwe129_fscanf_01_good(0) == 1
+}
+
+test "cwe121_cwe129_large_01 good" {
+  expect cwe121_cwe129_large_01_good() == 0
+}
+
+test "cwe121_cwe129_rand_01 good" {
+  expect cwe121_cwe129_rand_01_good(1) == 0
+  expect cwe121_cwe129_rand_01_good(2) == 0
+  expect cwe121_cwe129_rand_01_good(3) == 0
+  expect cwe121_cwe129_rand_01_good(7) == 0
+  expect cwe121_cwe129_rand_01_good(12) == 0
+}
+
+test "cwe121_cwe129_connect_socket_01 good" {
+  expect cwe121_cwe129_connect_socket_01_good([55]) == 1
+  expect cwe121_cwe129_connect_socket_01_good([49, 48]) == 0
+  expect cwe121_cwe129_connect_socket_01_good([45, 49]) == 0
+  expect cwe121_cwe129_connect_socket_01_good([50, 49, 52, 55, 52, 56, 51, 54, 52, 55]) == 0
+  expect cwe121_cwe129_connect_socket_01_good([48]) == 1
+}
+
+test "cwe121_cwe131_loop_01 good" {
+  expect cwe121_cwe131_loop_01_good() == 0
+}
+
+test "cwe121_cwe131_memcpy_01 good" {
+  expect cwe121_cwe131_memcpy_01_good() == 10
+}
+
+test "cwe121_cwe193_char_declare_cpy_01 good" {
+  expect cwe121_cwe193_char_declare_cpy_01_good() == 11
+}
+
+test "cwe121_cwe193_char_declare_loop_01 good" {
+  expect cwe121_cwe193_char_declare_loop_01_good() == 65
+}
+
+test "cwe121_cwe193_char_declare_memcpy_01 good" {
+  expect cwe121_cwe193_char_declare_memcpy_01_good() == 11
+}
+
+test "cwe121_cwe805_char_declare_loop_01 good" {
+  expect cwe121_cwe805_char_declare_loop_01_good() == 67
+}
+
+test "cwe121_cwe805_char_declare_memcpy_01 good" {
+  expect cwe121_cwe805_char_declare_memcpy_01_good() == 100
+}
+
+test "cwe121_cwe805_int_declare_loop_01 good" {
+  expect cwe121_cwe805_int_declare_loop_01_good() == 0
+}
+
+test "cwe121_cwe805_int_declare_memcpy_01 good" {
+  expect cwe121_cwe805_int_declare_memcpy_01_good() == 100
+}
+
+test "cwe121_cwe805_int64_t_declare_loop_01 good" {
+  expect cwe121_cwe805_int64_t_declare_loop_01_good() == 0
+}
+
+test "cwe121_cwe805_struct_declare_loop_01 good" {
+  expect cwe121_cwe805_struct_declare_loop_01_good() == 0
+}
+
+test "cwe121_cwe805_struct_declare_memcpy_01 good" {
+  expect cwe121_cwe805_struct_declare_memcpy_01_good() == 100
+}
+
+test "cwe121_cwe805_char_declare_ncat_01 good" {
+  expect cwe121_cwe805_char_declare_ncat_01_good() == 99
+}
+
+test "cwe121_cwe805_char_declare_ncpy_01 good" {
+  expect cwe121_cwe805_char_declare_ncpy_01_good() == 99
+}

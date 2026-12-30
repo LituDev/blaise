@@ -1,0 +1,97 @@
+fn no_codes() -> Codes {
+  return Codes { fast: filled(0), last: filled(-1), place: filled(0), symbols: filled(0) }
+}
+
+fn build(counts: View[U8], symbols: View[U8]) -> Codes or BitError {
+  var c = no_codes()
+  for i in 0..symbols.len { c.symbols[i] = symbols[i] }
+  var code: Int in 0..=65536 = 0
+  var place: Int in 0..=4096 = 0
+  for n in 1..17 {
+    let count = counts[n - 1]
+    code = min(code * 2, 65536)
+    // More codes than there are of that many bits.
+    if code + count > (1 << n) || place + count > symbols.len { fail Malformed }
+    if count > 0 {
+      if place > 255 || code + count > 65536 { fail Malformed }
+      c.place[n] = clamp(place - code, lo: -65535, hi: 255)
+      c.last[n] = clamp(code + count - 1, lo: -1, hi: 65535)
+      if n <= 9 { fill(c, n, code, place, count) }
+    }
+    code = min(code + count, 65536)
+    place = min(place + count, 4096)
+  }
+  if place == 0 { fail Malformed }
+  return c
+}
+
+fn start(at: Int in 0..=2147483647) -> Bits {
+  return Bits { at, held: 0, have: 0 }
+}
+
+fn symbol(xs: View[U8], b: inout Bits, c: Codes) -> U8 or BitError {
+  if b.have < 16 { more(xs, b) }
+  let top = bits(b.held) >> 48
+  let e = c.fast[top >> 7]
+  if e != 0 {
+    let n: Int in 0..=16 = min(e >> 8, 16)
+    drop_bits(b, n)?
+    return e & 255
+  }
+  for n in 10..17 {
+    let code = top >> (16 - n)
+    if code <= c.last[n] {
+      drop_bits(b, n)?
+      return c.symbols[clamp(code + c.place[n], lo: 0, hi: 255)]
+    }
+  }
+  fail Malformed
+}
+
+fn take(xs: View[U8], b: inout Bits, n: Int in 0..=16) -> U16 or BitError {
+  if n == 0 { return 0 }
+  if b.have < n { more(xs, b) }
+  let v = (bits(b.held) >> 48) >> (16 - n)
+  drop_bits(b, n)?
+  return v
+}
+
+fn signed(xs: View[U8], b: inout Bits, n: Int in 0..=16) -> Int in -65535..=65535 or BitError {
+  if n == 0 { return 0 }
+  let v = take(xs, b, n)?
+  let less: Int in 0..=15 = n - 1
+  return if v < (1 << less) { v - (1 << n) + 1 } else { v }
+}
+
+/// Puts a code of n bits wherever nine bits begin with it.
+fn fill(c: inout Codes, n: Int in 1..=9, code: Int in 0..=65536, place: Int in 0..=255, count: U8) {
+  for i in 0..count {
+    let from = (code + i) << (9 - n)
+    let entry = n * 256 + c.symbols[min(place + i, 255)]
+    for k in 0..(1 << (9 - n)) {
+      if from + k < 512 { c.fast[from + k] = entry }
+    }
+  }
+}
+
+/// Fails when there were fewer bits than that before the next marker.
+fn drop_bits(b: inout Bits, n: Int in 0..=16) -> or BitError {
+  if n > b.have { fail Malformed }
+  b.held = b.held << n
+  b.have = b.have - n
+}
+
+/// Reads bytes up to the next marker. 0xFF in the bits has a 0 behind it.
+fn more(xs: View[U8], b: inout Bits) {
+  while b.have <= 56 && b.at < xs.len {
+    let x = xs[b.at]
+    if x == 255 {
+      if b.at + 1 >= xs.len || xs[b.at + 1] != 0 { return }
+      b.at = b.at + 1
+    }
+    b.at = min(b.at + 1, 2147483647)
+    let wide: Wrap[U64] = x
+    b.held = b.held | (wide << (56 - b.have))
+    b.have = b.have + 8
+  }
+}

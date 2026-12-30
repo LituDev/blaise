@@ -1,0 +1,30 @@
+// Tables of colours, and pictures made of the colours of one: what a GIF, or a
+// PNG with few colours, needs.
+
+use std.image
+use std.image.color
+
+/// The 216 colours of old browsers: six steps of each of red, green and blue.
+fn web_safe(i: Int in 0..=215) -> color.Rgb
+
+/// The 256 of Plan 9: four steps of each, in four shades. Better than web_safe
+/// for photographs.
+fn plan9(i: Int in 0..=255) -> color.Rgb
+
+/// The place of the colour that is nearest to `c`.
+fn index(colours: View[color.Rgb], c: color.Rgb) -> Int in 0..=255
+  requires colours.len <= 256
+
+/// Adds the place of a colour for each pixel to `out`, such that from afar the
+/// picture looks like the one in `pixels` (Floyd and Steinberg's way). What is
+/// clear in it counts as solid.
+fn dither(pixels: View[U8], size: image.Size, colours: View[color.Rgb], out: inout Bytes) -> or NoMemory
+  requires colours.len <= 256
+  requires pixels.len == size.width * size.height * 4
+
+example "the nearest" {
+  var colours: List[color.Rgb, max 216] = []
+  for i in 0..216 { colours.push(web_safe(i)) else fail }
+  let i = index(colours, c: color.Rgb { r: 250, g: 50, b: 1 })
+  expect i == 186
+}

@@ -1,0 +1,34 @@
+// What reaches a loop from around it: by a list that is lent, by a function given
+// as an argument, by a loop in another.
+
+type Cells {
+  xs: List[U32, max 64]
+  n:  U32
+}
+
+state cells: Cells = Cells { xs: [], n: 0 }
+
+fn lends_its_state()
+  reads cells
+  writes cells
+
+fn apply(at: U32, with: fn(U32) -> U32) -> U32
+
+fn gives_a_writer()
+
+fn gives_a_literal_that_writes()
+
+fn gives_a_literal_that_reads(xs: inout View[U32])
+
+fn overlapping(xs: inout View[U32])
+  requires xs.len >= 8
+
+fn moves_a_list() -> or NoMemory
+
+fn asks_closed(c: Chan[U32, max 4])
+
+fn second_shortens() -> U32
+
+fn inner_changes_what_outer_lends(xs: inout View[U32])
+
+fn inner_changes_a_local() -> U32

@@ -1,0 +1,59 @@
+test "cwe122_c_cwe129_fgets_01 good" {
+  let r0 = cwe122_c_cwe129_fgets_01_good("7") else fail
+  expect r0 == 1
+  let r1 = cwe122_c_cwe129_fgets_01_good("10") else fail
+  expect r1 == 0
+  let r2 = cwe122_c_cwe129_fgets_01_good("-1") else fail
+  expect r2 == 0
+  let r3 = cwe122_c_cwe129_fgets_01_good("2147483647") else fail
+  expect r3 == 0
+}
+
+test "cwe122_c_cwe129_fscanf_01 good" {
+  let r0 = cwe122_c_cwe129_fscanf_01_good(7) else fail
+  expect r0 == 1
+  let r1 = cwe122_c_cwe129_fscanf_01_good(10) else fail
+  expect r1 == 0
+  let r2 = cwe122_c_cwe129_fscanf_01_good(-1) else fail
+  expect r2 == 0
+  let r3 = cwe122_c_cwe129_fscanf_01_good(2147483647) else fail
+  expect r3 == 0
+}
+
+test "cwe122_c_cwe129_large_01 good" {
+  let r0 = cwe122_c_cwe129_large_01_good() else fail
+  expect r0 == 0
+}
+
+test "cwe122_c_cwe129_rand_01 good" {
+  let r0 = cwe122_c_cwe129_rand_01_good(1) else fail
+  expect r0 == 0
+  let r1 = cwe122_c_cwe129_rand_01_good(2) else fail
+  expect r1 == 0
+  let r2 = cwe122_c_cwe129_rand_01_good(3) else fail
+  expect r2 == 0
+  let r3 = cwe122_c_cwe129_rand_01_good(7) else fail
+  expect r3 == 0
+  let r4 = cwe122_c_cwe129_rand_01_good(12) else fail
+  expect r4 == 0
+}
+
+test "cwe122_c_cwe805_char_loop_01 good" {
+  let r = cwe122_c_cwe805_char_loop_01_good() else fail
+  expect r == 67
+}
+
+test "cwe122_c_cwe805_int_loop_01 good" {
+  let r = cwe122_c_cwe805_int_loop_01_good() else fail
+  expect r == 0
+}
+
+test "cwe122_c_cwe805_struct_loop_01 good" {
+  let r = cwe122_c_cwe805_struct_loop_01_good() else fail
+  expect r == 0
+}
+
+test "cwe122_c_cwe806_char_loop_01 good" {
+  let r = cwe122_c_cwe806_char_loop_01_good() else fail
+  expect r == 65
+}

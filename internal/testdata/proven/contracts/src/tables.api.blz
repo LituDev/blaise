@@ -1,0 +1,10 @@
+fn add(w: Int in 0..=100) -> ItemId or Full
+  writes items
+  ensures items.len == old(items.len) + 1 && live(result)
+
+fn add_and_read(w: Int in 0..=100) -> Int in 0..=100 or Full
+  writes items
+
+fn room() -> Bool
+  reads items
+  ensures result == (items.len < 64)

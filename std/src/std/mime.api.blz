@@ -1,0 +1,58 @@
+// Media types, as Content-Type has them: "text/html; charset=utf-8".
+
+use std.bytes
+
+/// A parameter: its name, in any case, and its value as it is written, with its
+/// quotes if it has them. `unquote` reads it.
+type Param {
+  name:  bytes.Span
+  value: bytes.Span
+}
+
+type Media {
+  /// Without spaces, in any case.
+  kind:   bytes.Span
+  params: List[Param, max 16]
+}
+
+/// TooMany: more than 16 parameters.
+error MimeError { Malformed, TooMany, NoMemory }
+
+/// Reads a media type, or a Content-Disposition. The longer forms of RFC 2231,
+/// name*=, are given as they are.
+fn parse(xs: View[U8]) -> Media or MimeError
+
+/// Adds the value of the parameter `name` to `out`; false when there is none.
+fn param(xs: View[U8], m: Media, name: View[U8], out: inout Bytes) -> Bool or MimeError
+
+/// Adds a value without its quotes.
+fn unquote(xs: View[U8], out: inout Bytes) -> or MimeError
+
+/// Adds "; name=value", with quotes when it needs them. Malformed when that
+/// cannot be written: a name with a space, or a value with a line end.
+fn write_param(out: inout Bytes, name: View[U8], value: View[U8]) -> or MimeError
+
+/// The type of files whose name ends so, ".html" for one; empty when it is not
+/// known.
+fn type_by_extension(extension: View[U8]) -> Text[max 80]
+
+/// The type that the first bytes of a file tell, as browsers find it.
+fn detect(xs: View[U8]) -> Text[max 80]
+
+/// Adds a header's text with its encoded words read: "=?utf-8?q?caf=C3=A9?=".
+/// Words of other character sets than UTF-8, ASCII and Latin-1 are left as they
+/// are.
+fn decode_words(xs: View[U8], out: inout Bytes) -> or MimeError
+
+/// Adds text for a header: as it is when it is plain ASCII, and otherwise as
+/// encoded words of UTF-8, none longer than 75 bytes.
+fn encode_words(xs: View[U8], out: inout Bytes) -> or MimeError
+
+example "a type with a character set" {
+  let m = parse("text/html; Charset=\"utf-8\"") else fail
+  var v: Bytes = []
+  let there = param("text/html; Charset=\"utf-8\"", m, name: "charset", out: v) else fail
+  expect there && v.len == 5
+  expect type_by_extension(".png") == "image/png"
+  expect detect("%PDF-1.7") == "application/pdf"
+}

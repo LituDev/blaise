@@ -1,0 +1,20 @@
+// The stack a library call or a test may use is bounded by stack_max
+// (spec 11): each of these needs more and is rejected (C023).
+
+error Deep { TooDeep }
+
+/// A variable larger than the stack.
+fn big_variable() -> Count
+
+/// Small frames, but too many of them.
+fn deep(n: Int in 0..=100000) -> Count or Deep
+  recurses max 2000 else TooDeep
+
+/// A wider copy made inside a function that recurses stays on the stack.
+fn wide(n: Int in 0..=8) -> Count or Deep
+  recurses max 2 else TooDeep
+
+/// Fits: what it passes to a large parameter is built outside the stack.
+fn fits() -> Count
+
+fn sum(buf: Bytes[max 1000000]) -> Count

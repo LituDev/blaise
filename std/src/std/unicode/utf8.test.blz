@@ -1,0 +1,39 @@
+/// The character written and read again.
+fn round(c: Int in 0..=1114111) -> Int in 0..=1114111 or Utf8Error {
+  var out: Bytes = []
+  append_rune(c, out)?
+  var at: Int in 0..=2147483647 = 0
+  if out.len == 0 { fail NoMemory }
+  let back = decode_rune(out, at)?
+  if at != out.len { fail NoMemory }
+  return back
+}
+
+fn refused(c: Int in 0..=1114111) -> Bool {
+  let _ = round(c) else |e| return e == Malformed
+  return false
+}
+
+fn broken(xs: View[U8]) -> Bool {
+  let _ = rune_count(xs) else |e| return e == Malformed
+  return false
+}
+
+test "every character comes back, but halves of a pair" {
+  for c in 0..1114112 {
+    if c >= 0xD800 && c < 0xE000 {
+      expect refused(c)
+    } else {
+      let back = round(c) else fail
+      expect back == c
+    }
+  }
+}
+
+test "bytes that are not UTF-8" {
+  let long: Bytes[max 2] = [0xC0, 0x80]
+  let half: Bytes[max 3] = [0xED, 0xA0, 0x80]
+  let short: Bytes[max 2] = [0xE2, 0x82]
+  let past: Bytes[max 4] = [0xF4, 0x90, 0x80, 0x80]
+  expect broken(long) && broken(half) && broken(short) && broken(past)
+}

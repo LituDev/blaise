@@ -1,0 +1,10 @@
+imports/bad.contract:27:6: C024 no_traps runs in a child process that can crash: add `traps -> E.V`
+imports/bad.contract:33:5: C024 no_error needs an error type: add `or E` to the result
+imports/bad.contract:38:14: C024 wrong_error fails with bad.E, not Other
+imports/bad.contract:39:22: C024 wrong_error fails with bad.E, not Other
+imports/bad.contract:42:25: C024 a function of a process library returns an integer, Bool, a float, Text or nothing, not bad.Handle
+imports/bad.contract:47:24: C024 bad.Tick cannot cross to a process library: it takes integers, Bool, floats, text and collections of numbers
+imports/bad.contract:52:22: C024 bad.Pair cannot cross to a process library: it takes integers, Bool, floats, text and collections of numbers
+imports/bad.contract:57:31: C024 the error of a process library's function has no payloads; Rich.Code has one
+imports/bad.contract:63:34: C024 the error of a process library's function has no payloads; Rich.Code has one
+imports/plain.contract:10:5: C024 timeout is for process libraries (import process)

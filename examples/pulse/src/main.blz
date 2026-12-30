@@ -1,0 +1,270 @@
+use host
+use std.net.http.server
+use std.net.websocket
+use std.net.websocket.line
+
+// What this machine is doing, live in any number of browsers: each core, the
+// memory and the network, four times a second.
+//
+//   PORT=8090 pulse     then open http://localhost:8090
+//
+// Each viewer is a light task. main keeps the samples: a viewer asks it for the next
+// one, and gets it at once or when it is made. A sample is put into a WebSocket frame
+// once, and those same bytes go to everyone. Who comes later gets the last minute
+// first. Who reads slowly asks seldom, misses samples, and holds up nobody. EVERY is
+// the milliseconds between two.
+
+const KEPT: U32 = 240
+
+/// The last samples, as they are sent; the sample n is at n % KEPT.
+type Board {
+  frames: Array[Bytes[max 2048], 240]
+  made:   Count
+}
+
+/// What the machine had done at the last sample.
+type Before {
+  at:    U64
+  busy:  Array[U64, 256]
+  total: Array[U64, 256]
+  came:  U64
+  went:  U64
+}
+
+/// A sample as it is sent, and the number of the one to ask for next.
+type Sample {
+  frame: Bytes[max 2048]
+  next:  Count
+}
+
+/// A viewer wants the sample `next`, or the oldest that is kept.
+type Ask {
+  next: Count
+  to:   Chan[Sample, max 1]
+}
+
+enum Place { Page, Live, Nowhere }
+
+/// Everything that can end the program.
+error PulseError { BadEvery, Socket(NetError), Host(host.HostError), Tasks(TaskError), TooLong }
+
+/// Why a viewer goes. Late: main did not answer.
+error Gone { Line(server.ServerError), Late }
+
+/// Those who have every sample, and wait for the next one.
+table waiting: Viewer[max 4000] {
+  to: Chan[Sample, max 1]
+}
+
+state board: Board = Board { frames: filled([]), made: 0 }
+
+fn main(sys: System) -> Exit
+  writes waiting, board
+{
+  run(sys) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  return Exit.Success
+}
+
+fn run(sys: System) -> or PulseError
+  writes waiting, board
+{
+  let port: U16 = sys.env.parse("PORT") else |e| {
+    if e == Invalid { sys.stderr.write_line("PORT is not a port number") }
+    8090
+  }
+  let every: U16 = sys.env.parse("EVERY") else |e| {
+    if e == Invalid { fail BadEvery }
+    250
+  }
+  if every == 0 { fail BadEvery }
+  let listener = sys.net.listen(port) else |e| fail Socket(e)
+  let bound = sys.net.port(listener) else |e| fail Socket(e)
+  sys.stdout.write("listening on http://localhost:")
+  sys.stdout.write_line(describe(bound))
+  let asks: Chan[Ask, max 64] = chan() else |e| fail Tasks(e)
+  var viewers: Tasks[max 4000] = tasks()
+  var why: PulseError? = none
+  serve(sys, listener, every, asks, viewers) else |e| { why = some(e) }
+  asks.close()
+  viewers.join(within: 1000) else |e| fail Tasks(e)
+  if why is some(e) { fail e }
+}
+
+/// Makes a sample when it is time, and meanwhile takes viewers and answers them.
+fn serve(sys: System, listener: Listener, every: U16, asks: Chan[Ask, max 64], viewers: inout Tasks[max 4000]) -> or PulseError
+  writes waiting, board
+{
+  var before = Before { at: 0, busy: filled(0), total: filled(0), came: 0, went: 0 }
+  look(before, now: sys.clock.millis())?
+  var due: U64 = 0
+  while true {
+    let now = sys.clock.millis()
+    if now >= due {
+      look(before, now)?
+      tell_all()
+      // On time again after a sleep, and not many at once.
+      due = min(max(due, now - min(now, every)), 1000000000000000) + every
+    }
+    select within: min(due - min(due, now), 1000) {
+      listener ready -> welcome(sys, listener, asks, viewers)?
+      asks           -> |ask| answer(ask)
+      asks closed    -> return
+      timeout        -> {}
+    }
+  }
+}
+
+fn welcome(sys: System, listener: Listener, asks: Chan[Ask, max 64], viewers: inout Tasks[max 4000]) -> or PulseError {
+  let conn = sys.net.accept(listener, within: 0) else |e| {
+    if e == Wait || e == Full { return }
+    fail Socket(e)
+  }
+  go light view(sys.net, clock: sys.clock, log: sys.stderr, conn, asks) in viewers else { sys.net.drop(conn) }
+}
+
+/// Makes the next sample, and puts it on the board.
+fn look(before: inout Before, now: U64) -> or PulseError
+  reads waiting
+  writes board
+{
+  var next = Before { at: now, busy: filled(0), total: filled(0), came: 0, went: 0 }
+  let n = host.cores(next.busy, total: next.total) else |e| fail Host(e)
+  var used: U64 = 0
+  var all: U64 = 0
+  if !host.memory(used, all) { fail Host(Unknown) }
+  if !host.network(next.came, went: next.went) { fail Host(Unknown) }
+  let first = before.at == 0
+  let ms = max(now - min(before.at, now), 1)
+  var t: Text[max 2000] = "{\"t\":"
+  add(t, n: now)?
+  t.append(",\"cores\":[") else fail TooLong
+  for i in 0..n {
+    if i > 0 { t.append(",") else fail TooLong }
+    let busy = less(next.busy[i], b: before.busy[i])
+    let total = less(next.total[i], b: before.total[i])
+    add(t, n: if total == 0 { 0 } else { min(busy, 1000000000) * 100 / total })?
+  }
+  t.append("],\"used\":") else fail TooLong
+  add(t, n: used)?
+  t.append(",\"all\":") else fail TooLong
+  add(t, n: all)?
+  t.append(",\"in\":") else fail TooLong
+  add(t, n: min(less(next.came, b: before.came), 1000000000000) * 1000 / ms)?
+  t.append(",\"out\":") else fail TooLong
+  add(t, n: min(less(next.went, b: before.went), 1000000000000) * 1000 / ms)?
+  t.append(",\"viewers\":") else fail TooLong
+  add(t, n: waiting.len)?
+  t.append("}") else fail TooLong
+  before = next
+  // The first has nothing before it to be compared with.
+  if !first { post(t)? }
+}
+
+fn less(a: U64, b: U64) -> U64 {
+  return a - min(a, b)
+}
+
+fn add(t: inout Text[max 2000], n: U64) -> or PulseError {
+  t.append(describe(n)) else fail TooLong
+}
+
+fn post(t: Text[max 2000]) -> or PulseError
+  writes board
+{
+  var frame: Bytes = []
+  websocket.write_text(frame, xs: t, mask: none) else fail TooLong
+  let at = board.made % KEPT
+  board.frames[at] = []
+  board.frames[at].append(frame) else fail TooLong
+  board.made = board.made + 1
+}
+
+/// Gives a viewer the sample it asks for, or has it wait until that is made.
+fn answer(ask: Ask)
+  writes waiting, board
+{
+  let next = if board.made > KEPT { max(ask.next, board.made - KEPT) } else { ask.next }
+  if next < board.made {
+    tell(ask.to, next)
+    return
+  }
+  let _id = waiting.insert(Viewer { to: ask.to }) else {
+    ask.to.close()
+    return
+  }
+}
+
+/// Gives the last sample to those who wait for it.
+fn tell_all()
+  reads board
+  writes waiting
+{
+  if board.made == 0 { return }
+  for w in waiting { tell(w.to, next: board.made - 1) }
+  let _told = waiting.remove_where(true)
+}
+
+/// There is room: a viewer asks for one at a time. One that has left has closed it.
+fn tell(to: Chan[Sample, max 1], next: Count)
+  reads board
+{
+  to.send(Sample { frame: copy(board.frames[next % KEPT]), next: min(next, 2147483646) + 1 }, within: 0) else { to.close() }
+}
+
+fn view(net: Net, clock: Clock, log: Out, conn: Conn, asks: Chan[Ask, max 64]) {
+  var s: server.Session[max 4096] = server.new(conn)
+  while server.next(net, clock, s) is some(ask) {
+    greet(net, s, ask, asks) else |e| {
+      if e != Line(Gone) { log.write_line(describe(e)) }
+      server.close(net, s)
+    }
+  }
+}
+
+/// Answers a request: the page, or the samples until the viewer leaves.
+fn greet(net: Net, s: inout server.Session[max 4096], ask: server.Ask, asks: Chan[Ask, max 64]) -> or Gone
+  requires ask.path.at + ask.path.len <= s.input.len
+{
+  let wanted = place_of(s.input[ask.path.at..ask.path.at + ask.path.len])
+  if wanted == Live {
+    line.upgrade(net, s, ask) else |e| fail Line(e)
+    let to: Chan[Sample, max 1] = chan() else fail Late
+    show(net, s, asks, to) else |e| {
+      to.close()
+      fail e
+    }
+    to.close()
+  } else if wanted == Page {
+    server.answer(net, s, status: 200, kind: "text/html; charset=utf-8", body: embed("pages/index.html")) else |e| fail Line(e)
+  } else {
+    server.answer(net, s, status: 404, kind: "text/plain", body: "there is nothing here\n") else |e| fail Line(e)
+  }
+}
+
+/// Sends one sample after another, and hears whether the viewer is still there.
+fn show(net: Net, s: inout server.Session[max 4096], asks: Chan[Ask, max 64], to: Chan[Sample, max 1]) -> or Gone {
+  var r: websocket.Reader[max 1024] = websocket.new(true)
+  asks.send(Ask { next: 0, to }, within: 5000) else fail Late
+  while s.end == none {
+    // What came with the request, or behind another message, is here already.
+    if line.hear(net, s, r, within: 0) != none { continue }
+    if s.end != none { return }
+    select within: 60000 {
+      s.conn ready -> {}
+      to           -> |x| {
+        server.write(net, s, xs: x.frame) else |e| fail Line(e)
+        asks.send(Ask { next: x.next, to }, within: 5000) else fail Late
+      }
+      to closed -> fail Late
+      timeout   -> fail Late
+    }
+  }
+}
+
+fn place_of(path: View[U8]) -> Place {
+  if path == "/live" { return Live }
+  return if path == "/" { Page } else { Nowhere }
+}

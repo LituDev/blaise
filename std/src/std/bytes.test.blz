@@ -1,0 +1,36 @@
+test "split gives every piece, the empty ones too" {
+  let text: Bytes[max 6] = [0x61, 0x2C, 0x2C, 0x62, 0x63, 0x2C]
+  var at: Int in 0..=2147483647 = 0
+  expect split_seq(text, sep: 0x2C, at) == some(Span { at: 0, len: 1 })
+  expect split_seq(text, sep: 0x2C, at) == some(Span { at: 2, len: 0 })
+  expect split_seq(text, sep: 0x2C, at) == some(Span { at: 3, len: 2 })
+  expect split_seq(text, sep: 0x2C, at) == some(Span { at: 6, len: 0 })
+  expect split_seq(text, sep: 0x2C, at) == none
+}
+
+test "trim, and find at the ends" {
+  expect trim_space("   ").len == 0
+  expect trim_space("").len == 0
+  expect index_from("abc", part: "c", from: 0) == some(2)
+  expect index_from("abc", part: "", from: 3) == some(3)
+  expect index_from("abc", part: "a", from: 9) == none
+  expect has_suffix("abc", part: "bc")
+  expect count_byte("banana", b: 0x61) == 3
+}
+
+// The runtime compares the first eight bytes one by one and the rest at once.
+test "same sees a difference at every place" {
+  for n in 1..=40 {
+    var a: Bytes[max 40] = []
+    for _ in 0..n { a.push(200) else fail }
+    var b = copy(a)
+    expect equal(a, b)
+    for i in 0..n {
+      if i < b.len { b[i] = 7 }
+      expect !equal(a, b)
+      expect !equal(b, b: a)
+      if i < b.len { b[i] = 200 }
+    }
+    expect equal(a, b)
+  }
+}

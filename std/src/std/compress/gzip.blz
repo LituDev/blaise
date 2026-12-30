@@ -1,0 +1,61 @@
+use std.compress.flate
+use std.hash.crc32
+
+fn compress(xs: View[U8], out: inout Bytes) -> or NoMemory {
+  let head: Array[U8, 10] = [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 255]
+  out.append(head)?
+  flate.compress(xs, out)?
+  var tail: Array[U8, 8] = filled(0)
+  write_le(tail, at: 0, value: crc32.update(xs, before: 0))
+  let size: U32 = xs.len & 0xFFFFFFFF
+  write_le(tail, at: 4, value: size)
+  out.append(tail)?
+}
+
+fn decompress(xs: View[U8], most: Int in 0..=2147483647, out: inout Bytes) -> or flate.FlateError {
+  let base = out.len
+  var at: Int in 0..=2147483647 = 0
+  while true {
+    header(xs, at)?
+    let start = out.len
+    if start < base || start - base > most { fail TooLong }
+    flate.decompress(xs, at, most: most - (start - base), out)?
+    if at + 8 > xs.len || start > out.len { fail Malformed }
+    let sum: U32 = read_le(xs, at)
+    let size: U32 = read_le(xs, at: at + 4)
+    if sum != crc32.update(out[start..out.len], before: 0) || size != out.len - start { fail Malformed }
+    at = at + 8
+    if at == xs.len { return }
+  }
+}
+
+/// Steps past the header of a gzip part.
+fn header(xs: View[U8], at: inout Int in 0..=2147483647) -> or flate.FlateError {
+  if at + 10 > xs.len { fail Malformed }
+  let flags = xs[at + 3]
+  if xs[at] != 0x1F || xs[at + 1] != 0x8B || xs[at + 2] != 8 || flags > 0x1F { fail Malformed }
+  var p: Int in 0..=2147483647 = at + 10
+  if (flags & 4) != 0 {
+    if p + 2 > xs.len { fail Malformed }
+    let extra: U16 = read_le(xs, at: p)
+    p = narrow(p + 2 + extra) else fail Malformed
+  }
+  if (flags & 8) != 0 { skip_name(xs, at: p)? }
+  if (flags & 16) != 0 { skip_name(xs, at: p)? }
+  if (flags & 2) != 0 {
+    if p + 2 > xs.len { fail Malformed }
+    let sum: U16 = read_le(xs, at: p)
+    if at > p || sum != (crc32.update(xs[at..p], before: 0) & 65535) { fail Malformed }
+    p = p + 2
+  }
+  at = p
+}
+
+/// Steps past a text that ends with a zero byte.
+fn skip_name(xs: View[U8], at: inout Int in 0..=2147483647) -> or flate.FlateError {
+  while at < xs.len {
+    at = at + 1
+    if xs[at - 1] == 0 { return }
+  }
+  fail Malformed
+}

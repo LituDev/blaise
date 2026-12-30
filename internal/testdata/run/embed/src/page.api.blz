@@ -1,0 +1,4 @@
+/// How often a byte is in a file that is part of the program.
+fn count(x: U8) -> Int in 0..=5120
+
+fn size(xs: View[U8]) -> Count

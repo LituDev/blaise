@@ -1,0 +1,37 @@
+fn bump(n: inout U32) -> U32 {
+  n += 1
+  return n
+}
+
+fn two(n: inout U32) -> List[U32, max 4] {
+  n += 1
+  return [n, n]
+}
+
+fn placed(c: Chan[U32, max 2], out: Chan[U32, max 2]) {
+  let n = placed_of(c) else |e| code(e)
+  out.send(n, within: 5000) else |e| {
+    if e == Closed { return }
+    out.close()
+  }
+}
+
+fn put(to: set U32, n: U32) {
+  to = n
+}
+
+fn placed_of(c: Chan[U32, max 2]) -> U32 or ChanError {
+  var i: U32 = 0
+  var ns: Array[U32, 2] = [0, 0]
+  ns[bump(i)] = c.recv(within: 5000)?
+  i = 0
+  var xs: Array[List[U32, max 4], 2] = filled([])
+  xs[bump(i)] = [bump(i), c.recv(within: 5000)?]
+  i = 0
+  put(ns[bump(i) - 1], n: c.recv(within: 5000)?)
+  return ns[0] % 10 * 100 + ns[1] % 10 * 10 + xs[1].len
+}
+
+fn code(e: ChanError) -> U32 {
+  return if e == Closed { 1 } else { 2 }
+}

@@ -1,0 +1,51 @@
+use late
+use std.os
+
+type Seen {
+  n: Int in 0..=1000000
+}
+
+state seen: Seen = Seen { n: 0 }
+state beside: Seen = Seen { n: 0 }
+
+fn main(sys: System) -> Exit
+  writes seen
+{
+  var what: Bytes[max 4096] = []
+  let _ = os.arg(sys.args, at: 0, into: what) else |e| {
+    sys.stderr.write_line(describe(e))
+    return Exit.Failure
+  }
+  if what == "crowd" {
+    late.crowd(count_beside)
+  } else if what == "now" {
+    late.now(count_now)
+    late.call(1)
+  } else {
+    late.later(count)
+    late.call(2)
+    sys.stdout.write_line(describe(seen.n))
+    if what == "silent" { late.silent(1) }
+    if what == "thread" { late.thread() }
+    if what == "range" { late.call(10) }
+  }
+  return Exit.Success
+}
+
+fn count(i: Int in 0..=9)
+  writes seen
+{
+  seen.n = min(seen.n + i, 1000000)
+}
+
+fn count_now(i: Int in 0..=9)
+  writes seen
+{
+  seen.n = min(seen.n + i, 1000000)
+}
+
+fn count_beside(i: Int in 0..=9)
+  writes beside
+{
+  beside.n = min(beside.n + i, 1000000)
+}

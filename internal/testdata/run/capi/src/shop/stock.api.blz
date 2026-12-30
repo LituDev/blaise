@@ -1,0 +1,76 @@
+// A library called from C (spec 14.1): use.c, next to project.toml, calls
+// every function below through generated/capi.h.
+
+type Item {
+  code:  Int in 1..=9999
+  count: U16
+  grade: Grade
+}
+
+type Totals {
+  added: Count
+}
+
+enum Grade { Plain, Fine }
+
+error StockError { Full, Unknown, Short }
+
+table entries: Entry[max 8]
+
+state totals: Totals = Totals { added: 0 }
+
+/// Puts an item on the shelf.
+fn add(item: Item) -> EntryId or StockError
+  writes entries, totals
+
+/// The entry with this code.
+fn find(code: Int in 1..=9999) -> EntryId?
+  reads entries
+
+/// Takes `n` of an entry and says how many are left.
+fn take(id: EntryId, n: U16, left: set U16) -> or StockError
+  writes entries
+
+fn rename(id: EntryId, name: Text[max 16]) -> or StockError
+  writes entries
+
+fn name(id: EntryId) -> Text[max 16] or StockError
+  reads entries
+
+/// Every item, in the order they were added.
+fn all(out: set List[Item, max 8])
+  reads entries
+
+/// Appends the codes of the fine items to `out`.
+fn fine_codes(out: inout List[Int in 1..=9999, max 8])
+  reads entries
+
+fn total(counts: List[U16, max 8]) -> U32
+
+fn sum_codes(codes: List[Int in 1..=9999, max 4]) -> U32
+
+fn bump(n: inout U8)
+
+/// How many items were ever added.
+fn added() -> Count
+  reads totals
+
+/// Its parameters have the names a wrapper might give its own variables.
+fn halved(r: List[U16, max 4], v: U8, i: U8, a0: U8) -> List[Int in 0..=32767, max 4]
+
+/// Needs a proof C cannot give: not callable from C.
+fn first(xs: List[U16, max 4]) -> U16
+  requires xs.len > 0
+
+/// Halves the numbers of the caller's array where they are.
+fn halve(xs: inout View[U32])
+
+/// Its parameter xs_len would be named like the length of xs in C: not
+/// callable from C.
+fn longer(xs: List[U16, max 4], xs_len: U16) -> Bool
+
+example "an item is found by its code" {
+  let id = add(Item { code: 7, count: 3, grade: Fine }) else fail
+  expect find(7) == some(id)
+  expect find(8) == none
+}

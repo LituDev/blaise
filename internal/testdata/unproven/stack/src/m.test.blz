@@ -1,0 +1,8 @@
+test "a test with a variable larger than the stack" {
+  var buf: Bytes[max 1000000] = []
+  expect sum(buf) == 0
+}
+
+test "a test that fits" {
+  expect fits() == 6
+}

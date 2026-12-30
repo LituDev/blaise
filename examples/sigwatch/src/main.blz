@@ -1,0 +1,246 @@
+// Two worker threads do work while a third watches for signals sent with
+// kill. Each catchable signal prints what it means and what the program
+// does about it:
+//
+//   kill -USR1 <pid>   print a status report
+//   kill -USR2 <pid>   switch the per-tick worker lines on or off
+//   kill -HUP <pid>    acknowledge a reload request
+//   kill -INT <pid>    (or Ctrl-C) print a summary and stop
+//   kill -TERM <pid>   (the default of kill) print a summary and stop
+//   kill -QUIT <pid>   (or Ctrl-\) print a summary and stop with status 1
+
+use sig
+use os
+
+enum Signal {
+  Hangup
+  Interrupt
+  Quit
+  Terminate
+  User1
+  User2
+}
+
+/// What the program has done so far.
+type Stats {
+  done_a:   Count
+  done_b:   Count
+  received: Count
+  reloads:  Count
+  verbose:  Bool
+}
+
+/// One piece of finished work.
+type Work {
+  worker: Int in 1..=2
+  tick:   U64
+  digest: U32
+}
+
+state stats: Stats = Stats { done_a: 0, done_b: 0, received: 0, reloads: 0, verbose: true }
+
+/// An FNV-1a style hash chain over the tick, standing in for real work.
+fn churn(tick: U64, seed: U32, rounds: Int in 1..=1000000) -> U32 {
+  let low: U32 = tick & 0xFFFF_FFFF
+  var h: Wrap[U32] = seed
+  h = (h ^ low) * 16777619
+  for i in 0..rounds {
+    h = (h ^ i) * 16777619
+  }
+  return bits(h)
+}
+
+/// The work of worker 1.
+fn work_a(tick: U64) -> Work {
+  return Work { worker: 1, tick, digest: churn(tick, seed: 2166136261, rounds: 200000) }
+}
+
+/// The work of worker 2: more rounds, a different seed.
+fn work_b(tick: U64) -> Work {
+  return Work { worker: 2, tick, digest: churn(tick, seed: 16777619, rounds: 500000) }
+}
+
+/// Counts finished work and prints it when verbose.
+fn show(w: Work, out: Out)
+  writes stats
+{
+  if w.worker == 1 {
+    stats.done_a = stats.done_a + 1
+  } else {
+    stats.done_b = stats.done_b + 1
+  }
+  if !stats.verbose {
+    return
+  }
+  out.write("[worker ")
+  out.write(describe(w.worker))
+  out.write("] tick ")
+  out.write(describe(w.tick))
+  out.write(" digest ")
+  out.write_line(describe(w.digest))
+}
+
+/// Waits for the next signal.
+fn next_signal() -> Signal {
+  return match sig.wait() {
+    1 -> Hangup
+    2 -> Interrupt
+    3 -> Quit
+    4 -> Terminate
+    5 -> User1
+    _ -> User2
+  }
+}
+
+fn report(out: Out)
+  reads stats
+{
+  out.write("  worker 1 finished ")
+  out.write_line(describe(stats.done_a))
+  out.write("  worker 2 finished ")
+  out.write_line(describe(stats.done_b))
+  out.write("  signals received ")
+  out.write_line(describe(stats.received))
+  out.write("  reloads requested ")
+  out.write_line(describe(stats.reloads))
+}
+
+/// Prints what the signal means and acts on it. Gives the status to stop
+/// with, or none to go on.
+fn on_signal(s: Signal, out: Out) -> Exit?
+  writes stats
+{
+  stats.received = stats.received + 1
+  match s {
+    Hangup -> {
+      stats.reloads = stats.reloads + 1
+      out.write_line(">> SIGHUP: reload requested; there is no configuration to reload, so it is only counted")
+    }
+    User1 -> {
+      out.write_line(">> SIGUSR1: status report")
+      report(out)
+    }
+    User2 -> {
+      stats.verbose = !stats.verbose
+      if stats.verbose {
+        out.write_line(">> SIGUSR2: worker lines on")
+      } else {
+        out.write_line(">> SIGUSR2: worker lines off (the workers keep working)")
+      }
+    }
+    Interrupt -> {
+      out.write_line(">> SIGINT: interrupted, stopping")
+      report(out)
+      return some(Exit.Success)
+    }
+    Terminate -> {
+      out.write_line(">> SIGTERM: asked to terminate, stopping")
+      report(out)
+      return some(Exit.Success)
+    }
+    Quit -> {
+      out.write_line(">> SIGQUIT: quit requested, stopping with status 1")
+      report(out)
+      return some(Exit.Failure)
+    }
+  }
+  return none
+}
+
+/// Works once every `every` milliseconds until `stop` is closed. A worker
+/// whose work nobody takes stops too.
+fn worker(which: Int in 1..=2, every: Int in 1..=10000, stop: Chan[Bool, max 1], done: Chan[Work, max 8]) {
+  var tick: Wrap[U64] = 0
+  while true {
+    select within: every {
+      stop        -> |_now| return
+      stop closed -> return
+      timeout     -> {
+        let w = if which == 1 { work_a(bits(tick)) } else { work_b(bits(tick)) }
+        done.send(w, within: 1000) else |_e| {
+          done.close()
+          return
+        }
+        tick = tick + 1
+      }
+    }
+  }
+}
+
+/// Passes on each signal as it comes.
+fn listen(signals: Chan[Signal, max 8]) {
+  while true {
+    signals.send(next_signal(), within: 1000) else |_e| {
+      signals.close()
+      return
+    }
+  }
+}
+
+/// Prints the work and answers the signals until one says to stop.
+fn watch(done: Chan[Work, max 8], signals: Chan[Signal, max 8], out: Out) -> Exit
+  writes stats
+{
+  while true {
+    select within: 60000 {
+      done        -> |w| show(w, out)
+      done closed -> return Exit.Failure
+      signals     -> |s| {
+        if on_signal(s, out) is some(status) { return status }
+      }
+      signals closed -> return Exit.Failure
+      timeout        -> continue
+    }
+  }
+}
+
+/// Joins a task that was told to stop.
+fn finish(t: sink Task, out: Out) {
+  t.join(within: 2000) else |_e| out.write_line("sigwatch: a task did not stop")
+}
+
+/// Runs two workers until a signal says to stop. Everything is printed
+/// here.
+fn run(signals: Chan[Signal, max 8], out: Out) -> Exit or TaskError
+  writes stats
+{
+  let stop: Chan[Bool, max 1] = chan()?
+  let done: Chan[Work, max 8] = chan()?
+  let a = go heavy worker(1, every: 1000, stop, done)?
+  let b = go heavy worker(2, every: 700, stop, done) else |e| {
+    stop.close()
+    finish(a, out)
+    fail e
+  }
+  let status = watch(done, signals, out)
+  stop.close()
+  finish(a, out)
+  finish(b, out)
+  return status
+}
+
+fn refused(e: TaskError, out: Out) -> Exit {
+  out.write("sigwatch: could not start: ")
+  out.write_line(describe(e))
+  return Exit.Failure
+}
+
+fn main(sys: System) -> Exit
+  writes stats
+{
+  os.block() else |_e| {
+    sys.stderr.write_line("sigwatch: could not block the signals")
+    return Exit.Failure
+  }
+  let signals: Chan[Signal, max 8] = chan() else |e| return refused(e, out: sys.stderr)
+  let ear = go heavy listen(signals) else |e| return refused(e, out: sys.stderr)
+  sys.stdout.write("sigwatch running as pid ")
+  sys.stdout.write_line(describe(os.pid()))
+  sys.stdout.write_line("try: kill -USR1, -USR2, -HUP, -INT, -TERM or -QUIT with that pid")
+  let status = run(signals, out: sys.stdout) else |e| refused(e, out: sys.stderr)
+  // The ear waits for a signal: this one tells it that nobody listens.
+  signals.close()
+  os.wake()
+  finish(ear, out: sys.stderr)
+  return status
+}

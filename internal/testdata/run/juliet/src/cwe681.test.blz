@@ -1,0 +1,15 @@
+test "cwe681_double2int_01 good" {
+  expect cwe681_double2int_01_good(2.5) == some(2)
+  expect cwe681_double2int_01_good(100000000000000000000000000000000000000000000000000.0) == none
+}
+
+test "cwe681_doublenan2int_01 good" {
+  expect cwe681_doublenan2int_01_good(16.0) == some(4)
+  expect cwe681_doublenan2int_01_good(-1.0) == none
+}
+
+test "cwe681_double2float_01 good" {
+  expect cwe681_double2float_01_good(100000000000000000000000000000000000000000000000000.0) == none
+  let f = cwe681_double2float_01_good(2.5) else fail
+  expect f == 2.5
+}

@@ -1,0 +1,5 @@
+name = "heavy"
+kind = "lib"
+stack_max = 262144
+heap_max = 4194304
+task_max = 20

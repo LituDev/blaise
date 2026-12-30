@@ -1,0 +1,151 @@
+fn seen_len() -> U32 { return log.seen.len }
+
+fn seen_at(i: U32) -> U32 { return if i < log.seen.len { log.seen[i] } else { 0 } }
+
+fn change(xs: inout View[U32], bad: View[U32], turn: U32) -> or Bad {
+  log.seen = []
+  parallel for part in split(xs, size: 3) {
+    for i in 0..part.xs.len { part.xs[i] = stir(part.xs[i], by: part.number) }
+    for b in bad {
+      if part.at <= b && b < part.end { fail Part(b) }
+    }
+    part.at
+  } in order |at| {
+    if at / 3 == turn { fail Turn(at) }
+    log.seen.push(at) else fail Full
+  }
+}
+
+fn change_all(xs: inout View[U32], bad: View[U32]) -> or Bad {
+  parallel for part in split(xs, size: 2) {
+    for i in 0..part.xs.len { part.xs[i] = stir(part.xs[i], by: part.number) }
+    for b in bad {
+      if part.at <= b && b < part.end { fail Part(b) }
+    }
+  }
+}
+
+fn hits(n: U32, every: U32) -> List[Hit] or Bad {
+  var all: List[Hit] = []
+  parallel for part in split(0..n, size: 16) {
+    some_hits(part.at, end: part.end, every)?
+  } in order |found| {
+    for h in found { all.push(h) else fail Full }
+  }
+  return all
+}
+
+fn digest(n: U32, size: U32) -> U64 {
+  var sum: U64 = 7
+  parallel for part in split(0..n, size) {
+    var mine: U64 = part.number % 1000
+    for i in part.at..part.end { mine = mix(mine, b: i) }
+    mine
+  } in order |mine| {
+    sum = mix(sum, b: mine)
+  }
+  return sum
+}
+
+fn tree(depth: U32) -> U32 or Bad {
+  if depth == 0 { return 1 }
+  var sum: U32 = 0
+  parallel for part in split(0..3, size: 1) {
+    if part.at == 2 { tree(depth - 1)? } else { depth }
+  } in order |n| {
+    if sum < 100_000 && n < 100_000 { sum = sum + n }
+  }
+  return sum
+}
+
+fn looked_up(n: U32) -> U64 { return looked([5, 1, 9, 2, 8, 3], n) }
+
+fn nested(n: U32) -> U64 {
+  var sum: U64 = 1
+  parallel for part in split(0..n, size: 2) {
+    digest(part.end % 200, size: 3)
+  } in order |d| {
+    sum = mix(sum, b: d)
+  }
+  return sum
+}
+
+fn turns_with_loops(xs: inout View[U32]) -> U64 {
+  var sum: U64 = 1
+  parallel for part in split(0..40, size: 1) {
+    digest(part.at, size: 2)
+  } in order |d| {
+    parallel for part in split(xs, size: 2) {
+      for i in 0..part.xs.len { part.xs[i] = stir(part.xs[i], by: d) }
+    }
+    sum = mix(sum, b: d)
+  }
+  return sum
+}
+
+fn two_tasks() -> List[U64, max 8] or Bad {
+  let gives: Chan[U64, max 4] = chan() else fail Full
+  let more: Chan[U64, max 4] = chan() else fail Full
+  let a = go heavy loops(gives, from: 300) else fail Full
+  let b = go heavy loops(more, from: 500) else {
+    a.join(within: 10_000) else fail Full
+    fail Full
+  }
+  var out: List[U64, max 8] = []
+  for _ in 0..4 {
+    let x = answer(gives)
+    let y = answer(more)
+    out.push(x) else |e| c_full(more, e)
+    out.push(y) else |e| c_full(more, e)
+  }
+  a.join(within: 10_000) else {
+    b.join(within: 10_000) else fail Full
+    fail Full
+  }
+  b.join(within: 10_000) else fail Full
+  return out
+}
+
+fn loops(to: Chan[U64, max 4], from: U32) {
+  for i in 0..4 {
+    to.send(digest(from % 1000 + i, size: 1), within: 10_000) else |e| match e {
+      Timeout -> to.close()
+      Closed  -> return
+    }
+  }
+}
+
+fn looked(of: List[U32, max 20_000], n: U32) -> U64 {
+  var sum: U64 = 1
+  parallel for part in split(0..n, size: 1) {
+    let i = part.at % 6
+    if i < of.len { of[i] } else { 1000 }
+  } in order |x| {
+    sum = mix(sum, b: x)
+  }
+  return sum
+}
+
+fn some_hits(at: U32, end: U32, every: U32) -> List[Hit, max 16] or Bad
+  requires every > 0
+{
+  var found: List[Hit, max 16] = []
+  for i in at..end {
+    if i % every == 0 { found.push(Hit { at: i, name: describe(i) }) else fail Full }
+  }
+  return found
+}
+
+fn c_full(c: Chan[U64, max 4], e: Full) {
+  if e == Full { c.close() }
+}
+
+fn answer(c: Chan[U64, max 4]) -> U64 {
+  return c.recv(within: 10_000) else |e| code(e)
+}
+
+fn code(e: ChanError) -> U64 { return if e == Closed { 1 } else { 2 } }
+
+fn mix(a: U64, b: U64) -> U64 { return (a % 1_000_003 * 1009 + b % 1_000_003) % 1_000_003 }
+
+fn stir(x: U32, by: U64) -> U32 { return (x % 65_536 * 31 + by % 1000) % 65_536 }

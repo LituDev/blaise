@@ -1,0 +1,62 @@
+use sdl
+
+/// What the player holds this frame.
+type Input {
+  left:  Bool
+  right: Bool
+  start: Bool
+}
+
+enum Phase { Title, Playing, Over }
+
+type World {
+  phase:   Phase
+  ship_x:  F32
+  ship_vx: F32
+  lives:   Int in 0..=3
+  score:   Int in 0..=99999999
+  best:    Int in 0..=99999999
+  elapsed: F32
+  shield:  F32
+  spawn:   F32
+  spark:   F32
+  rng:     Wrap[U32]
+  started: Bool
+}
+
+table rocks: Rock[max 64]
+table sparks: Spark[max 16]
+table stars: Star[max 96]
+table bits: Bit[max 256]
+
+state world: World = World {
+  phase: Title,
+  ship_x: 306.0,
+  ship_vx: 0.0,
+  lives: 3,
+  score: 0,
+  best: 0,
+  elapsed: 0.0,
+  shield: 0.0,
+  spawn: 0.0,
+  spark: 2.0,
+  rng: 12345,
+  started: false
+}
+
+/// Seeds the random numbers and lays out the star field.
+fn setup(seed: U32)
+  writes world, stars
+
+/// Advances the game by `dt` seconds.
+fn step(input: Input, dt: F32)
+  writes world, rocks, sparks, stars, bits
+
+/// What a simple pilot would press: start when waiting, steer away from
+/// the rock most in the way, otherwise towards the nearest spark.
+fn pilot() -> Input
+  reads world, rocks, sparks
+
+/// Draws the current frame.
+fn draw(ren: inout sdl.Renderer) -> or sdl.SdlError
+  reads world, rocks, sparks, stars, bits

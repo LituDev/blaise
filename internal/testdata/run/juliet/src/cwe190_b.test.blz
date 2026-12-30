@@ -1,0 +1,38 @@
+test "cwe190_int64_t_fscanf_multiply_01 good" {
+  expect cwe190_int64_t_fscanf_multiply_01_good(5) == some(10)
+  expect cwe190_int64_t_fscanf_multiply_01_good(9223372036854775807) == none
+  expect cwe190_int64_t_fscanf_multiply_01_good(4611686018427387903) == none
+  expect cwe190_int64_t_fscanf_multiply_01_good(4611686018427387902) == some(9223372036854775804)
+  expect cwe190_int64_t_fscanf_multiply_01_good(-5) == none
+  expect cwe190_int64_t_fscanf_multiply_01_good(-9223372036854775808) == none
+  expect cwe190_int64_t_fscanf_multiply_01_good(-4611686018427387904) == none
+  expect cwe190_int64_t_fscanf_multiply_01_good(-4611686018427387903) == none
+}
+
+test "cwe190_int64_t_rand_square_01 good" {
+  expect cwe190_int64_t_rand_square_01_good(1) == none
+  expect cwe190_int64_t_rand_square_01_good(2) == none
+  expect cwe190_int64_t_rand_square_01_good(3) == none
+  expect cwe190_int64_t_rand_square_01_good(7) == none
+  expect cwe190_int64_t_rand_square_01_good(12) == none
+}
+
+test "cwe190_int64_t_rand_postinc_01 good" {
+  expect cwe190_int64_t_rand_postinc_01_good(1) == some(4739614911490739476)
+  expect cwe190_int64_t_rand_postinc_01_good(2) == some(-8967567273202869375)
+  expect cwe190_int64_t_rand_postinc_01_good(3) == some(-4228005388481893906)
+  expect cwe190_int64_t_rand_postinc_01_good(7) == some(-3716501910422641758)
+  expect cwe190_int64_t_rand_postinc_01_good(12) == some(1534563456652553155)
+}
+
+test "cwe190_unsigned_int_max_add_01 good" {
+  expect cwe190_unsigned_int_max_add_01_good() == none
+}
+
+test "cwe190_unsigned_int_rand_multiply_01 good" {
+  expect cwe190_unsigned_int_rand_multiply_01_good(1) == some(2207055180)
+  expect cwe190_unsigned_int_rand_multiply_01_good(2) == none
+  expect cwe190_unsigned_int_rand_multiply_01_good(3) == none
+  expect cwe190_unsigned_int_rand_multiply_01_good(7) == none
+  expect cwe190_unsigned_int_rand_multiply_01_good(12) == some(714586794)
+}

@@ -1,0 +1,18 @@
+fn sum(buf: Bytes[max 16777216]) -> U64 {
+  var total: U64 = 0
+  for b in buf {
+    total = total + b
+  }
+  return total
+}
+
+fn length(t: Text[max 1048576]) -> Int in 0..=1048576 {
+  return t.len
+}
+
+fn fill(out: set Bytes[max 16777216], byte: U8, n: Int in 0..=16777216) {
+  out = []
+  for _i in 0..n {
+    out.push(byte) else return
+  }
+}

@@ -1,0 +1,3 @@
+// What std.net.http calls the numbers of answers.
+
+fn text(status: Int in 100..=999) -> Text[max 32]
