@@ -2,6 +2,8 @@ package project
 
 import (
 	"fmt"
+	"path"
+	"strings"
 
 	"github.com/LituDev/blaise/internal/ast"
 	"github.com/LituDev/blaise/internal/diag"
@@ -95,6 +97,18 @@ func section(f *SourceFile, it ast.Item, public map[string]bool) (sec int, ok bo
 	return 0, false, "test blocks belong in the .test.blz beside this file"
 }
 
+// moreRoom says where the rest of a file that is too long goes (spec 2).
+func moreRoom(f *SourceFile) string {
+	dir := strings.TrimSuffix(f.Path, ".blz")
+	switch {
+	case f.IsMain || f.IsSurface || f.IsContract:
+		return "move what belongs together into a module of its own"
+	case f.IsPart:
+		dir = path.Dir(f.Path)
+	}
+	return "move functions into " + dir + "/<part>.blz, which is the same module and sees its private names"
+}
+
 func checkFile(f *SourceFile, diags *diag.List) {
 	if f.AST == nil {
 		return
@@ -102,7 +116,7 @@ func checkFile(f *SourceFile, diags *diag.List) {
 	// A .test.blz has no line limit: its tests take no room from the code, and
 	// a module's cases are as many as its behaviours.
 	if !f.IsTest && f.AST.Lines > MaxFileLines {
-		diags.Errorf(diag.SizeFileLines, f.Path, point(MaxFileLines+1), "file has %d lines; the limit is %d", f.AST.Lines, MaxFileLines).Expected = fmt.Sprintf("at most %d lines", MaxFileLines)
+		diags.Errorf(diag.SizeFileLines, f.Path, point(MaxFileLines+1), "file has %d lines; the limit is %d", f.AST.Lines, MaxFileLines).Expected = fmt.Sprintf("at most %d lines; %s", MaxFileLines, moreRoom(f))
 	}
 	checkSections(f, nil, diags)
 	for _, it := range f.AST.Items {

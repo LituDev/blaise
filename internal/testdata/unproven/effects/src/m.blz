@@ -1,0 +1,75 @@
+fn quiet() {
+  step(1)
+  let _ = shown()
+}
+
+fn half_said() {
+  step(2)
+}
+
+fn unread() -> Bool {
+  return true
+}
+
+fn seen(id: ItemId) -> U32 {
+  let v = items.get(id) else return 0
+  prune()
+  return v.n
+}
+
+fn counted() -> U32 {
+  score.n = 1
+  for _i in 0..3 {
+    step(5)
+  }
+  return holds_one(score.n)
+}
+
+fn begin() {
+  let t = go heavy work() else |_e| return
+  score.n = 4
+  t.join(within: 100) else |_e| return
+}
+
+fn both() {
+  named(true)
+}
+
+fn step(by: U32) {
+  move(by)
+}
+
+fn move(by: U32) {
+  score.n = by
+}
+
+fn shown() -> U32 {
+  return seen_score() + 0
+}
+
+fn seen_score() -> U32 {
+  return if score.n < 9 { score.n } else { 9 }
+}
+
+fn prune() {
+  let _ = items.remove_where(.n == 0)
+}
+
+fn holds_one(n: U32) -> U32
+  requires n == 1
+{
+  return n
+}
+
+fn work() {
+  step(3)
+}
+
+/// A variable of the same name hides the state in all of it.
+fn named(once: Bool) {
+  if once {
+    let score: U32 = 3
+    if score > 2 { return }
+  }
+  score.n = 4
+}

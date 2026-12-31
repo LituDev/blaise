@@ -4,7 +4,6 @@ package check
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/LituDev/blaise/internal/ast"
 	"github.com/LituDev/blaise/internal/diag"
@@ -114,49 +113,19 @@ func (fc *fnCtx) writesIn(n any, named func(*ast.Name)) []*Var {
 			written(fc.c.lookup(fc.x, n.Name))
 		}
 	}
-	// passed names what is given to the set and inout parameters of fn, and the states
-	// that it writes itself.
-	passed := func(fn *Func, call *ast.Call) {
-		ps := fn.allParams()
-		for i, a := range call.Args {
-			if i >= len(ps) || ps[i].Mode == ast.ModeInout || ps[i].Mode == ast.ModeSet {
-				root(a.Value)
-			}
-		}
-		for o := range fc.calledWith(fn, call).Writes {
-			written(o)
-		}
-	}
+	changedPlaces(n, fc.called, root)
 	ast.Walk(n, func(x any) {
-		switch x := x.(type) {
-		case *ast.AssignStmt:
-			root(x.Target)
-		case *ast.ParallelStmt:
-			for _, a := range x.Args {
-				if fc.partChanged(x, a) {
-					root(a.Value)
-				}
+		call, ok := x.(*ast.Call)
+		if !ok {
+			return
+		}
+		if fn := fc.called(call); fn != nil {
+			for o := range fc.calledWith(fn, call).Writes {
+				written(o)
 			}
-		case *ast.Call:
-			if fn := fc.called(x); fn != nil {
-				passed(fn, x)
-				return
-			}
-			switch f := x.Fn.(type) {
-			case *ast.Member:
-				if to := fc.tableNamed(f.X); to != nil {
-					table(to, tableOps[f.Name.Name])
-				} else if _, ok := listMethods[f.Name.Name]; ok {
-					root(f.X)
-				} else if f.Name.Name == "read" {
-					for _, a := range x.Args {
-						root(a.Value) // net.read(c, into: buf)
-					}
-				}
-			case *ast.Name:
-				if strings.HasPrefix(f.Name, "write_") && len(x.Args) > 0 {
-					root(x.Args[0].Value) // write_be and write_le write their buffer
-				}
+		} else if f, ok := call.Fn.(*ast.Member); ok {
+			if to := fc.tableNamed(f.X); to != nil {
+				table(to, tableOps[f.Name.Name])
 			}
 		}
 	})

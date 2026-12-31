@@ -188,7 +188,7 @@ func (fc *fnCtx) callEffects(fn, eff *Func, sp ast.Span) {
 		fc.test.Callees[fn] = true
 	}
 	for _, o := range sortedObjs(eff.Reads) {
-		what := "this call to " + fn.Name
+		what := "this call to " + fn.Name + fn.through(o, eff.Writes[o], fc.x.m)
 		if fn.Foreign != nil && fn.Foreign.via[o] != nil {
 			what += ", from which C may call " + funcLabel(fn.Foreign.via[o], fc.x.m) + ","
 		}

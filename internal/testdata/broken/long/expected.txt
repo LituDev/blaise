@@ -1,1 +1,1 @@
-src/m.blz:501:1: Z002 file has 501 lines; the limit is 500 (expected at most 500 lines)
+src/m.blz:501:1: Z002 file has 501 lines; the limit is 500 (expected at most 500 lines; move functions into src/m/<part>.blz, which is the same module and sees its private names)

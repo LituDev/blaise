@@ -7,7 +7,7 @@ src/clauses.blz:53:3: V005 postcondition not proven at this return (expected res
 src/clauses.blz:59:14: V005 postcondition not proven at this return (expected result != none)
 src/clauses.blz:70:3: V005 postcondition not proven at this return (expected result == helper(x))
 src/clauses.blz:77:3: V005 postcondition not proven at this return (expected result < items.len)
-src/clauses.blz:81:11: C015 items is named in a clause, so it must be in the reads or writes clause
+src/clauses.blz:83:3: V005 postcondition not proven at this return (expected items.len == 0)
 src/clauses.blz:87:11: C015 an optional can only be compared with none here; write (x else default)
 src/clauses.blz:94:15: C015 live cannot be used inside old()
 src/clauses.blz:102:3: V005 postcondition not proven at this return (the solver gave up) (expected result)

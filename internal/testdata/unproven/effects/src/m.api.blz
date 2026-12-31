@@ -1,0 +1,32 @@
+type Score {
+  n: U32
+}
+
+table items: Item[max 16] {
+  n: U32
+}
+
+state score: Score = Score { n: 0 }
+
+/// It says nothing, so it touches nothing; what it calls does.
+fn quiet()
+
+fn half_said()
+  reads score
+
+fn unread() -> Bool
+  ensures items.len == 0
+
+/// What it calls takes rows out, which nobody wrote down.
+fn seen(id: ItemId) -> U32
+  writes items
+
+/// The loop forgets what it calls changes.
+fn counted() -> U32
+  writes score
+
+fn begin()
+  writes score
+
+fn both()
+  writes score

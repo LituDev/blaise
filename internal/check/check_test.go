@@ -7,10 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/LituDev/blaise/docs"
+	"github.com/LituDev/blaise/internal/ast"
 	"github.com/LituDev/blaise/internal/diag"
 	"github.com/LituDev/blaise/internal/project"
 )
@@ -19,10 +21,17 @@ var update = flag.Bool("update", false, "rewrite expected.txt files of the unpro
 
 func checkDir(t *testing.T, s *Solver, dir string) *diag.List {
 	t.Helper()
+	return checkDirWith(t, s, dir, func(*project.Project) {})
+}
+
+// checkDirWith is checkDir of the project as change leaves it.
+func checkDirWith(t *testing.T, s *Solver, dir string, change func(*project.Project)) *diag.List {
+	t.Helper()
 	var diags diag.List
 	p := project.Load(dir, &diags)
 	project.Check(p, &diags)
 	if diags.Len() == 0 {
+		change(p)
 		Check(p, s, &diags)
 	}
 	diags.Sort()
@@ -192,5 +201,43 @@ func TestContextExample(t *testing.T) {
 	var b bytes.Buffer
 	if checkDir(t, s, dir).WriteText(&b); b.Len() > 0 {
 		t.Error(b.String())
+	}
+}
+
+// What a private function touches is found when it does not say it (spec 7.3): without
+// their reads and writes, the programs give what they give with them. A module used only
+// to name what one touches is then used for nothing (C031).
+func TestEffectsFound(t *testing.T) {
+	for _, dir := range dirs(t, "../testdata/spec/*", "../../examples/*", "../../bench/ports/*", "../testdata/proven/*", "../testdata/unproven/*", "../testdata/run/*", "../../std") {
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
+			want, _ := os.ReadFile(filepath.Join(dir, "expected.txt"))
+			var got strings.Builder
+			checkDirWith(t, solverOrSkip(t), dir, unsay).WriteText(&got)
+			more := slices.DeleteFunc(strings.SplitAfter(got.String(), "\n"), func(line string) bool {
+				return strings.Contains(line, " C031 ") && !strings.Contains(string(want), line)
+			})
+			if g := strings.Join(more, ""); g != string(want) {
+				t.Errorf("without the clauses:\n%s--- with them:\n%s", g, want)
+			}
+		})
+	}
+}
+
+// unsay takes the reads and writes of the private functions away.
+func unsay(p *project.Project) {
+	files := []*project.SourceFile{p.Main, p.MainTests}
+	for _, m := range p.Modules {
+		files = append(files, m.ImplFiles()...)
+	}
+	for _, f := range files {
+		if f == nil || f.AST == nil {
+			continue
+		}
+		for _, it := range f.AST.Items {
+			if d, ok := it.(*ast.FnDecl); ok {
+				d.Clauses = slices.DeleteFunc(d.Clauses, func(c ast.Clause) bool { return c.Kind == ast.ClauseReads || c.Kind == ast.ClauseWrites })
+			}
+		}
 	}
 }

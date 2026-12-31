@@ -1,0 +1,11 @@
+src/m.blz:2:3: C020 this call to step, through step -> move, writes score, which quiet does not declare (expected writes score)
+src/m.blz:3:11: C020 this call to shown, through shown -> seen_score, reads score, which quiet does not declare (expected reads score)
+src/m.blz:7:3: C020 this call to step, through step -> move, writes score, which half_said does not declare (expected writes score)
+src/m.blz:16:3: C021 this call to prune uses table items while the view v is live (until line 17) (expected end the use of v first)
+src/m.blz:18:11: C015 items is named in a clause, so it must be in the reads or writes clause
+src/m.blz:25:10: V004 precondition of holds_one not proven (expected n == 1)
+src/m.blz:29:11: C028 work writes state score, so main or a test starts it, which run once; begin may run more than once and start two of its tasks (expected go heavy work(...) in main)
+src/m.blz:29:11: C028 work writes state score, which half_said also reads; a task's tables and states are its own
+src/m.blz:29:11: V010 go heavy work() can fail, and its else branch binds the failure as _e and neither looks at it nor leaves a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)
+src/m.blz:31:3: V010 t.join(within: 100) can fail, and its else branch binds the failure as _e and neither looks at it nor leaves a trace (expected ?, else fail ..., or an else that uses e or leaves a trace)
+src/m.blz:74:3: C020 assigning score writes score, which named does not declare (expected writes score)

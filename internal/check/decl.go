@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -348,6 +349,9 @@ func (c *checker) signature(fn *Func) {
 		case ast.ClauseRecurses:
 			c.recursesClause(x, fn, cl)
 		}
+	}
+	if of := fn.Of; of != nil && of.readBy != nil {
+		fn.Reads, fn.Writes, fn.readBy, fn.writtenBy = maps.Clone(of.Reads), maps.Clone(of.Writes), of.readBy, of.writtenBy
 	}
 }
 

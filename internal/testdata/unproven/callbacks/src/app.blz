@@ -74,7 +74,7 @@ fn again(i: I32)
 }
 
 fn fill(out: inout View[F32])
-  writes sound
+  reads sound
 {
   for i in 0..out.len { out[i] = sound.level }
 }

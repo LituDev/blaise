@@ -51,7 +51,8 @@ the `.test.blz` beside it, which sees the module's private items.
 
 A public function's `.blz` copy repeats only its first line (name,
 parameters, return type), identical to the `.api.blz`. Its clauses live in the
-`.api.blz` only. Private functions carry their clauses in the `.blz`.
+`.api.blz` only. Private functions carry theirs in the `.blz`, and need no
+`reads` and `writes`: the compiler finds them.
 
 A module with state and a function that can fail, whole. What callers name in
 their clauses (a `state` with its type and first value, a `table`) is in the
@@ -481,11 +482,11 @@ state order: Order = Order { head: none, tail: none }   // must be a record
 - A row view is not a value: it cannot be returned, stored or passed to
   `sink`. While an `edit` view is live the table is otherwise untouchable.
   Copy what you need into locals first.
-- A function names every table and state it touches: `reads t` or
+- A public function names every table and state it touches: `reads t` or
   `writes t` (writes implies reads). Its clauses must cover everything its
   callees touch. Another module's table or state: `writes graph.tasks`,
-  `writes lru.order`. `main` and any caller of a public function repeat
-  that function's `reads`/`writes`, as `blaise summary` prints them.
+  `writes lru.order`. Leave `reads` and `writes` out of private functions and
+  of `main`: the compiler finds them. One that has either is held to it.
 - Only the declaring module may touch a table. Others hold its IDs and name
   it in clauses. A `.api.blz` may declare `table tasks: Task[max 128]` and leave
   the columns to the `.blz`.
@@ -720,7 +721,7 @@ with when the library crashes; handle it like any other error.
 | C034 | type or function parameter misused | give `T` through a typed argument; pass a plain named function |
 | C036 | a light task reaches C code that may block | `heavy f(...) within: ms` for that part, or `go heavy`; in a contract of your own, `never blocks` if its documentation says so |
 | C037 | a block of a `parallel for` does what depends on the other parts | give the value to the second block: `} in order |v| { ... }` |
-| C020 | table or state not in `reads`/`writes` | add it to the clauses (the `.api.blz` for a public fn) |
+| C020 | table or state not in `reads`/`writes` | add it to the clauses in the `.api.blz`; the message names the calls that lead there |
 | C021 | table touched while a view is live | copy into locals, end the view first |
 | V001 | value may not fit its range | check first, `Count`/`Wrap` if that is the meaning, or `narrow(...) else fail` |
 | V002 | index or slice not proven | `if i >= xs.len { fail ... }` or `xs.get(i)`; for a parameter, `requires` says it: `requires at + n <= xs.len` |

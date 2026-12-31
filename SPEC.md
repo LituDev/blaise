@@ -820,7 +820,8 @@ body.
 - A **public** function has its signature and clauses in the `.api.blz`, and its
   signature and body in the `.blz`. The `.blz` repeats only the first line (name,
   parameters, return type). The two must be identical. Clauses are not repeated.
-- A **private** function exists only in the `.blz`, with its clauses.
+- A **private** function exists only in the `.blz`, with its clauses; it may leave out
+  `reads` and `writes`, which the compiler then finds (7.3).
 
 ### 7.2 Contracts
 
@@ -873,14 +874,26 @@ and a function that fails is not pure.
 
 - `reads` and `writes` list the tables a function may access (section 10).
   `writes` implies `reads`.
-- A function's clauses must cover those of every function it calls.
+- A function's clauses must cover what every function it calls touches.
+- A public function says all it touches. A private one, or `main`, that has neither
+  `reads` nor `writes` touches what its body and the functions it calls do, and the
+  compiler finds what that is. With one of the two it is held to them, as a public one
+  is. An error about a function that says nothing names the calls that lead there:
+
+```
+C020 this call to step, through step -> move, writes score, which tick does not
+     declare (expected writes score)
+```
+
+- In a private function that says nothing, a name that it binds anywhere is that
+  variable in all of it, so a state of the same name is not found there (`C020`): give
+  the variable another name.
 - Anything outside the program (environment, files, network, clock, output) is
   reachable only through a capability value passed as a parameter (section 12).
-- A function with no effect clauses and no capability parameters is pure, but for
+- A function that touches no table and no state and has no capability parameters is pure, but for
   what 7.2 lists.
 - A table or state of another module is named in a clause with the module's
-  last path segment: `writes graph.tasks`. `main` follows the same rule and
-  writes its clauses in `main.blz`.
+  last path segment: `writes graph.tasks`.
 
 ### 7.4 Generic functions
 

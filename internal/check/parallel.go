@@ -81,13 +81,6 @@ func (fc *fnCtx) noTestIn(s ast.Stmt) {
 	fc.errorf(diag.CheckParallel, s.StmtSpan(), "%s ends the test, which only its own thread does", what).Expected = "the value given to the second block, and " + what + " there"
 }
 
-// partChanged reports whether the body of x changes the piece of a.
-func (fc *fnCtx) partChanged(x *ast.ParallelStmt, a ast.SplitArg) bool {
-	found := false
-	fc.writesIn(x.Body, func(n *ast.Name) { found = found || n.Name == x.Var.Name+"."+a.Name })
-	return found
-}
-
 // partNames checks what split and the body call things.
 func (fc *fnCtx) partNames(x *ast.ParallelStmt) bool {
 	part := x.Var.Name
@@ -172,7 +165,7 @@ type splitList struct {
 
 func (fc *fnCtx) splitList(x *ast.ParallelStmt, a ast.SplitArg) (splitList, bool) {
 	l := splitList{e: a.Value}
-	edit := fc.partChanged(x, a)
+	edit := partChanged(x, a, fc.called)
 	var v val
 	if edit {
 		l.root, v, l.suffix, _ = fc.edited(a.Value, func(types.Type) bool { return true })

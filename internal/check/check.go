@@ -83,6 +83,9 @@ type Func struct {
 	// write. Writes implies reads. Keys are *TableObj and *StateObj.
 	Reads  map[Object]bool
 	Writes map[Object]bool
+	// readBy and writtenBy are set when the function does not say its effects: the
+	// function it calls that has each one it does not have itself (inferEffects).
+	readBy, writtenBy map[Object]*Func
 	// Depth is the declared recursion depth (recurses max N), 0 if none;
 	// DepthErr is the variant its calls fail with beyond that depth.
 	Depth    int64
@@ -357,6 +360,7 @@ type checker struct {
 	// is left as it was.
 	keeps     map[*Func][]bool
 	parallels []*parLoop // every parallel for of the program
+	unsaid    []*unsaid  // the functions that do not say their effects
 	// queue holds the instances of generic functions, checked after every
 	// module; insts counts them.
 	queue []*Func
@@ -497,7 +501,11 @@ func (c *checker) program() *Program {
 	if mainMod != nil {
 		c.checkMain(mainMod)
 	}
+	c.inferEffects()
 	c.duringLibrary()
+	for c.inferEffects() {
+		c.duringLibrary() // what C may call may call into C
+	}
 	c.markUnsteady()
 	c.checkChanStates()
 	for _, m := range all {
