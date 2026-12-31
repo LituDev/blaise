@@ -194,10 +194,15 @@ struct Writer {
     return got.r.v;
   }
 };
+bool owes(Conn_ c) {
+  const std::scoped_lock g(slot(c).m);
+  return slot(c).owed;
+}
 // fill writes until nothing more is taken, for a while: the system may find more room
-// a little later. It gives how much that was in all.
+// a little later, and take even what the session still had. It gives how much that was
+// in all.
 std::size_t fill(Conn_ c, std::size_t from = 0) {
-  for (int full = 0; full < 10;) {
+  for (int full = 0; full < 10 || !owes(c);) {
     const Wrote w = put(c, from, 60000, 0);
     if (w.r.ok()) {
       from += w.r.v;
@@ -234,10 +239,6 @@ void drained(const Far& far) {
         return still == 20;
       },
       "the client does not read");
-}
-bool owes(Conn_ c) {
-  const std::scoped_lock g(slot(c).m);
-  return slot(c).owed;
 }
 bool out_waits(Conn_ c) {
   const std::scoped_lock g(slot(c).m);
@@ -322,9 +323,17 @@ const Order orders[] = {
        Reader r(t.near, long_ms);
        gate.arrived();
        pause();  // nobody tells of anything any more, but for once
+       const auto sent = [&] { return BIO_number_written(SSL_get_wbio(t.far->ssl)); };
+       const std::uint64_t before = sent();
        t.far->greet();
        t.far->say('a');
-       std::this_thread::sleep_for(5ms);
+       await(
+           [&] {
+             int here = 0;
+             ::ioctl(slot(t.near).s, FIONREAD, &here);
+             return static_cast<std::uint64_t>(here) == sent() - before;
+           },
+           "T2: it does not come");
        sock::ask(t.near.slot % sock::sources().n);
        std::size_t n = 0;
        await(
@@ -564,21 +573,30 @@ const Order orders[] = {
      }},
     {"T7 a close while the other side takes nothing, and never does",
      [](Listener_ l) {
-       const Two t = friends(l);
-       fill(t.near);
-       check(sock::close(t.near).ok(), "T7: close");
-       {
-         const std::scoped_lock g(sock::table().m);
-         sock::Slot& sl = slot(t.near);
-         check(sl.lined && sl.line == 1, "T7: it does not wait to send");
-         const std::uint64_t left = sl.until - sock::now_ms();
-         check(left > 8000 && left <= 10000, "T7: not ten seconds");
-         sl.until = sock::now_ms() + 50;  // the test does not wait for them
-         sock::table().soonest.store(sl.until);
+       for (bool waited = false; !waited;) {
+         const Two t = friends(l);
+         fill(t.near);
+         check(sock::close(t.near).ok(), "T7: close");
+         {
+           const std::scoped_lock g(sock::table().m);
+           sock::Slot& sl = slot(t.near);
+           // Not when the system took the last of it after all.
+           waited = sl.lined && sl.line == 1;
+           if (waited) {
+             const std::uint64_t left = sl.until - sock::now_ms();
+             check(left > 8000 && left <= 10000, "T7: not ten seconds");
+             sl.until = sock::now_ms() + 50;  // the test does not wait for them
+             sock::table().soonest.store(sl.until);
+           }
+         }
+         if (waited) {
+           for (std::uint32_t k = 0; k < sock::sources().n; ++k)
+             if (sock::sources().all[k].taken.load()) sock::rouse(k);
+           all_free_but(l);
+         }
+         t.far->close();
+         all_free_but(l);
        }
-       poke();
-       all_free_but(l);
-       t.far->close();
      }},
     {"T8 a write is not held up by a read that waits",
      [](Listener_ l) {
@@ -624,55 +642,45 @@ const Order orders[] = {
     {"T9 a read waits until its answers are taken",
      [](Listener_ l) {
        const Two t = friends(l);
-       const int room = 4096;  // little, so that it is soon full
-       option(slot(t.near).s, SOL_SOCKET, SO_SNDBUF, &room, sizeof room);
-       const int more = 16384;  // with 4096 Linux drops what comes, and is slow to send it again
-       option(t.far->s, SOL_SOCKET, SO_RCVBUF, &more, sizeof more);
-       const auto blocked = [&] {
+       // The client asks for new keys again and again, and only then is the line filled, so
+       // that no answer can be sent. The other way round, Linux 7 no longer hears a client
+       // that has no room.
+       const int room = 1 << 20;
+       option(slot(t.near).s, SOL_SOCKET, SO_RCVBUF, &room, sizeof room);
+       // Told how much it may hold, the system was seen to take 100 KB more later, and the
+       // runtime keeps 64: 12000 answers of 27 bytes are twice both.
+       const int less = 1 << 16;
+       option(slot(t.near).s, SOL_SOCKET, SO_SNDBUF, &less, sizeof less);
+       for (int k = 0; k < 12000; ++k) {
+         SSL_key_update(t.far->ssl, SSL_KEY_UPDATE_REQUESTED);
+         t.far->say('k');
+       }
+       const std::size_t n = fill(t.near);
+       const auto waits_to = [&](sock::For what) {
          const std::scoped_lock g(slot(t.near).m);
-         return slot(t.near).in.who.w != nullptr && slot(t.near).in.what == sock::For::Out;
+         return slot(t.near).in.who.w != nullptr && slot(t.near).in.what == what;
        };
-       // It asks for new keys again and again, and takes none of the answers. Not once the
-       // read waits, or it would come to wait itself, for that read.
-       std::atomic<bool> stop = false;
-       std::atomic<bool> stopped = false;
-       std::thread far([&] {
-         while (!stop) {
-           if (blocked()) {
-             std::this_thread::sleep_for(1ms);
-             continue;
-           }
-           SSL_key_update(t.far->ssl, SSL_KEY_UPDATE_REQUESTED);
-           t.far->say('k');
-         }
-         stopped = true;
-       });
        std::atomic<bool> done = false;
+       std::atomic<bool> ended = false;
        std::thread reads([&] {
          while (!done) {
            const Read r = read(t.near, long_ms);
            check(r.r.ok() && r.took < 7s, "T9: the read");
          }
+         ended = true;
        });
-       await(blocked, "T9: the read never waits to write", 30s);  // many keys, not one wake
-       stop = true;
-       // The client takes them as it reads: they are before what it waits for.
-       std::uint8_t c = 0;
-       const timeval most{.tv_sec = 0, .tv_usec = 200000};
+       await([&] { return waits_to(sock::For::Out); }, "T9: the read never waits to write", 30s);
+       // It takes the answers as it reads, for as long as there are requests to answer.
+       t.far->hears(n);
+       const timeval most{.tv_sec = 0, .tv_usec = 10000};
        option(t.far->s, SOL_SOCKET, SO_RCVTIMEO, &most, sizeof most);
-       await(
-           [&] {
-             if (stopped)
-               t.far->take(&c, 1);
-             else
-               std::this_thread::sleep_for(1ms);
-             return stopped && !blocked();
-           },
-           "T9: the read never goes on");
        done = true;
-       t.far->say('e');
+       while (!ended) {
+         std::uint8_t c = 0;
+         t.far->take(&c, 1);
+         if (waits_to(sock::For::In)) t.far->say('e');
+       }
        reads.join();
-       far.join();
        part_with(t);
      }},
     {"the end with a goodbye and without",

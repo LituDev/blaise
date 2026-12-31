@@ -185,7 +185,7 @@ std::uint32_t taken() {
   return n;
 }
 // poke wakes one that sleeps, where it sleeps.
-void poke() { light::rouse(nullptr); }
+[[maybe_unused]] void poke() { light::rouse(nullptr); }
 
 // Held is a task that keeps its worker until it is let go.
 struct Held : light::Frame {
