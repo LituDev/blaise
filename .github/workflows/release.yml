@@ -1,0 +1,96 @@
+name: release
+
+# Builds the compiler for Linux, macOS and Windows, and tries each package on its own
+# system, as docs/install.md says to. A tag v* also publishes them, once all pass.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The tag is the version
+        if: github.ref_type == 'tag'
+        run: test "$(go run ./cmd/blaise version)" = "blaise ${GITHUB_REF_NAME#v}"
+      - name: Build
+        run: tools/package.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist
+          retention-days: 7
+
+  try:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: ubuntu-24.04, package: linux-amd64.tar.gz, cxx: "" }
+          - { on: ubuntu-24.04, package: linux-amd64.tar.gz, cxx: g++ }
+          - { on: ubuntu-24.04-arm, package: linux-arm64.tar.gz, cxx: g++ }
+          - { on: macos-latest, package: macos-arm64.tar.gz, cxx: "" }
+          - { on: windows-latest, package: windows-amd64.zip, cxx: "" }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - name: Install the C++ compiler and z3 on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y g++ z3
+      - name: Install z3 on macOS
+        if: runner.os == 'macOS'
+        run: brew install z3
+      - name: Install the C++ compiler and z3 on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          C:\msys64\usr\bin\pacman.exe -Sy --needed --noconfirm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-z3
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # First, or another g++ of this machine would be found.
+          "C:\msys64\ucrt64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Unpack
+        run: |
+          case ${{ matrix.package }} in
+            *.zip) unzip -q dist/blaise-${{ matrix.package }} ;;
+            *) tar -xzf dist/blaise-${{ matrix.package }} ;;
+          esac
+      - name: Try it
+        run: |
+          if [ -n "${{ matrix.cxx }}" ]; then export CXX=${{ matrix.cxx }}; fi
+          tools/try-package.sh "$PWD/blaise/blaise"
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: try
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "Blaise ${GITHUB_REF_NAME#v}" --notes-file docs/release.md dist/*

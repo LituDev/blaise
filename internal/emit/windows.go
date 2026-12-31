@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -37,8 +38,8 @@ func WindowsCompiler() (cxx string, flags []string) {
 	if cxx := os.Getenv("CXX"); cxx != "" {
 		return cxx, nil
 	}
-	if _, err := exec.LookPath("clang++"); err != nil {
-		return WindowsLinker, nil
+	if _, err := exec.LookPath("clang++"); err != nil || runtime.GOOS == "windows" {
+		return WindowsLinker, nil // on Windows, a clang is most often that of Visual Studio
 	}
 	cmd := exec.Command(WindowsLinker, "-xc++", "-E", "-v", "-")
 	out, err := cmd.CombinedOutput()
@@ -78,6 +79,9 @@ func WindowsResources(dir string) (string, error) {
 	windres := os.Getenv("WINDRES")
 	if windres == "" {
 		windres = "x86_64-w64-mingw32-windres"
+		if _, err := exec.LookPath(windres); err != nil && runtime.GOOS == "windows" {
+			windres = "windres" // as MSYS2 names it
+		}
 	}
 	cmd := exec.Command(windres, "-O", "coff", "-i", "blaise.rc", "-o", "blaise-res.o")
 	cmd.Dir = dir

@@ -80,16 +80,9 @@ module, a file of its own; the compiler proves the rest, or refuses it.
 
 ## Getting started
 
-You need Go 1.27.2 or later, a C++20 compiler (clang is the one most tested) and
-[z3](https://github.com/Z3Prover/z3) on the PATH.
-
-```bash
-go build -o blaise ./cmd/blaise
-```
-
-```bash
-./blaise test examples/ratelimit
-```
+**[Install it](docs/install.md)** on Linux, macOS or Windows: one program to fetch, a C++
+compiler and [z3](https://github.com/Z3Prover/z3). From the source, with Go 1.27.2 or later, it is
+`go build -o blaise ./cmd/blaise`.
 
 A new program is two files:
 
@@ -109,7 +102,7 @@ fn main(sys: System) -> Exit {
 ```
 
 ```bash
-./blaise build --release hello
+blaise build --release hello
 ```
 
 The program is then `hello/generated/hello`. Some modules and examples also need
@@ -174,7 +167,7 @@ system.
 |---|---|
 | **Linux** x86-64 | tested with g++ and clang |
 | **macOS** on ARM | tested with clang |
-| **Windows** x86-64 | tested. Programs are built for it on Linux or macOS with `--target windows`, which needs MinGW-w64 |
+| **Windows** x86-64 | tested, with MinGW-w64. Programs can also be built for it on Linux or macOS with `--target windows` |
 
 - **The least tried:** `go light`, `parallel for` and the HTTP server, which speaks HTTP/1.1 and
   HTTPS and not HTTP/2.

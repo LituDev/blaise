@@ -24,7 +24,7 @@ import (
 )
 
 // version is that of the language and of the tool (SPEC.md).
-const version = "0.1.0"
+const version = "0.1.0-alpha"
 
 const usage = `usage: blaise <command> [flags] [paths]
 
@@ -271,6 +271,10 @@ func runBuild(args []string, tests bool) int {
 		fmt.Fprintf(os.Stderr, "blaise %s: unknown target %q; the only one is windows\n", name, *target)
 		return 2
 	}
+	here := *target == "" // it is built for this machine
+	if here && runtime.GOOS == "windows" {
+		*target = "windows" // MinGW-w64, which has no sanitizers
+	}
 	dir := "."
 	if fl.NArg() > 0 {
 		dir = fl.Arg(0)
@@ -365,7 +369,7 @@ func runBuild(args []string, tests bool) int {
 	if !job.run(linker, append(append(append([]string{}, flags...), obj, "-o", bin), libs...)) {
 		return 2
 	}
-	if !tests || *target != "" {
+	if !tests || !here {
 		if !tests {
 			fmt.Fprint(os.Stderr, emit.LightSizes(prog))
 		}

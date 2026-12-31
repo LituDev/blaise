@@ -50,7 +50,7 @@ func NewSolver() (*Solver, error) {
 	}
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("cannot start the solver %q: %w", SolverPath(), err)
+		return nil, fmt.Errorf("cannot start the solver %q, which has to be installed (docs/install.md): %w", SolverPath(), err)
 	}
 	s := &Solver{cmd: cmd, in: in, out: bufio.NewReader(out), steps: LinearSteps}
 	if _, err := s.run(fmt.Sprintf("(set-option :timeout %d)\n(set-option :rlimit %d)", hang, LinearSteps)); err != nil {
