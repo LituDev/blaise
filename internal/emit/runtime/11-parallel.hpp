@@ -134,13 +134,13 @@ inline unsigned threads() {
   return n;
 }
 
-// started starts the workers with the first loop, if no light task has. With none,
-// for want of memory, the thread of the loop does all of it.
-inline bool started() {
+// started starts the n workers that help with a loop, if they are not there. With
+// none, for want of memory, the thread of the loop does all of it.
+inline bool started(unsigned n = threads()) {
 #ifdef BZ_STACK_MAX
-  return light::start(BZ_STACK_MAX);
+  return light::start(BZ_STACK_MAX, n);
 #else
-  return light::start(std::size_t{8} << 20U);
+  return light::start(std::size_t{8} << 20U, n);
 #endif
 }
 
@@ -238,9 +238,9 @@ class Loop final : light::Parts {
 
   std::optional<Fault> run() {
     const std::uint64_t most = std::min(order_.count, order_.most);
-    const bool help = started();
-    light::offer(*this,
-                 help ? static_cast<unsigned>(std::min<std::uint64_t>(most, threads())) - 1 : 0);
+    const unsigned help = static_cast<unsigned>(std::min<std::uint64_t>(most, threads())) - 1;
+    light::offer(*this, help);  // first, so that a new worker finds it
+    started(help);
     lead();
     light::withdraw(*this);
     return std::move(fault_);

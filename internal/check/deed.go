@@ -25,7 +25,7 @@ const (
 // computes does nothing.
 func deedOf(b string) deed {
 	switch b {
-	case "list.push", "list.append", "list.append_back", "list.reserve":
+	case "list.push", "list.append", "list.append_back", "list.append_filled", "list.reserve":
 		return changes | grows
 	case "list.pop", "list.truncate", "text.append":
 		return changes

@@ -62,6 +62,7 @@ Working list for the refactor. Consult it before adding or removing anything.
 
 | What | Why |
 |---|---|
+| `xs.append_filled(value, count: n)` | A list to be written by index was filled by a loop of `push`, each with its test of the room; three programs of twenty had one. No keyword. |
 | `xs.reserve(n)` on a growable list | A program that knows a list's size had it moved each time it doubled, and `append_back` was the only way to room, filled. No keyword; base64 of 300 bytes is 1.8 times faster with it. |
 | `inout` views in C++ contracts, and headers in `imports/` | AES in place by the processor's instructions, and what a system only says through structs of its own (`examples/pulse`). No syntax: two refusals less. |
 | `inout` growable lists in C++ contracts | `std.simd` could read a growable list and not write one. No syntax: a refusal less. |

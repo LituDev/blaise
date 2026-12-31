@@ -197,15 +197,17 @@ fn tag(buf: Bytes[max 64], at: Int in 0..=63) -> U8 or ParseError
   a text, or a list, array or slice (even of `xs` itself) to a list, all or
   nothing (`or Full`). `xs.append_back(d, count: n)` appends `n` elements
   copied from `d` back, repeating when `d < n` (an LZ77 match; needs
-  `1 <= d <= xs.len`). `xs.truncate(n)` keeps the first `n` elements
+  `1 <= d <= xs.len`). `xs.append_filled(0, count: n)` appends `n` times one
+  value. `xs.truncate(n)` keeps the first `n` elements
   (needs `n <= xs.len`). `let t: Array[U16, 64] = filled(0)` fills an array.
   `embed("pages/index.html")` is a `View[U8]` of a file of the project, put in
   the program when it is compiled.
 - Growable lists: `List[T]` and `Bytes` with no `max` live on the heap. Use
   one only when no bound can be written. `[]` is the only literal; `push`,
-  `append`, `append_back` are `or NoMemory` (a failure says nothing about
+  `append`, `append_back`, `append_filled` are `or NoMemory` (a failure says nothing about
   the length). `xs.reserve(n)` (`or NoMemory`) makes room for `n` more and
-  fills nothing: use it when the size is known. Read like a bounded list; no
+  fills nothing: use it when the size is known. To write by index, give the
+  list its size with `append_filled`, not with a loop of `push`. Read like a bounded list; no
   `.cap`. A `for x in xs` may not change `xs`: count over `0..xs.len`. One owner: moved by
   `let`/`=`/`sink`/`return`, never copied (`copy` is refused; `append` into
   another list). Only a local, a parameter or a result: never a field, a

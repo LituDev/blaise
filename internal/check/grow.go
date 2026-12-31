@@ -18,7 +18,8 @@ import (
 // listMethods are these methods, with the labels of what they take.
 var listMethods = map[string][]string{
 	"push": {"value"}, "pop": nil, "append": {"items"}, "append_back": {"distance", "count"},
-	"truncate": {"len"}, "reserve": {"count"},
+	"append_filled": {"value", "count"},
+	"truncate":      {"len"}, "reserve": {"count"},
 }
 
 // maxU64 is the largest count a size_t holds.
@@ -140,6 +141,14 @@ func (fc *fnCtx) listMethod(e *ast.Call, f *ast.Member, info *CallInfo) val {
 		ran()
 		return g.adding(n)
 	}
+	if name == "append_filled" {
+		if isOwnedT(ct.Elem) {
+			fc.errorf(diag.CheckType, f.Name.Span, "append_filled copies its value, and %s is an owned handle", ct.Elem)
+			return bad()
+		}
+		fc.value(args[0], ct.Elem)
+		args = args[1:]
+	}
 	// The others take numbers. The C++ has them as a size_t, where one past U64
 	// would wrap: append_back would add a few where the proof saw Full.
 	ns := make([]val, len(args))
@@ -175,7 +184,7 @@ func (fc *fnCtx) listMethod(e *ast.Call, f *ast.Member, info *CallInfo) val {
 	}
 	fc.owe(diag.ProveRequires, e.Span, "precondition of "+name+" not proven", expected, goal, about...)
 	switch name {
-	case "append_back":
+	case "append_back", "append_filled":
 		return g.adding(fc.termOf(n))
 	case "truncate":
 		g.lasting(fc.termOf(n))

@@ -268,7 +268,7 @@
           "captures": { "1": {"name": "entity.name.namespace.blaise"}, "2": {"name": "punctuation.accessor.blaise"} }
         },
         {
-          "match": "\\b([a-z_][A-Za-z0-9_]*)(\\.)(?!(?:accept|append|append_back|at|close|closed|connect|drop|edit|edit_at|find|get|insert|join|listen|millis|parse|pop|port|push|read|recv|remove|remove_where|reserve|send|take|truncate|write|write_line)\\()(?=[a-z_][A-Za-z0-9_]*\\()",
+          "match": "\\b([a-z_][A-Za-z0-9_]*)(\\.)(?!(?:accept|append|append_back|append_filled|at|close|closed|connect|drop|edit|edit_at|find|get|insert|join|listen|millis|parse|pop|port|push|read|recv|remove|remove_where|reserve|send|take|truncate|write|write_line)\\()(?=[a-z_][A-Za-z0-9_]*\\()",
           "captures": { "1": {"name": "entity.name.namespace.blaise"}, "2": {"name": "punctuation.accessor.blaise"} }
         },
         { "name": "entity.name.function.blaise", "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\()" }

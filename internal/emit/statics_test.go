@@ -5,7 +5,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/LituDev/blaise/internal/check"
+	"github.com/LituDev/blaise/internal/project"
 )
 
 // TestFarFlags: a program is told to be compiled again when its memory is out of
@@ -58,5 +62,16 @@ func TestFarFlags(t *testing.T) {
 	out, err := run(cxx, "-std=c++20", "-c", src, "-o", obj)
 	if _, much := TooMuch(out); err == nil || !much {
 		t.Errorf("too much memory gives %v\n%s", err, out)
+	}
+}
+
+// TestCommittedStack: a program that takes its memory at the start writes no more
+// of the first thread's stack than there is, whatever its tasks may use.
+func TestCommittedStack(t *testing.T) {
+	for most, want := range map[int64]string{262144: "commit_stack(262144)", MainStack: "commit_stack(7340032)"} {
+		e := &emitter{prog: &check.Program{Proj: &project.Project{Manifest: &project.Manifest{StackMax: most, Commit: "startup"}}}}
+		if e.commitAll(); !strings.Contains(e.b.String(), want) {
+			t.Errorf("stack_max %d gives %q, not %s", most, e.b.String(), want)
+		}
 	}
 }

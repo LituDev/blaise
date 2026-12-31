@@ -429,7 +429,7 @@ func (e *emitter) capi() {
 	fmt.Fprintf(&b, "\n// The C entry points (spec 14.1).\nextern \"C\" {\n#ifndef %s\n#define %s\n", guard, guard)
 	c.decls(&b)
 	b.WriteString("#endif\n")
-	fmt.Fprintf(&b, "\nvoid %s_reset(void) { bz_reset_all(); }\n", c.lib)
+	fmt.Fprintf(&b, "\nvoid %s_reset(void) { bz_reset_all(false); }\n", c.lib)
 	for _, cf := range c.funcs {
 		c.wrapper(&b, cf)
 	}
@@ -440,7 +440,7 @@ func (e *emitter) capi() {
 		e.w("%s", b.String())
 		return
 	}
-	b.WriteString("\nnamespace {\n[[maybe_unused]] const bool bz_c_started = (bz_reset_all(), true);\n}\n")
+	b.WriteString("\nnamespace {\n[[maybe_unused]] const bool bz_c_started = (bz_reset_all(true), true);\n}\n")
 	e.w("%s", b.String())
 }
 

@@ -134,3 +134,22 @@ test "a list counted over may move meanwhile" {
   }
   expect bits(sum) == 1225
 }
+
+test "a list gets its size at once" {
+  var xs: List[U32] = []
+  xs.push(1) else fail
+  xs.append_filled(7, count: 1000) else fail
+  expect xs.len == 1001
+  xs[1000] = 9
+  expect xs[0] + xs[1] + xs[999] + xs[1000] == 24
+  xs.append_filled(xs[1000], count: 5000) else fail // from a place that moves
+  expect xs[6000] == 9
+  xs.append_filled(1, count: 0) else fail
+  expect xs.len == 6001
+  var few: List[U8, max 4] = []
+  few.append_filled(3, count: 4) else fail
+  expect few == [3, 3, 3, 3]
+  var full: Bool = false
+  few.append_filled(3, count: 1) else |e| { full = e == Full }
+  expect full && few.len == 4
+}

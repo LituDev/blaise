@@ -6,3 +6,9 @@ fn last(seed: U8) -> U8 or Full {
   t.append_back(1, count: 18446744073709551616)?
   return t[179999]
 }
+
+/// The same for a value.
+fn fills(n: Int in -1..=9) -> or Full {
+  var t: Bytes[max 9] = []
+  t.append_filled(1, count: n)?
+}

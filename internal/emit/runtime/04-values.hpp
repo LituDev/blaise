@@ -223,6 +223,21 @@ Res<Unit, NoMemory_> reserve(Vec<T>& xs, std::size_t n) {
   if (!xs.reserve(n)) return Fail<NoMemory_>{NoMemory_::NoMemory_};
   return Res<Unit, NoMemory_>::okv(Unit{});
 }
+// xs.append_filled(value, count: n) in Blaise: n elements more, each x.
+template <class T>
+Res<Unit, NoMemory_> append_filled(Vec<T>& xs, std::type_identity_t<T> x, std::size_t n) {
+  if (!xs.reserve(n)) return Fail<NoMemory_>{NoMemory_::NoMemory_};
+  for (std::size_t i = 0; i < n; ++i) std::construct_at(xs.data + xs.len + i, x);
+  xs.len += n;
+  return Res<Unit, NoMemory_>::okv(Unit{});
+}
+template <class T, std::size_t N>
+Res<Unit, Full_> append_filled(List<T, N>& xs, std::type_identity_t<T> x, std::size_t n) {
+  if (n > N - xs.len) return Fail<Full_>{Full_::Full_};
+  for (std::size_t i = 0; i < n; ++i) std::construct_at(xs.data + xs.len + i, x);
+  xs.len += n;
+  return Res<Unit, Full_>::okv(Unit{});
+}
 // Copies the W bytes d before op to op, loading them all before storing.
 template <std::size_t W>
 inline void copy_chunk(unsigned char* op, std::size_t d) {

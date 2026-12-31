@@ -130,7 +130,8 @@ fetched. A program uses `std` (17.2) and the modules under its own `src/`.
 stack (the operating system gives a page only when it is first written):
 
 - `"startup"` (default): before `main`, the program writes every page of
-  every table and state and `stack_max` bytes of stack. If the memory is
+  every table and state and `stack_max` bytes of stack (at most 7 MiB, as
+  the first thread's stack has 8). If the memory is
   not there, it ends having done nothing; afterwards no insert, push or
   call can run out of memory.
 - `"on_use"`: nothing is written ahead, so a worst-case capacity costs
@@ -328,7 +329,8 @@ user type or enum.
 ### 4.2 Other scalar types
 
 - `Bool`
-- `F32`, `F64`: IEEE 754. Float operations never fail; division by zero yields
+- `F32`, `F64`: IEEE 754. Each operation is rounded by itself, so a program
+  prints the same digits on every machine. Float operations never fail; division by zero yields
   an infinity or NaN. So do the functions of floats (section 17): `math.sqrt(-1.0)`
   is a NaN, not an error.
 
@@ -387,6 +389,10 @@ This is an LZ77 match. `1 <= distance <= xs.len` and `0 <= n <=
 or nothing, with `xs.len == old(xs.len) + n` on success. When the capacity
 has room it is copied in fixed-size chunks with no branch on the length.
 
+`xs.append_filled(value, count: n)` appends `n` elements that are each
+`value`, all or nothing, with the same rule for `n` and for the length. It is
+how a list gets its size at once, to be written by index afterwards.
+
 `xs.truncate(n)` keeps the first `n` elements of a `List` and
 drops the rest. `n <= xs.len` must be proven; afterwards `xs.len == n`.
 
@@ -410,8 +416,8 @@ var lines: List[Line] = []
 lines.push(line) else fail NoMemory
 ```
 
-- A growable list starts empty: `[]` is its only literal. `push`, `append`
-  and `append_back` add to it and have type `or NoMemory`: they fail with
+- A growable list starts empty: `[]` is its only literal. `push`, `append`,
+  `append_back` and `append_filled` add to it and have type `or NoMemory`: they fail with
   the built-in error `NoMemory` when the allocator has nothing to give, when
   the program's lists would pass `heap_max` (section 2), or at 2,147,483,647
   elements. A failure changes nothing, and unlike `Full` it says nothing

@@ -36,10 +36,15 @@ var Runtime = join(runtimeFiles)
 // something else.
 const NoFiniteLoops = "-fno-finite-loops"
 
+// NoFused keeps x * y + z two operations, each rounded. Where the processor has
+// one for both, as every arm64 has, C++ may take it, and a program would then print
+// other digits on one machine than on another.
+const NoFused = "-ffp-contract=off"
+
 // Flags are the C++ compiler flags for generated code: C++20, debug info,
 // and the address and undefined-behaviour sanitizers, which stop at the
 // first finding.
-var Flags = []string{"-std=c++20", "-g", "-O1", "-fno-omit-frame-pointer", NoFiniteLoops,
+var Flags = []string{"-std=c++20", "-g", "-O1", "-fno-omit-frame-pointer", NoFiniteLoops, NoFused,
 	"-fsanitize=address,undefined", "-fno-sanitize-recover=all",
 	"-Wall", "-Wextra", "-Wno-unused-variable", "-Wno-unused-parameter", "-Wno-unused-but-set-variable"}
 
@@ -50,7 +55,7 @@ var Flags = []string{"-std=c++20", "-g", "-O1", "-fno-omit-frame-pointer", NoFin
 // vector ones (SLP) halves the speed of hashes that keep four lanes, which
 // xxHash's own source works around with an empty asm, and gained nothing in
 // the other libraries of bench/; loops are still vectorised.
-var ReleaseFlags = []string{"-std=c++20", "-O2", NoFiniteLoops, "-fno-tree-slp-vectorize",
+var ReleaseFlags = []string{"-std=c++20", "-O2", NoFiniteLoops, NoFused, "-fno-tree-slp-vectorize",
 	"-Wall", "-Wextra", "-Wno-unused-variable", "-Wno-unused-parameter", "-Wno-unused-but-set-variable"}
 
 // BareFlags are what is added for a project with os = "none", but to its tests: no
@@ -202,7 +207,7 @@ func (e *emitter) program() string {
 		e.w("%s", e.procMain())
 		e.w("  bz::check_main_stack();\n")
 		e.commitAll()
-		e.w("  bz_reset_all();\n")
+		e.w("  bz_reset_all(true);\n")
 		e.w("  bz::System sys = bz::System::real();\n")
 		e.w("  sys.args_ = {argc, argv};\n")
 		e.w("  bz::Exit_ r = %s(sys);\n", funcName(prog.Main))
@@ -503,7 +508,7 @@ func (e *emitter) tests() {
 	e.w("  };\n  int failed = 0, noisy = 0;\n")
 	e.w("  const bool strict = std::getenv(\"BLAISE_STRICT\") != nullptr;\n")
 	e.w("  for (const T& t : tests) {\n")
-	e.w("    bz::test_reason[0] = 0;\n    bz_reset_all();\n    bz::reset_sites();\n    bool ok = t.fn();\n")
+	e.w("    bz::test_reason[0] = 0;\n    bz_reset_all(false);\n    bz::reset_sites();\n    bool ok = t.fn();\n")
 	e.w("    int hid = 0;\n    for (bz::Site* s = bz::sites; s != nullptr; s = s->next) hid += s->hits != 0 ? 1 : 0;\n")
 	e.w("    if (hid != 0) noisy++;\n")
 	// A task a test left running would run on into the next test, whose

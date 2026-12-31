@@ -159,7 +159,7 @@ func (e *emitter) commitAll() {
 	if e.prog.Proj.Manifest.Commit != "startup" {
 		return
 	}
-	e.w("  bz::commit_stack(%d);\n", e.prog.Proj.Manifest.StackMax)
+	e.w("  bz::commit_stack(%d);\n", min(e.prog.Proj.Manifest.StackMax, MainStack-StackSlack))
 	for _, m := range e.prog.Mods {
 		for _, to := range m.Tables {
 			e.testOnly(to.File.IsTest, func() {
@@ -176,13 +176,15 @@ func (e *emitter) commitAll() {
 	}
 }
 
+// The first time, before main, what is all zeros is so already: the system gives
+// static memory cleared, and a page no one writes costs nothing.
 func (e *emitter) resetAll() {
 	fe := &fnEm{e: e, info: e.info, li: newTree(""), result: types.Unit}
 	reset := func(in *project.SourceFile, emit func()) {
 		fe.file = in.Path
 		e.testOnly(in.IsTest, func() { e.w("%s", fe.text(emit)) })
 	}
-	e.w("\n[[maybe_unused]] static void bz_reset_all() {\n")
+	e.w("\n[[maybe_unused]] static void bz_reset_all([[maybe_unused]] bool first) {\n")
 	for _, m := range e.prog.Mods {
 		for _, to := range m.Tables {
 			reset(to.File, func() { fe.line("%s.reset();", tableName(to)) })
@@ -198,6 +200,17 @@ func (e *emitter) resetAll() {
 		}
 	}
 	e.w("}\n")
+}
+
+// isZero reports whether e is written as zero, whose bytes are all zero.
+func isZero(e ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.IntLit:
+		return strings.Trim(x.Text, "0_") == ""
+	case *ast.FloatLit:
+		return strings.Trim(x.Text, "0_.") == ""
+	}
+	return false
 }
 
 // resetInto gives the place its initial value field by field and list by
@@ -222,7 +235,11 @@ func (f *fnEm) resetInto(place string, e ast.Expr, t types.Type) {
 		// built as a temporary of the whole array and copied in.
 		if ci := f.info.Calls[x]; ci != nil && ci.Builtin == "filled" {
 			if ct, ok := ci.T.(*types.Coll); ok && ct.Kind == types.KindArray {
-				f.line("%s.fill(%s);", place, f.value(ci.Args[0], ct.Elem))
+				fill := fmt.Sprintf("%s.fill(%s);", place, f.value(ci.Args[0], ct.Elem))
+				if isZero(ci.Args[0]) {
+					fill = "if (!first) " + fill
+				}
+				f.line("%s", fill)
 				return
 			}
 		}

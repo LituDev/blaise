@@ -285,6 +285,11 @@ func (f *fnEm) builtin(ci *check.CallInfo, rt types.Type) string {
 		return f.hoist(fmt.Sprintf("bz::reserve(%s, %s)", f.place(ci.Recv), f.size(ci.Args[0])), rt)
 	case name == "list.append_back":
 		return f.hoist(fmt.Sprintf("bz::append_back(%s, %s, %s)", f.place(ci.Recv), f.size(ci.Args[0]), f.size(ci.Args[1])), rt)
+	case name == "list.append_filled":
+		ct := f.info.Types[ci.Recv].(*types.Coll)
+		to := f.place(ci.Recv)
+		v := once(f.value(ci.Args[0], ct.Elem))
+		return f.hoist(fmt.Sprintf("bz::append_filled(%s, %s, %s)", to, v, f.size(ci.Args[1])), rt)
 	case name == "text.append":
 		return f.hoist(fmt.Sprintf("bz::append(%s, %s)", f.place(ci.Recv), arg(0)), rt)
 	case name == "list.pop":

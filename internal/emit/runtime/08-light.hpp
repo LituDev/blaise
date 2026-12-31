@@ -385,7 +385,8 @@ struct Sched {
   std::atomic<bool> started = false;
   Mutex starting;
   std::atomic<std::uint32_t> n = 0;  // it grows with the spare ones, up to most
-  std::uint32_t posts = 0;           // how many are to work at once: those of the start
+  std::uint32_t posts = 0;           // how many are to work at once, at most
+  std::atomic<std::uint32_t> up = 0;  // for how many of these a thread was started
   std::uint32_t most = 0;
   Worker* workers = nullptr;
   std::size_t stack = 0;  // of their threads
@@ -1078,8 +1079,9 @@ inline bool relieve(Worker& w) {
     to->cv.notify_one();
     return true;
   }
+  const std::scoped_lock starting(s.starting);
   const std::uint32_t i = s.n.load();
-  if (i == s.most) {
+  if (i >= std::min(s.most, s.up.load() + BZ_TASK_MAX)) {
     static bool said = false;
     if (!said)
       std::fprintf(stderr,
@@ -1185,36 +1187,40 @@ inline unsigned workers() {
   return std::max(2U, std::thread::hardware_concurrency());
 }
 
-// start starts the workers, once; false when there can be none.
-inline bool start(std::size_t stack) {
+// start starts the workers, or only the first `want` of them; false when there can be
+// none. A loop asks for as many as it has parts for: of more, those that wake first may
+// be two on one core while another core rests.
+inline bool start(std::size_t stack, unsigned want = UINT_MAX) {
   Sched& s = sched();
-  if (s.started.load(std::memory_order_acquire)) return true;
+  static const unsigned all = workers();
+  want = std::min(want, all);
+  if (s.up.load(std::memory_order_acquire) >= want) return true;
   const std::scoped_lock g(s.starting);
-  if (s.started.load(std::memory_order_relaxed)) return true;
-  const unsigned n = workers();
   if (s.workers == nullptr) {
-    s.most = n + BZ_TASK_MAX;
+    s.most = all + BZ_TASK_MAX;
     // Never freed, and room only for the spare ones until they are needed.
     s.workers = static_cast<Worker*>(
         ::operator new(sizeof(Worker) * s.most, std::align_val_t{alignof(Worker)}));
-    for (unsigned i = 0; i < n; ++i) new (&s.workers[i]) Worker;
     s.stack = stack;
-    s.posts = n;
-    s.n = n;
+    s.posts = all;
     s.watched = s.watched && task::spawn<watch>(stack, s);
   }
-  unsigned run = 0;
-  for (unsigned i = 0; i < n; ++i) {
-    s.workers[i].random = (i * 2654435769U) + 1;
-    s.workers[i].relieved = false;
-    if (task::spawn<work>(stack, s.workers[i]))
-      ++run;
-    else
-      s.workers[i].relieved = true;
+  std::uint32_t up = s.up.load();
+  for (std::uint32_t i = s.n.load(); up < want && i < s.most; ++i, ++up) {
+    Worker& w = *new (&s.workers[i]) Worker;
+    w.random = (i * 2654435769U) + 1;
+    s.n.store(i + 1);
+    if (task::spawn<work>(stack, w)) {
+      s.started.store(true);
+      continue;
+    }
+    w.relieved.store(true);  // it never runs
+    s.spares.fetch_add(1);
   }
-  if (run > 0) s.spares.fetch_add(n - run);  // those that could not start
-  s.started.store(run > 0, std::memory_order_release);
-  return run > 0;
+  if (!s.started.load()) return false;
+  s.up.store(up, std::memory_order_release);
+  awake();
+  return true;
 }
 
 // ------------------------------------------------ the waits of a light task
