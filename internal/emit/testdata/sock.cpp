@@ -67,8 +67,8 @@ void check(bool ok, const char* what) {
 }
 
 template <class F>
-void await(F done, const char* what) {
-  const auto end = Clock::now() + 8s;
+void await(F done, const char* what, std::chrono::seconds most = 8s) {
+  const auto end = Clock::now() + most;
   while (!done()) {
     check(Clock::now() < end, what);
     std::this_thread::sleep_for(20us);

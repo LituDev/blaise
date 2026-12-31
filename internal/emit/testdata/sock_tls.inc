@@ -150,10 +150,11 @@ struct Writes : light::Frame {
   Conn_ c;
   std::size_t from, n;
   Wrote* to;
+  std::atomic<bool>* ended;
   Clock::time_point at;
   sock::Writing<std::uint32_t> st;
-  Writes(Frame* up, Conn_ a, std::size_t f, std::size_t m, Wrote* w)
-      : Frame(up, &run_, nowhere), c(a), from(f), n(m), to(w) {}
+  Writes(Frame* up, Conn_ a, std::size_t f, std::size_t m, Wrote* w, std::atomic<bool>* e)
+      : Frame(up, &run_, nowhere), c(a), from(f), n(m), to(w), ended(e) {}
   static bool run_(Frame* f) {
     auto* h = static_cast<Writes*>(f);
     if (h->s == 0) {
@@ -165,18 +166,23 @@ struct Writes : light::Frame {
     if (!light::socket(h, h->st)) return false;
     h->to->r = h->st.end();
     h->to->took = Clock::now() - h->at;
+    *h->ended = true;
     return true;
   }
 };
 struct Writer {
   Wrote got;
+  std::atomic<bool> ended = false;
   bz::Task task{};
   std::thread t;
   Writer(Conn_ c, std::size_t from, std::size_t n) {
     if (as_light)
-      task = go<Writes>(c, from, n, &got);
+      task = go<Writes>(c, from, n, &got, &ended);
     else
-      t = std::thread([this, c, from, n] { got = put(c, from, n, long_ms); });
+      t = std::thread([this, c, from, n] {
+        got = put(c, from, n, long_ms);
+        ended = true;
+      });
   }
   std::size_t end() {
     if (as_light)
@@ -203,6 +209,18 @@ std::size_t fill(Conn_ c, std::size_t from = 0) {
     std::this_thread::sleep_for(2ms);
   }
   return from;
+}
+// stuck starts a write of 100 bytes from n on, and gives it once it waits as told. The
+// system may have room for a few bytes when it was full: then the next write is to wait.
+template <class F>
+std::unique_ptr<Writer> stuck(Conn_ c, std::size_t& n, F waits) {
+  for (;;) {
+    auto w = std::make_unique<Writer>(c, n, 100);
+    await([&] { return waits() || w->ended.load(); }, "a write does not wait");
+    if (!w->ended) return w;
+    check(w->end() == 100, "a write that did not wait");
+    n += 100;
+  }
 }
 // drained waits until the client has read all that was sent to it.
 void drained(const Far& far) {
@@ -395,10 +413,9 @@ const Order orders[] = {
     {"T4 the source sends all as a write goes to sleep for that",
      [](Listener_ l) {
        const Two t = friends(l);
-       const std::size_t n = fill(t.near);
+       std::size_t n = fill(t.near);
        gate.set("arm");
-       Writer w(t.near, n, 100);
-       gate.arrived();
+       const auto w = stuck(t.near, n, [] { return gate.here.load(); });
        pause();
        t.far->hears(n - (1U << 16U));
        std::thread far([&] { t.far->hears(1U << 16U, n - (1U << 16U)); });
@@ -410,7 +427,7 @@ const Order orders[] = {
            "T4: it still owes");
        far.join();
        gate.open = true;  // and nobody tells of anything any more
-       check(w.end() == 100, "T4: the write");
+       check(w->end() == 100, "T4: the write");
        resume();
        t.far->hears(100, n);
        part_with(t);
@@ -419,9 +436,8 @@ const Order orders[] = {
     {"T4 a read sends what a write waits for",
      [](Listener_ l) {
        const Two t = friends(l);
-       const std::size_t n = fill(t.near);
-       Writer w(t.near, n, 100);
-       await([&] { return out_waits(t.near); }, "a write does not wait");
+       std::size_t n = fill(t.near);
+       const auto w = stuck(t.near, n, [&] { return out_waits(t.near); });
        pause();
        std::thread far([&] { t.far->hears(n + 100); });
        await(
@@ -430,7 +446,7 @@ const Order orders[] = {
              return !owes(t.near);
            },
            "T4: it still owes");
-       check(w.end() == 100, "T4: the write");
+       check(w->end() == 100, "T4: the write");
        far.join();
        resume();
        part_with(t);
@@ -610,21 +626,27 @@ const Order orders[] = {
        const Two t = friends(l);
        const int room = 4096;  // little, so that it is soon full
        option(slot(t.near).s, SOL_SOCKET, SO_SNDBUF, &room, sizeof room);
-       option(t.far->s, SOL_SOCKET, SO_RCVBUF, &room, sizeof room);
-       // It asks for new keys again and again, and takes none of the answers.
+       const int more = 16384;  // with 4096 Linux drops what comes, and is slow to send it again
+       option(t.far->s, SOL_SOCKET, SO_RCVBUF, &more, sizeof more);
+       const auto blocked = [&] {
+         const std::scoped_lock g(slot(t.near).m);
+         return slot(t.near).in.who.w != nullptr && slot(t.near).in.what == sock::For::Out;
+       };
+       // It asks for new keys again and again, and takes none of the answers. Not once the
+       // read waits, or it would come to wait itself, for that read.
        std::atomic<bool> stop = false;
        std::atomic<bool> stopped = false;
        std::thread far([&] {
          while (!stop) {
+           if (blocked()) {
+             std::this_thread::sleep_for(1ms);
+             continue;
+           }
            SSL_key_update(t.far->ssl, SSL_KEY_UPDATE_REQUESTED);
            t.far->say('k');
          }
          stopped = true;
        });
-       const auto blocked = [&] {
-         const std::scoped_lock g(slot(t.near).m);
-         return slot(t.near).in.who.w != nullptr && slot(t.near).in.what == sock::For::Out;
-       };
        std::atomic<bool> done = false;
        std::thread reads([&] {
          while (!done) {
@@ -632,7 +654,7 @@ const Order orders[] = {
            check(r.r.ok() && r.took < 7s, "T9: the read");
          }
        });
-       await(blocked, "T9: the read never waits to write");
+       await(blocked, "T9: the read never waits to write", 30s);  // many keys, not one wake
        stop = true;
        // The client takes them as it reads: they are before what it waits for.
        std::uint8_t c = 0;
