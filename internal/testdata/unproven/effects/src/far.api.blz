@@ -1,0 +1,5 @@
+use m
+use near
+
+/// The clause it lacks names m, so the use of m stays; that of near is for nothing.
+fn far()

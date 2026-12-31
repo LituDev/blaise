@@ -138,6 +138,8 @@ func (fc *fnCtx) access(o Object, write bool, sp ast.Span, what string) {
 			}
 			name := effectName(o)
 			if m := objMod(o); m != fc.x.m {
+				// The clause to write names m: its use is not one to remove (C031).
+				fc.c.markNamed(fc.fn.ClauseFile, lastSeg(m.Name))
 				name = lastSeg(m.Name) + "." + name
 			}
 			fc.errorf(diag.CheckEffect, sp, "%s %s %s, which %s does not declare", what, kw, name, fc.fn.Name).Expected = kw + " " + name

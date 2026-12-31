@@ -1,3 +1,5 @@
+src/far.api.blz:2:1: C031 module near is used but never named in this file; remove the use
+src/far.blz:4:3: C020 this call to on, through on -> m.both, writes m.score, which far does not declare (expected writes m.score)
 src/m.blz:2:3: C020 this call to step, through step -> move, writes score, which quiet does not declare (expected writes score)
 src/m.blz:3:11: C020 this call to shown, through shown -> seen_score, reads score, which quiet does not declare (expected reads score)
 src/m.blz:7:3: C020 this call to step, through step -> move, writes score, which half_said does not declare (expected writes score)

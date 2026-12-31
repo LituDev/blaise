@@ -1,0 +1,9 @@
+use m
+
+fn far() {
+  on()
+}
+
+fn on() {
+  m.both()
+}
