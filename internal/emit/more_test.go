@@ -211,6 +211,17 @@ func moreLog(t *testing.T, bin string) {
 	}
 }
 
+// newOpenSSL says whether the OpenSSL here has ML-KEM and ML-DSA, as those from 3.5 on do.
+// Ubuntu 24.04's does not.
+func newOpenSSL() bool {
+	v, err := exec.Command("pkg-config", "--modversion", "openssl").Output()
+	var major, minor int
+	if _, bad := fmt.Sscanf(string(v), "%d.%d", &major, &minor); err != nil || bad != nil {
+		return true // the test that needs it says what is wrong
+	}
+	return major > 3 || major == 3 && minor >= 5
+}
+
 func moreSeal(t *testing.T, bin string) {
 	priv := must(ecdh.X25519().GenerateKey(crand.Reader))
 	key := must(hpke.NewDHKEMPrivateKey(priv))
@@ -227,13 +238,20 @@ func moreSeal(t *testing.T, bin string) {
 		if size > 1 {
 			put(t, path("kem"), large.EncapsulationKey().Bytes())
 		}
-		same(t, "seal", runIn(t, dir, bin, "seal"), "Forged\n")
+		says := "Forged\n"
+		if !newOpenSSL() {
+			says += "Kem(Unsupported)\n"
+		}
+		same(t, "seal", runIn(t, dir, bin, "seal"), says)
 		read := func(name string) []byte { return must(os.ReadFile(path(name))) }
 		if got, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte("for a test"), read("sealed")); err != nil || !bytes.Equal(got, plain) {
 			t.Errorf("Go opens %d bytes: %v", len(got), err)
 		}
 		if got := read("opened"); !bytes.Equal(got, plain) {
 			t.Errorf("Blaise opens %d bytes", len(got))
+		}
+		if !newOpenSSL() {
+			continue
 		}
 		secret, err := small.Decapsulate(read("sent"))
 		if size > 1 {

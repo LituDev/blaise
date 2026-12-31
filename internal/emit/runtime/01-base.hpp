@@ -104,9 +104,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #endif
-#if defined(BZ_TASKS) || defined(BZ_TERM) || defined(BZ_PROC)
 #include <windows.h>
-#endif
 #if defined(BZ_OS) || defined(BZ_PROC)
 #include <direct.h>
 #include <fcntl.h>

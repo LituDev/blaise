@@ -2664,8 +2664,8 @@ from outside fails with an error that says why.
 | `std.crypto.hmac` | HMAC (RFC 2104): proof that bytes come from someone who has the key: `sha1`, `sha256`, `sha512`, `equal` |
 | `std.crypto.hpke` | HPKE (RFC 9180): hides a message of any length so that only who has a private key can read it: `seal`, `open` |
 | `std.crypto.md5` | MD5 (RFC 1321), for checksums of old: `new`, `write`, `sum`, `checksum` |
-| `std.crypto.mldsa` | ML-DSA (FIPS 204), signatures that a quantum computer cannot forge either: `public_key`, `sign`, `verify` |
-| `std.crypto.mlkem` | ML-KEM (FIPS 203), a secret that two sides share, and that a quantum computer cannot find out either: `generate`, `public_key`, `encapsulate`, `decapsulate` |
+| `std.crypto.mldsa` | ML-DSA (FIPS 204), signatures that a quantum computer cannot forge either: `public_key`, `sign`, `verify`. They fail with `Unsupported` where OpenSSL is older than 3.5 |
+| `std.crypto.mlkem` | ML-KEM (FIPS 203), a secret that two sides share, and that a quantum computer cannot find out either: `generate`, `public_key`, `encapsulate`, `decapsulate`. They fail with `Unsupported` where OpenSSL is older than 3.5 |
 | `std.crypto.pbkdf2` | PBKDF2 (RFC 8018) with HMAC-SHA-256: a key from a password, made slow on purpose: `sha256` |
 | `std.crypto.rand` | numbers that nobody can guess, from the operating system: `fill` |
 | `std.crypto.rsa` | RSA (RFC 8017), by OpenSSL, for what asks for it: Ed25519 and ECDSA are quicker and have smaller keys: `generate`, `public_key`, `sign_pss`, `verify_pss`, `sign_pkcs1v15`, `verify_pkcs1v15`, `encrypt_oaep`, `decrypt_oaep` |

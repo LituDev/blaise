@@ -258,7 +258,22 @@ struct Sleeper : Waiter {
   Sleeper* next = nullptr;
 };
 
-// Lease is the Sleeper of a thread, which another has after its end.
+// sleeper is the one of this thread, which another has after its end.
+#ifdef _WIN32
+// Windows says when a thread ends: a thread_local of GCC 13 is freed before its destructor
+// runs.
+inline Sleeper& sleeper() {
+  static const DWORD mine =
+      FlsAlloc([](void* s) { pool<Sleeper>().give(*static_cast<Sleeper*>(s)); });
+  auto* s = static_cast<Sleeper*>(FlsGetValue(mine));
+  if (s == nullptr) {
+    s = &pool<Sleeper>().take();
+    FlsSetValue(mine, s);
+  }
+  s->by = nullptr;
+  return *s;
+}
+#else
 struct Lease {
   Sleeper& s = pool<Sleeper>().take();
   Lease() = default;
@@ -271,6 +286,7 @@ inline Sleeper& sleeper() {
   mine.s.by = nullptr;
   return mine.s;
 }
+#endif
 
 #ifdef BZ_LIGHT
 inline void add(Waiter& w, Wakes& wk);

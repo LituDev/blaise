@@ -45,7 +45,9 @@ func WindowsCompiler() (cxx string, flags []string) {
 	if err != nil {
 		return WindowsLinker, nil // which says what is wrong with it
 	}
-	flags = []string{"--target=x86_64-w64-mingw32", "-nostdinc++", "-nostdlibinc"}
+	// Variables of a thread as GCC has them: the linker of Ubuntu 24.04 spoils the address
+	// of clang's own.
+	flags = []string{"--target=x86_64-w64-mingw32", "-femulated-tls", "-nostdinc++", "-nostdlibinc"}
 	_, list, _ := strings.Cut(string(out), "#include <...> search starts here:")
 	list, _, _ = strings.Cut(list, "End of search list.")
 	for _, dir := range strings.Split(list, "\n") {

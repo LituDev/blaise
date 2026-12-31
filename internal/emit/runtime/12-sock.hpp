@@ -375,7 +375,7 @@ inline void rouse(std::uint32_t k) {
   const Source& s = sources().all[k];
 #ifdef BZ_SOCK_EPOLL
   const std::uint64_t one = 1;
-  (void)!::write(s.up, &one, sizeof one);
+  [[maybe_unused]] const auto told = ::write(s.up, &one, sizeof one);
 #elif defined(BZ_SOCK_KQUEUE)
   struct kevent ev{};
   // NOLINTNEXTLINE(performance-no-int-to-ptr)

@@ -163,7 +163,8 @@ template <class T, std::size_t N, class S>
     // len, where nothing is read before it is written again. Each chunk is
     // loaded before it is stored, and reads only the source below xs.len
     // or bytes the copy itself wrote past its run, so s may be xs. A short
-    // run then costs a load and a store, not a call (bench/lz4).
+    // run then costs a load and a store, not a call (bench/lz4). By the builtin: g++ on
+    // Ubuntu makes a checked call of memcpy, and warns of places the test below rules out.
     constexpr std::size_t chunk = 16;
     const std::size_t src_cap = storage_bytes(s);
     const std::size_t bytes = n * sizeof(T);
@@ -179,13 +180,13 @@ template <class T, std::size_t N, class S>
       const auto* f = reinterpret_cast<const unsigned char*>(s.data) + from;
       if (bytes <= chunk) {
         unsigned char c[chunk];
-        std::memcpy(c, f, chunk);
-        std::memcpy(d, c, chunk);
+        __builtin_memcpy(c, f, chunk);
+        __builtin_memcpy(d, c, chunk);
       } else {
         for (std::size_t i = 0; i < bytes; i += 2 * chunk) {
           unsigned char c[2 * chunk];
-          std::memcpy(c, f + i, 2 * chunk);
-          std::memcpy(d + i, c, 2 * chunk);
+          __builtin_memcpy(c, f + i, 2 * chunk);
+          __builtin_memcpy(d + i, c, 2 * chunk);
           // Or the compiler sees a memcpy in the loop and calls it, which
           // costs more than a run of a few chunks (docs/slow.md).
           __asm__("" : "+r"(i));

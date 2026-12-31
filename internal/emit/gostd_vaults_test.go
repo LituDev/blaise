@@ -7,10 +7,15 @@ import (
 	"encoding/binary"
 	"math/bits"
 	"math/rand/v2"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 func init() {
+	if !newOpenSSL() {
+		vaultOps = slices.DeleteFunc(vaultOps, func(op goOp) bool { return strings.HasPrefix(op.name, "kem") || strings.HasPrefix(op.name, "dsa") })
+	}
 	opsOf["vaults"] = vaultOps
 	readsOf["dsasign"] = func(got, a, b []byte) string {
 		p := unpart(a)

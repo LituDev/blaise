@@ -7,7 +7,7 @@ test "a C struct result becomes a record" {
 }
 
 test "a C string result is copied" {
-  expect home_set()
+  expect is_set()
   let v = libc.getenv("BLAISE_CABI_SET") else |_e| {
     fail
   }

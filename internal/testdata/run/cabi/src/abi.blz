@@ -1,6 +1,6 @@
 use libc
 
-fn home_set() -> Bool {
-  let _ = libc.getenv("HOME") else |e| return e != Unset
+fn is_set() -> Bool {
+  let _ = libc.getenv("BLAISE_CABI_SET") else |e| return e != Unset
   return true
 }
