@@ -44,8 +44,8 @@ func (c *checker) inferEffects() bool {
 	return grew
 }
 
-// touch adds to have, of fn, what its call of g does, and reports whether that is new.
-func (fn *Func) touch(does, have map[Object]bool, by map[Object]*Func, g *Func) (more bool) {
+// touch adds to have, of f, what its call of g does, and reports whether that is new.
+func (f *Func) touch(does, have map[Object]bool, by map[Object]*Func, g *Func) (more bool) {
 	for o := range does {
 		if !have[o] {
 			have[o], by[o], more = true, g, true
@@ -54,8 +54,8 @@ func (fn *Func) touch(does, have map[Object]bool, by map[Object]*Func, g *Func) 
 	return more
 }
 
-func (fn *Func) saysEffects() bool {
-	for _, cl := range fn.Clauses {
+func (f *Func) saysEffects() bool {
+	for _, cl := range f.Clauses {
 		if cl.Kind == ast.ClauseReads || cl.Kind == ast.ClauseWrites {
 			return true
 		}
@@ -237,11 +237,11 @@ func partChanged(x *ast.ParallelStmt, a ast.SplitArg, called func(*ast.Call) *Fu
 	return found
 }
 
-// through names the calls by which fn comes to touch o, after fn itself, as the code in
+// through names the calls by which f comes to touch o, after f itself, as the code in
 // mod writes them, when functions that do not say what they touch are among them.
-func (fn *Func) through(o Object, write bool, mod *Mod) string {
-	names := []string{funcLabel(fn, mod)}
-	for g := fn; g != nil; {
+func (f *Func) through(o Object, write bool, mod *Mod) string {
+	names := []string{funcLabel(f, mod)}
+	for g := f; g != nil; {
 		if write {
 			g = g.writtenBy[o]
 		} else {
