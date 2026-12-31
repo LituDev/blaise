@@ -406,10 +406,11 @@ func Check(p *Project, diags *diag.List) {
 // that replaces the whole file by its formatted text.
 func checkFormatted(f *SourceFile, diags *diag.List) {
 	want := format.Format(f.AST)
-	if want == f.Src {
+	src := format.Lines(f.Src)
+	if want == src {
 		return
 	}
-	got := strings.Split(f.Src, "\n")
+	got := strings.Split(src, "\n")
 	exp := strings.Split(want, "\n")
 	line := 1
 	for line <= len(got) && line <= len(exp) && got[line-1] == exp[line-1] {

@@ -12,7 +12,6 @@ cd "$work"
 # With the ends of lines of Windows, as Notepad writes them.
 printf 'name      = "hello"\r\nkind      = "bin"\r\nstack_max = 262144\r\n' >hello/project.toml
 printf 'fn main(sys: System) -> Exit {\r\n  sys.stdout.write_line("hello")\r\n  return Exit.Success\r\n}\r\n' >hello/src/main.blz
-"$blaise" fmt hello
 for how in "" --release; do
   "$blaise" build $how hello
   [ "$(hello/generated/hello | tr -d '\r')" = hello ] || { echo "it does not say hello"; exit 1; }

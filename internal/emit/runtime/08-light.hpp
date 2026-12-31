@@ -384,8 +384,8 @@ struct Sched {
   std::atomic<const Elsewhere*> elsewhere = nullptr;
   std::atomic<bool> started = false;
   Mutex starting;
-  std::atomic<std::uint32_t> n = 0;  // it grows with the spare ones, up to most
-  std::uint32_t posts = 0;           // how many are to work at once, at most
+  std::atomic<std::uint32_t> n = 0;   // it grows with the spare ones, up to most
+  std::uint32_t posts = 0;            // how many are to work at once, at most
   std::atomic<std::uint32_t> up = 0;  // for how many of these a thread was started
   std::uint32_t most = 0;
   Worker* workers = nullptr;

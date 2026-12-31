@@ -184,7 +184,7 @@ func runFmt(args []string) int {
 			continue // never rewrite a file that does not parse
 		}
 		out := format.Format(f)
-		if out == string(b) {
+		if out == format.Lines(string(b)) {
 			continue
 		}
 		if *check {

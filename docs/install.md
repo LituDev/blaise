@@ -108,8 +108,7 @@ blaise build hello
 ./hello/generated/hello
 ```
 
-On Windows, the program is `hello\generated\hello.exe`. An editor there may end the lines in
-its own way, and Blaise then says that the file is not formatted: `blaise fmt hello` repairs it.
+On Windows, the program is `hello\generated\hello.exe`.
 
 Next: [the examples](../examples/README.md), [colours for Visual Studio
 Code](../tools/vscode/README.md), and for a coding agent, what `blaise context` prints.

@@ -285,3 +285,7 @@ func armArrow(l *line) int {
 	}
 	return -1
 }
+
+// Lines is src with its lines ended as Format ends them. Windows, and Git there, may
+// end them with CR and LF, which says nothing of how a file is laid out.
+func Lines(src string) string { return strings.ReplaceAll(src, "\r\n", "\n") }
